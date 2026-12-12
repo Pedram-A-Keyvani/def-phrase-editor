@@ -15,7 +15,7 @@ const ENTRY_FIELD = /^(does|hook|words|editor|adapter|reading|replaces)\b/;
 const ON_FIELD = /^hook\s+(define|body|line)(?:\s+([A-Z][A-Za-z0-9_]*))?\s*$/;
 const DOES_FIELD = /^does\s+in\s+(\w+)(?:\[[^\]]*\])?\s*$/;
 const HOOK_FIELD = /^hook\s+(\w+)\s+(\w+)\s+in\s+(\w+)(?:\[[^\]]*\])?\s*$/;
-const ENTRY_LINE = /^(language|flag|modifier|statement)[ \t]+(\w+(?:[ \t]+\w+)*)[ \t]*$/;
+const ENTRY_LINE = /^(language|flag|modifier|statement|mistake)[ \t]+(\w+(?:[ \t]+\w+)*)[ \t]*$/;
 
 // The languages declared with `language NAME` in these texts, plus Python (built in).
 function languageNames(texts) {
@@ -1362,6 +1362,9 @@ const KEY_HELP = {
   'language': '**language**: declares how a body written in this language runs. Its `does` is the code that turns a definition\'s body into its value.',
   'flag': '**flag**: a word in brackets on a def or `does` line, like `def[written]`. Its `does` acts on the definition as it is made.',
   'modifier': '**modifier**: a word in front of a line. Its hooks act on that one line, so declaring it never installs behavior by itself.',
+  'mistake': '**mistake**: how a library\'s words are often written wrong. When a line written as its `words` cannot be read, the compiler reads its `write` instead, with what the names took, and if that reads says `because`: what is meant, and why.',
+  'write': '**write**: under a mistake, what a line written as its `words` means; its names in capitals get what they took.',
+  'because': '**because**: under a mistake, why the line means its `write`: said before it.',
   'statement': '**statement**: a word that starts a line, like `comment is //`. Its `words` say how it is written and its `does` runs where it acts.',
   'does': '**does**: the entry\'s body, in the language written after `in`. It finds what it acts on in `self["entry"]`.',
   'words': '**words**: the pattern that says how a flag or statement is written. Its `A0`, `A1`, … get the words in those places.',
@@ -1396,7 +1399,7 @@ function keyAt(line, column) {
   const hit = (key, start) => ({ key, start, end: start + key.length });
   const at = span => word.start >= offset + span && end <= offset + span + word.text.length;
 
-  const declaration = /^(language|flag|modifier|statement)\s+\w+$/.exec(text);
+  const declaration = /^(language|flag|modifier|statement|mistake)\s+\w+$/.exec(text);
   if (declaration && word.start === offset) return hit(declaration[1], offset);
 
   const hook = HOOK_LINE.exec(text);

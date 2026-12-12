@@ -321,7 +321,7 @@ const LINES = [
   [/^\s+(hook)\s+(define|body|line)\s+([A-Z][A-Za-z0-9_]*)\s*$/d, 'SSD'],
   [/^\s+(words)\s+(.+?)\s*$/d, 'SD'],
   [/^\s*(shared)\s+(?!is\b)(\w+)\s+(is)\s+(.+?)\s*$/d, 'SDSV'],
-  [/^(language|flag|modifier|statement)\s+(.+?)\s*$/d, 'SD'],
+  [/^(language|flag|modifier|statement|mistake)\s+(.+?)\s*$/d, 'SD'],
 ];
 
 // The pattern that the place under the cursor is part of: { solid, dotted }, or null.
@@ -440,7 +440,7 @@ function wordsAt(index, n, column, all, headers) {
       : `**kernel ${word}**: ${lib.COMPILER_HELP[word] ? lib.COMPILER_HELP[word].replace(/^`kernel \w+`: /, '') : ''}` });
   }
   const indent = /^\s*/.exec(line)[0].length;
-  if (indent && /^\s+(words|hook)\s/.test(line) && /^(language|modifier|statement|flag)\b/.test(index.lines[headerAbove(index, n)] || '')) {
+  if (indent && /^\s+(words|hook|write|because)\s/.test(line) && /^(language|modifier|statement|flag|mistake)\b/.test(index.lines[headerAbove(index, n)] || '')) {
     const on = /^\s+hook\s+(define|body|line)(?:\s+([A-Z][A-Za-z0-9_]*))?\s*$/.exec(line);
     if (on) {
       const named = on[2] && start === line.lastIndexOf(on[2]);
