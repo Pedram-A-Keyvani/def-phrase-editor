@@ -2,7 +2,7 @@
   "name": "def-lang",
   "displayName": "def-lang",
   "description": "The def-lang language: edit .def programs and TOML configuration, with IntelliSense for library and settings files",
-  "version": "0.84.0",
+  "version": "0.85.0",
   "publisher": "def-lang",
   "license": "MIT",
   "engines": {
@@ -34,6 +34,12 @@
     "onCommand:def-lang.pickColors"
   ],
   "contributes": {
+    "semanticTokenTypes": [
+      { "id": "statement", "superType": "keyword", "description": "A word of a statement a library declares, like `from` or `prefer`." }
+    ],
+    "semanticTokenScopes": [
+      { "language": "def-lang", "scopes": { "statement": ["keyword.other.prefer.def"] } }
+    ],
     "languages": [
       {
         "id": "def-lang",

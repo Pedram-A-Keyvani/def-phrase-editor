@@ -2137,7 +2137,15 @@ function entryWordAt(text, column, indexes) {
 // A word of a statement's `words` under the cursor, wherever the statement stands: a line of its
 // own at any depth (`prefer lib/math`), or a bracket in a line (`(1 + 2 from lib/math)`).
 function statementWordAt(text, column, entries) {
+  return statementWordsIn(text, entries).find(w => column >= w.start && column <= w.end) || null;
+}
+
+// Every word of a statement's `words` on a line: { entry, start, end }. Texts in quotes are not
+// looked in.
+function statementWordsIn(text, entries) {
   const escape = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const plain = text.replace(/"[^"]*"/g, quoted => '"' + ' '.repeat(quoted.length - 2) + '"');
+  const found = [];
   for (const entry of entries) {
     if (entry.kind !== 'statement') continue;
     const parts = (entry.words || entry.name).split(/\s+/); // its name is how it is written, unless `words` says
@@ -2145,14 +2153,11 @@ function statementWordAt(text, column, entries) {
     const body = parts.map((p, i) => fixed[i] ? `(${escape(p)})` : '.+?').join('\\s*');
     const inBrackets = parts[0] === '(';
     const pattern = new RegExp(inBrackets ? body : `^\\s*${body}\\s*(?://.*)?$`, 'gdu');
-    for (const m of text.matchAll(pattern)) {
-      for (let g = 1; g < m.indices.length; g++) {
-        const [start, end] = m.indices[g];
-        if (/^\w/.test(m[g]) && column >= start && column <= end) return { entry, start, end };
-      }
-    }
+    for (const m of plain.matchAll(pattern))
+      for (let g = 1; g < m.indices.length; g++)
+        if (/^\w/.test(m[g])) found.push({ entry, start: m.indices[g][0], end: m.indices[g][1] });
   }
-  return null;
+  return found;
 }
 
 // The comment lines right above an entry's declaration: what it is, for hover.
@@ -2307,7 +2312,7 @@ function colorsIn(index, indexes, order) {
 module.exports = {
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
   missingPackages,
-  entryWordAt, entryDescription,
+  entryWordAt, statementWordsIn, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,
   COMPILER_HELP, compilerWordAt,
   FLAG_HELP, flagAt, KEY_HELP, keyAt, KERNEL_HELP, selfKeyAt, selfFieldAt, pythonSelfAt, PYTHON_OBJECTS, objectFieldAt, flagWarnings, wrapsOnLine,

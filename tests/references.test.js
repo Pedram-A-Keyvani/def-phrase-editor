@@ -293,3 +293,10 @@ test('a statement named by its pattern is found by it', () => {
   assert.strictEqual(at('prefer lib/math', 2), 'prefer FILES 0-6');
   assert.strictEqual(at('say (1 + 2 from lib/math)', 12), '( PART from FILES ) 11-15');
 });
+test('every word of a statement on a line, but none in a text', () => {
+  const index = lib.indexText('/x/statements/from.def', 'statement from FILES\n    hook line LINE\n\nstatement ( PART from FILES )\n    hook line LINE\n');
+  const words = text => lib.statementWordsIn(text, index.entries).map(w => `${w.start}-${w.end}`);
+  assert.deepStrictEqual(words('say "1 + 2 = " + (1 + 2 from lib/math)'), ['24-28']);
+  assert.deepStrictEqual(words('from lib/math'), ['0-4']);
+  assert.deepStrictEqual(words('say "(1 from lib/math)"'), []);
+});

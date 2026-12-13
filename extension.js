@@ -580,7 +580,8 @@ function activate(context) {
   // on top of the grammar's colours.
   // def phrases are "function" (blue), your variables "variable" (yellow), and lines
   // that start with a `comment is` marker "comment" (the grammar only knows //)
-  const legend = new vscode.SemanticTokensLegend(['function', 'variable', 'comment'], []);
+  // and the words of a library's statements wherever they stand, `from` in `(1 + 2 from lib/math)` too: "statement"
+  const legend = new vscode.SemanticTokensLegend(['function', 'variable', 'comment', 'statement'], []);
   context.subscriptions.push(vscode.languages.registerDocumentSemanticTokensProvider(selector, {
     onDidChangeSemanticTokens: recolour.event,
     provideDocumentSemanticTokens: logged('colours', async document => {
@@ -606,7 +607,9 @@ function activate(context) {
         if (current.pythonLines.has(n) || current.definitionLines.has(n) ||
             /^\s*(def\s|use\s|argument\s|comment\s|indent\s)/.test(line) || /^\s+on\s+\w+\s+in\s+c\s*$/.test(line) || /^\S.*\smeans\s/.test(line)) continue;
         const phrases = lib.phrasesIn(line, visible);
-        const items = [...phrases.map(p => [...p, 0]), ...lib.variablesIn(line, names, phrases).map(v => [...v, 1])];
+        const said = lib.statementWordsIn(line, visible.flatMap(index => index.entries || [])).map(w => [w.start, w.end, 3]);
+        const apart = ([start, end]) => !said.some(([s, e]) => start < e && s < end); // a statement's word is not a phrase's
+        const items = [...said, ...phrases.filter(apart).map(p => [...p, 0]), ...lib.variablesIn(line, names, phrases).filter(apart).map(v => [...v, 1])];
         for (const [start, end, type] of items.sort((a, b) => a[0] - b[0])) tokens.push(n, start, end - start, type, 0);
       }
       return tokens.build();
