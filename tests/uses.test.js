@@ -1,0 +1,64 @@
+// A file that needs several `use` lines: one quick fix adds them all. node --test tests/uses.test.js
+// The compiler is a stand-in that says what `deflang problems` says of such a file.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const Module = require('node:module');
+
+test('the compiler names three `use` lines: one quick fix adds the three, after the file\'s own', async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'def-lang-uses-'));
+  const file = path.join(folder, 'a.def');
+  const text = 'use lib/console\nuse lib/forms\n\nbooks is []\nadd "Dune" to books\n';
+  fs.writeFileSync(file, text);
+  const compiler = path.join(folder, 'deflang');
+  fs.writeFileSync(compiler, '#!/bin/sh\nprintf \'a.def\\t5\\tcannot read this line without `use lib/lists`; the file also needs `use lib/comparison` and `use lib/text`\\tuse lib/lists|use lib/comparison|use lib/text\\n\'\nexit 1\n');
+  fs.chmodSync(compiler, 0o755);
+
+  const document = { uri: { fsPath: file, toString: () => file, scheme: 'file' }, languageId: 'def-lang', isDirty: false, getText: () => text, lineAt: n => ({ text: text.split('\n')[n] }), lineCount: 6 };
+  class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
+  class Position { constructor(line, character) { this.line = line; this.character = character; } }
+  class Diagnostic { constructor(range, message) { this.range = range; this.message = message; } }
+  class CodeAction { constructor(title) { this.title = title; } }
+  class WorkspaceEdit { constructor() { this.inserted = []; } insert(uri, at, added) { this.inserted.push({ line: at.line, added }); } }
+  const anything = () => {
+    const thing = new Proxy(function () {}, { get: (t, key) => key === Symbol.iterator ? [][Symbol.iterator].bind([]) : key === 'then' ? undefined : thing, apply: () => thing, construct: () => thing });
+    return thing;
+  };
+  const deep = object => new Proxy(object, { get: (target, key) => key in target ? target[key] : anything() });
+  const shown = new Map(), actionProviders = [];
+  let opened;
+  const stand = deep({
+    Range, Position, Diagnostic, CodeAction, WorkspaceEdit, CodeActionKind: { QuickFix: 'quickfix' }, DiagnosticSeverity: { Error: 0 },
+    languages: deep({
+      createDiagnosticCollection: () => ({ set: (uri, list) => shown.set(uri.toString(), list), delete: uri => shown.delete(uri.toString()), dispose: () => {} }),
+      registerCodeActionsProvider: (selector, provider) => { actionProviders.push(provider); return anything(); },
+    }),
+    workspace: deep({
+      isTrusted: true, textDocuments: [document], workspaceFolders: [],
+      getConfiguration: () => ({ get: (key, fallback) => key === 'deflang' ? compiler : fallback }),
+      onDidOpenTextDocument: run => { opened = run; return anything(); },
+    }),
+    window: deep({ createOutputChannel: () => ({ appendLine: () => {} }), visibleTextEditors: [] }),
+  });
+  const original = Module.prototype.require;
+  Module.prototype.require = function (name) { return name === 'vscode' ? stand : original.apply(this, arguments); };
+  delete require.cache[require.resolve('../extension')];
+  const extension = require('../extension');
+  Module.prototype.require = original;
+  extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
+
+  opened(document);
+  await new Promise(done => setTimeout(done, 500));
+  const [error] = shown.get(file);
+  const actions = actionProviders.flatMap(p => p.provideCodeActions(document, error.range, { diagnostics: [error] }) || []);
+  const all = actions[0];
+  assert.equal(all.title, 'Add the 3 `use` lines: lib/lists, lib/comparison, lib/text');
+  assert.equal(all.isPreferred, true);
+  assert.deepEqual(all.edit.inserted, [{ line: 2, added: 'use lib/lists\nuse lib/comparison\nuse lib/text\n' }]);
+  assert.deepEqual(actions.slice(1, 4).map(a => [a.title, a.isPreferred]), [
+    ['Add `use lib/lists`', false], ['Add `use lib/comparison`', false], ['Add `use lib/text`', false],
+  ]);
+});

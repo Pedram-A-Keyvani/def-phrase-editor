@@ -799,11 +799,21 @@ function watchProblems(context) {
       provideCodeActions(document, range, actions) {
         const out = [];
         for (const diagnostic of actions.diagnostics) {
-          for (const useLine of fixesOf.get(keyOf(document.uri, diagnostic.range.start.line, diagnostic.message)) || []) {
+          const fixes = fixesOf.get(keyOf(document.uri, diagnostic.range.start.line, diagnostic.message)) || [];
+          if (fixes.length > 1) { // the compiler names every `use` the file needs: all in one go
+            const at = lib.useInsertion(document.getText(), fixes[0]);
+            const all = new vscode.CodeAction(`Add the ${fixes.length} \`use\` lines: ${fixes.map(f => f.replace(/^use /, '')).join(', ')}`, vscode.CodeActionKind.QuickFix);
+            all.diagnostics = [diagnostic];
+            all.isPreferred = true;
+            all.edit = new vscode.WorkspaceEdit();
+            all.edit.insert(document.uri, new vscode.Position(at.line, 0), fixes.join('\n') + at.text.slice(fixes[0].length));
+            out.push(all);
+          }
+          for (const useLine of fixes) {
             const at = lib.useInsertion(document.getText(), useLine);
             const fix = new vscode.CodeAction(`Add \`${useLine}\``, vscode.CodeActionKind.QuickFix);
             fix.diagnostics = [diagnostic];
-            fix.isPreferred = true;
+            fix.isPreferred = fixes.length === 1;
             fix.edit = new vscode.WorkspaceEdit();
             fix.edit.insert(document.uri, new vscode.Position(at.line, 0), at.text);
             out.push(fix);
