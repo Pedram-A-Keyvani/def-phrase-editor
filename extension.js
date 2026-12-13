@@ -266,6 +266,7 @@ function where(file, line) {
 
 function activate(context) {
   setTimeout(() => watchFlags(context), 0);
+  setTimeout(() => watchProblems(context), 0);
   registerCommands(context);
   registerPackageFiles(context);
   serveBodies(context);
@@ -704,6 +705,67 @@ function watchFlags(context) {
     vscode.workspace.onDidCloseTextDocument(document => diagnostics.delete(document.uri)),
   );
   vscode.workspace.textDocuments.forEach(check);
+}
+
+// What the compiler cannot read, as errors in the Problems tab: `deflang problems FILE` after a file
+// is opened or saved (the compiler reads the saved file). It says the first error only, so the next
+// shows once that one is fixed. A missing `use` gets a quick fix that adds the line.
+function watchProblems(context) {
+  const diagnostics = vscode.languages.createDiagnosticCollection('def-lang compiler');
+  context.subscriptions.push(diagnostics);
+  const fixesOf = new Map(); // uri + line + message -> the `use` lines that fix it
+  const keyOf = (uri, line, message) => `${uri}\n${line}\n${message}`;
+  const check = logged('compiler problems', async document => {
+    const file = document.uri.fsPath;
+    if (document.languageId !== 'def-lang' || document.uri.scheme !== 'file' || document.isDirty || !vscode.workspace.isTrusted) return;
+    const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('deflang') || '').trim());
+    if (!compiler) return;
+    const problem = await new Promise(done => {
+      // exit 1 is "there is an error", with the record on stdout; any other failure says nothing
+      require('child_process').execFile(compiler, ['problems', file], { cwd: pathNode.dirname(file), timeout: 20000, maxBuffer: 4e6 }, (error, output, errors) => {
+        if (error && error.code !== 1) log.appendLine(`problems of ${file}: ${errors || error}`);
+        done(error && error.code !== 1 ? null : lib.parseProblems(output));
+      });
+    });
+    if (!problem) { diagnostics.delete(document.uri); return; }
+    // an error in another file (a library) is shown at the top of this one, naming where it is
+    const here = !problem.file || pathNode.resolve(pathNode.dirname(file), problem.file) === file;
+    const line = here && problem.line >= 0 ? Math.min(problem.line, document.lineCount - 1) : 0;
+    const message = here ? problem.message : `${problem.file}, line ${problem.line + 1}: ${problem.message}`;
+    const range = new vscode.Range(line, 0, line, document.lineAt(line).text.length);
+    const error = new vscode.Diagnostic(range, message, vscode.DiagnosticSeverity.Error);
+    error.source = 'def-lang';
+    diagnostics.set(document.uri, [error]);
+    if (here) fixesOf.set(keyOf(document.uri, line, message), problem.fixes); else fixesOf.delete(keyOf(document.uri, line, message));
+  });
+  const timers = new Map();
+  const later = document => { // a saved file is checked once a moment after the save
+    clearTimeout(timers.get(document.uri.toString()));
+    timers.set(document.uri.toString(), setTimeout(() => check(document), 300));
+  };
+  context.subscriptions.push(
+    vscode.languages.registerCodeActionsProvider({ language: 'def-lang' }, {
+      provideCodeActions(document, range, actions) {
+        const out = [];
+        for (const diagnostic of actions.diagnostics) {
+          for (const useLine of fixesOf.get(keyOf(document.uri, diagnostic.range.start.line, diagnostic.message)) || []) {
+            const at = lib.useInsertion(document.getText(), useLine);
+            const fix = new vscode.CodeAction(`Add \`${useLine}\``, vscode.CodeActionKind.QuickFix);
+            fix.diagnostics = [diagnostic];
+            fix.isPreferred = true;
+            fix.edit = new vscode.WorkspaceEdit();
+            fix.edit.insert(document.uri, new vscode.Position(at.line, 0), at.text);
+            out.push(fix);
+          }
+        }
+        return out;
+      },
+    }, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
+    vscode.workspace.onDidOpenTextDocument(later),
+    vscode.workspace.onDidSaveTextDocument(later),
+    vscode.workspace.onDidCloseTextDocument(document => diagnostics.delete(document.uri)),
+  );
+  vscode.workspace.textDocuments.forEach(later);
 }
 
 // ---- running programs and managing an app's packages, with your deflang compiler

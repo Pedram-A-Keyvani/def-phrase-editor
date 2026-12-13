@@ -781,6 +781,27 @@ function parseReading(output) {
   return lines;
 }
 
+// What `deflang problems FILE` says: the error that stops the program, or null when it reads.
+// { file, line (from 0; -1 when the error is not in a line), message, fixes: [`use` lines that would fix it] }
+function parseProblems(output) {
+  const row = output.split('\n').find(r => r.split('\t').length >= 4);
+  if (!row) return null;
+  const [file, line, message, fixes] = row.split('\t');
+  return { file, line: Number(line) - 1, message, fixes: fixes ? fixes.split('|') : [] };
+}
+
+// Where a `use` line goes in a file: after its last `use`, else after the comment lines that open it.
+// { line (from 0, the line to insert before), text (what to insert, with its newline) }
+function useInsertion(text, useLine) {
+  const lines = text.split('\n');
+  let last = -1;
+  lines.forEach((l, n) => { if (/^use\s/.test(l)) last = n; });
+  if (last >= 0) return { line: last + 1, text: useLine + '\n' };
+  let n = 0;
+  while (n < lines.length && /^\s*\/\//.test(lines[n])) n++;
+  return { line: n, text: useLine + (n < lines.length && lines[n].trim() ? '\n\n' : '\n') };
+}
+
 // What the compiler says of the place under the cursor: { grouped, phrase, solid, dotted }, the
 // phrase and spans of the word whose own words are there (none elsewhere on the line); or null.
 function readingAt(reading, n, lineText, column) {
@@ -2257,7 +2278,7 @@ module.exports = {
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
   missingPackages,
   entryWordAt, entryDescription,
-  compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt,
+  compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,
   COMPILER_HELP, compilerWordAt,
   FLAG_HELP, flagAt, KEY_HELP, keyAt, KERNEL_HELP, selfKeyAt, selfFieldAt, pythonSelfAt, PYTHON_OBJECTS, objectFieldAt, flagWarnings, wrapsOnLine,
   indexText, findDefinitions, findEntry, findVariable, findLinks, sourceOf, headerOf, descriptionOf, splitDescription, readableToRegex,

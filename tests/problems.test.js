@@ -1,0 +1,32 @@
+// The compiler's errors in the Problems tab: node --test tests/problems.test.js
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const lib = require('../lib');
+
+test('a record of `deflang problems`: where, what, and the use lines that fix it', () => {
+  const said = './hello.def\t3\tcannot read this line without `use lib/languages`\tuse lib/languages\n';
+  assert.deepEqual(lib.parseProblems(said), {
+    file: './hello.def', line: 2, message: 'cannot read this line without `use lib/languages`', fixes: ['use lib/languages'],
+  });
+});
+
+test('a record with two fixes, and one with none', () => {
+  assert.deepEqual(lib.parseProblems('a.def\t5\tm\tuse lib/a|use lib/b\n').fixes, ['use lib/a', 'use lib/b']);
+  assert.deepEqual(lib.parseProblems('a.def\t5\tno word fits\t\n').fixes, []);
+});
+
+test('nothing said: the program reads', () => {
+  assert.equal(lib.parseProblems(''), null);
+  assert.equal(lib.parseProblems('usage: deflang run [PROGRAM]\n'), null);
+});
+
+test('a use line goes after the last use', () => {
+  assert.deepEqual(lib.useInsertion('use lib/console\nuse lib/forms\n\nsay 1\n', 'use lib/languages'), { line: 2, text: 'use lib/languages\n' });
+});
+
+test('with no use, after the opening comments, and a blank line before code', () => {
+  assert.deepEqual(lib.useInsertion('// Hello.\n// More.\nsay 1\n', 'use lib/console'), { line: 2, text: 'use lib/console\n\n' });
+  assert.deepEqual(lib.useInsertion('say 1\n', 'use lib/console'), { line: 0, text: 'use lib/console\n\n' });
+  assert.deepEqual(lib.useInsertion('', 'use lib/console'), { line: 0, text: 'use lib/console\n' });
+});

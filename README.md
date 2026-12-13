@@ -109,6 +109,11 @@ anything. To use another compiler, set `def-lang.deflang` to its full path.
 - **Only what the file sees**: the extension asks `deflang words` which words the file's lines
   are read with, and `deflang read` how they are grouped. This needs a saved file in a trusted
   workspace, because asking loads the file and runs its libraries' hooks.
+- **Errors in the Problems tab**: after a file is opened or saved, the extension asks
+  `deflang problems` and shows the error that stops the program on its line, with the compiler's own
+  words. For a missing `use` (`cannot read this line without \`use lib/languages\``) a quick fix
+  (`Ctrl+.`) adds the line. The compiler says one error at a time, so the next shows once that one is
+  fixed. This needs a saved file in a trusted workspace, and a compiler that has `problems`.
 - **Packages**: the extension reads the app's `package.txt` and `package.sum` itself, so `use`
   lines, hover and Ctrl+click reach the libraries of the packages the app lists
   (`use lib/math`), and a package's own files see what its own `package.txt` lists.
