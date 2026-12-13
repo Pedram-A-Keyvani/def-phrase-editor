@@ -15,7 +15,7 @@ const ENTRY_FIELD = /^(does|hook|words|editor|adapter|reading|replaces)\b/;
 const ON_FIELD = /^hook\s+(define|body|line)(?:\s+([A-Z][A-Za-z0-9_]*))?\s*$/;
 const DOES_FIELD = /^does\s+in\s+(\w+)(?:\[[^\]]*\])?\s*$/;
 const HOOK_FIELD = /^hook\s+(\w+)\s+(\w+)\s+in\s+(\w+)(?:\[[^\]]*\])?\s*$/;
-const ENTRY_LINE = /^(language|flag|modifier|statement|mistake)[ \t]+(\w+(?:[ \t]+\w+)*)[ \t]*$/;
+const ENTRY_LINE = /^(language|flag|modifier|statement|mistake)[ \t]+(\S.*?)[ \t]*$/; // a statement, flag or mistake may be named by its pattern: `statement prefer FILES`
 
 // The languages declared with `language NAME` in these texts, plus Python (built in).
 function languageNames(texts) {
@@ -1426,7 +1426,7 @@ function keyAt(line, column) {
   const hit = (key, start) => ({ key, start, end: start + key.length });
   const at = span => word.start >= offset + span && end <= offset + span + word.text.length;
 
-  const declaration = /^(language|flag|modifier|statement|mistake)\s+\w+$/.exec(text);
+  const declaration = /^(language|flag|modifier|statement|mistake)\s+\S.*$/.exec(text);
   if (declaration && word.start === offset) return hit(declaration[1], offset);
 
   const hook = HOOK_LINE.exec(text);
@@ -2110,23 +2110,26 @@ function compilerWordAt(text, character) {
 function entryWordAt(text, column, indexes) {
   const entries = indexes.flatMap(index => index.entries || []);
   const indent = /^ */.exec(text)[0].length;
+  // the words a line of it starts with: its name, or the words before the first capitals of its pattern
+  const lead = e => e.kind === 'language' || e.kind === 'modifier' ? e.name : e.name.split(/\s+/).filter((w, i, all) => !all.slice(0, i + 1).some(x => /^[\p{Lu}][\p{Lu}\p{N}_]*$/u.test(x))).join(' ');
   const named = (kinds, from) => entries
-    .filter(e => kinds.includes(e.kind) && text.startsWith(e.name, from) && (from + e.name.length === text.length || text[from + e.name.length] === ' '))
-    .sort((a, b) => b.name.length - a.name.length)[0];
+    .map(e => ({ ...e, lead: lead(e) }))
+    .filter(e => e.lead && kinds.includes(e.kind) && text.startsWith(e.lead, from) && (from + e.lead.length === text.length || text[from + e.lead.length] === ' '))
+    .sort((a, b) => b.lead.length - a.lead.length)[0];
   let hit = null;
   if (indent === 0) {
     let at = 0;
     for (;;) {
       const entry = named(['modifier', 'language', 'statement'], at);
       if (!entry) break;
-      if (column >= at && column <= at + entry.name.length) { hit = { entry, start: at, end: at + entry.name.length }; break; }
+      if (column >= at && column <= at + entry.lead.length) { hit = { entry, start: at, end: at + entry.lead.length }; break; }
       if (entry.kind !== 'modifier') break;
-      at += entry.name.length;
+      at += entry.lead.length;
       while (text[at] === ' ') at++;
     }
   } else if (indent === 4) {
     const entry = named(['flag'], indent);
-    if (entry && column >= indent && column <= indent + entry.name.length) hit = { entry, start: indent, end: indent + entry.name.length };
+    if (entry && column >= indent && column <= indent + entry.lead.length) hit = { entry, start: indent, end: indent + entry.lead.length };
   }
   return hit || statementWordAt(text, column, entries);
 }
@@ -2136,8 +2139,8 @@ function entryWordAt(text, column, indexes) {
 function statementWordAt(text, column, entries) {
   const escape = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   for (const entry of entries) {
-    if (entry.kind !== 'statement' || !entry.words) continue;
-    const parts = entry.words.split(/\s+/);
+    if (entry.kind !== 'statement') continue;
+    const parts = (entry.words || entry.name).split(/\s+/); // its name is how it is written, unless `words` says
     const fixed = parts.map(p => !/^[\p{Lu}][\p{Lu}\p{N}_]*$/u.test(p));
     const body = parts.map((p, i) => fixed[i] ? `(${escape(p)})` : '.+?').join('\\s*');
     const inBrackets = parts[0] === '(';

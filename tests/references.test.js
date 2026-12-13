@@ -286,3 +286,10 @@ test('a statement is found by its words, in brackets or at any depth', () => {
   assert.strictEqual(at('    from lib/math', 5), 'from 4-8');
   assert.strictEqual(at('say "from"', 6), null);
 });
+test('a statement named by its pattern is found by it', () => {
+  const index = lib.indexText('/x/statements/prefer.def', 'statement prefer FILES\n    hook line LINE\n        LINE["prefer"] is "FILES"\n\nstatement ( PART from FILES )\n    hook line LINE\n        LINE["prefer within"] is "FILES"\n');
+  assert.deepStrictEqual(index.entries.map(e => e.name), ['prefer FILES', '( PART from FILES )']);
+  const at = (text, column) => { const hit = lib.entryWordAt(text, column, [index]); return hit && `${hit.entry.name} ${hit.start}-${hit.end}`; };
+  assert.strictEqual(at('prefer lib/math', 2), 'prefer FILES 0-6');
+  assert.strictEqual(at('say (1 + 2 from lib/math)', 12), '( PART from FILES ) 11-15');
+});

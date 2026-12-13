@@ -176,7 +176,7 @@ grammar = {
         # fields open their own bodies
         "language-line": {
             "name": "meta.language.def",
-            "begin": r"^(language|flag|modifier|statement|mistake)\s+(\w+)\s*$",
+            "begin": r"^(language|flag|modifier|statement|mistake)\s+(\S.*?)\s*$",
             "beginCaptures": {"1": {"name": "storage.type.def.def"}, "2": {"name": "storage.modifier.def"}},
             "end": r"^(?=\S)",
             "patterns": [

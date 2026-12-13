@@ -115,7 +115,7 @@
   "repository": {
     "language-line": {
       "name": "meta.language.def",
-      "begin": "^(language|flag|modifier|statement|mistake)\\s+(\\w+)\\s*$",
+      "begin": "^(language|flag|modifier|statement|mistake)\\s+(\\S.*?)\\s*$",
       "beginCaptures": {
         "1": {
           "name": "storage.type.def.def"
