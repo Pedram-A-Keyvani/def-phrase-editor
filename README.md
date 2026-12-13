@@ -74,6 +74,13 @@ anything. To use another compiler, set `def-lang.deflang` to its full path.
 - **Add package…**: `deflang add`, for the app of the open file. Write the address, and
   `@VERSION` for another than the newest.
 - **Install packages**: `deflang install`, for the packages the app lists.
+- **Write a line from words…** (and **Write this line another way…**, the quick fix on a line that does
+  not read): say in plain words what the line should do, a sentence or a paragraph. `deflang find`
+  writes it as the phrases say it, and when GitHub Copilot is signed in, its model is told every phrase
+  (`deflang index`) and the file, and writes it as meant. Each answer is tried with the compiler first: a
+  line that does not read goes back to the model with the error, up to three times. You pick from the
+  lines, marked as reading or not, and the one you pick takes the place of the line, with the `use` lines
+  it needs. Nothing leaves VS Code but what Copilot is sent, and only when it is signed in.
 - **Check for updates**: looks for a newer def-lang extension.
 
 ### Reading

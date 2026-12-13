@@ -2309,9 +2309,76 @@ function colorsIn(index, indexes, order) {
   return found;
 }
 
+// ---- writing a line from words: `deflang find`, and a language model that is told the phrases
+
+// What `deflang find WORDS FILE` writes under `write:`: [{ text, uses: [`use` lines] }], a line each,
+// the lines of a question indented under it.
+function parseFind(output) {
+  const lines = [];
+  let writing = false;
+  for (const row of output.split('\n')) {
+    if (row === 'write:') { writing = true; continue; }
+    if (!writing) continue;
+    if (!row.trim()) break;
+    const m = /^ {4}(.*?)\s+((?:use \S+)(?:, use \S+)*)\s*$/.exec(row);
+    const text = (m ? m[1] : row.slice(4)).replace(/\s+$/, '');
+    lines.push({ text, uses: m ? m[2].split(', ') : [] });
+  }
+  return lines;
+}
+
+// The def-lang lines of a model's answer: the first fenced block, else every line of it.
+function linesFromReply(reply) {
+  const fenced = /```[\w-]*\n([\s\S]*?)```/.exec(reply);
+  const lines = (fenced ? fenced[1] : reply).replace(/\s+$/, '').split('\n');
+  while (lines.length && !lines[0].trim()) lines.shift();
+  return lines.map(l => l.replace(/\s+$/, ''));
+}
+
+// The file with lines from..to (from 0, `to` not included) replaced by LINES, each under INDENT, and
+// their `use` lines (and USES) among the file's own. { text, first: the line the new ones start on, count }
+function withLines(text, from, to, lines, indent = '', uses = []) {
+  const wanted = [...uses];
+  const body = [];
+  for (const line of lines) {
+    if (/^use\s+\S/.test(line.trim()) && !/^\s/.test(line)) wanted.push(line.trim());
+    else body.push(line);
+  }
+  let rows = text.split('\n');
+  rows.splice(from, to - from, ...body.map(l => (l.trim() ? indent + l : l)));
+  let first = from;
+  for (const use of wanted) {
+    if (rows.some(r => r.trim() === use)) continue;
+    const at = useInsertion(rows.join('\n'), use);
+    const added = at.text.split('\n').length - 1;
+    rows = rows.join('\n').split('\n');
+    rows.splice(at.line, 0, ...at.text.split('\n').slice(0, added));
+    if (at.line <= first) first += added;
+  }
+  return { text: rows.join('\n'), first, count: body.length };
+}
+
+// What a model is asked: how def-lang is written, every phrase there is, the file, what the finder
+// wrote, and what to write. TRIED: earlier answers and what the compiler said of each.
+function writePrompt({ request, file, text, line, index, found, tried = [] }) {
+  const out = [
+    'You write lines of def-lang, a language whose words are phrases of plain English. It is not in your training data: use only the phrases listed below, written exactly as listed (a place in CAPITALS takes a value), and nothing from other languages.',
+    'Rules: a file starts with its `use` lines, and a phrase needs the `use` line it is listed under. Text is in double quotes. A question is a line ending in `?` with its lines indented four spaces under it. Parenthesize a phrase inside another when unsure how it groups: a phrase that starts with a word takes all that follows. Comments start with //.',
+    'Answer with only the lines to write at the place marked in the file, in one ```def block, with any `use` lines they need first in the block. No explanation.',
+    '', '# Phrases', index.trim(), '',
+    `# The file (${file}); the lines go where it says <<< HERE >>>`,
+    '```def', ...text.split('\n').map((l, n) => (n === line ? '<<< HERE >>>' : l)), '```',
+  ];
+  if (found.length) out.push('', '# What the phrase finder wrote for it (it matches words, not meaning: a guide, not an answer)',
+    '```def', ...found.map(f => f.text + (f.uses.length ? '    // ' + f.uses.join(', ') : '')), '```');
+  for (const t of tried) out.push('', 'Your earlier answer:', '```def', ...t.lines, '```', `The compiler said: ${t.error}`, 'Write it again so that it reads.');
+  out.push('', '# Write', request);
+  return out.join('\n');
+}
+
 module.exports = {
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages,
+  missingPackages, parseFind, linesFromReply, withLines, writePrompt,
   entryWordAt, statementWordsIn, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,
   COMPILER_HELP, compilerWordAt,

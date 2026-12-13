@@ -1,0 +1,126 @@
+// Writing a line from words: node --test tests/write.test.js
+// The parts are tried alone; the command is tried with the compiler and library beside this folder
+// (deflang-c and deflang-lib, as when working on them) and a stand-in for Copilot's model.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const Module = require('node:module');
+const lib = require('../lib');
+
+test('the lines `deflang find` writes, with the `use` lines each needs', () => {
+  const output = 'write:\n'
+    + '    it > 10?                                 use lib/comparison\n'
+    + '        say "too big"                        \n'
+    + '    price rounded to 2 places                use lib/math, use lib/text\n'
+    + '\nphrases:\nsum of NUMBERS                           lists.def:36  use lib/lists\n';
+  assert.deepEqual(lib.parseFind(output), [
+    { text: 'it > 10?', uses: ['use lib/comparison'] },
+    { text: '    say "too big"', uses: [] },
+    { text: 'price rounded to 2 places', uses: ['use lib/math', 'use lib/text'] },
+  ]);
+  assert.deepEqual(lib.parseFind('sum of NUMBERS   lists.def:36\n'), []);
+});
+
+test("a model's answer: the lines of its block, else all of it", () => {
+  assert.deepEqual(lib.linesFromReply('Here:\n```def\nuse lib/lists\nsay sum of xs  \n```\nDone.'), ['use lib/lists', 'say sum of xs']);
+  assert.deepEqual(lib.linesFromReply('\nsay 1\n'), ['say 1']);
+});
+
+test('the lines take the place of the old ones, under their indent, and their `use` lines go with the others', () => {
+  const made = lib.withLines('use lib/console\n\nxs is [1]\nsay xs\n', 3, 4, ['use lib/lists', 'say sum of xs', 'say 2'], '    ', ['use lib/forms']);
+  assert.equal(made.text, 'use lib/console\nuse lib/forms\nuse lib/lists\n\nxs is [1]\n    say sum of xs\n    say 2\n');
+  assert.equal(made.first, 5);
+  assert.equal(made.count, 2);
+  assert.equal(lib.withLines('use lib/lists\nsay 1\n', 1, 1, ['use lib/lists', 'say 2']).text, 'use lib/lists\nsay 2\nsay 1\n');
+});
+
+test('the model is told the phrases, the file with the place marked, the finder\'s lines and its earlier tries', () => {
+  const prompt = lib.writePrompt({
+    request: 'say the sum', file: 'a.def', text: 'use lib/console\n\nsay 1', line: 1, index: '- `sum of NUMBERS`',
+    found: [{ text: 'say sum of xs', uses: ['use lib/lists'] }], tried: [{ lines: ['say summ of xs'], error: 'no word fits it' }],
+  });
+  assert.match(prompt, /- `sum of NUMBERS`/);
+  assert.match(prompt, /use lib\/console\n<<< HERE >>>\nsay 1/);
+  assert.match(prompt, /say sum of xs {4}\/\/ use lib\/lists/);
+  assert.match(prompt, /say summ of xs\n```\nThe compiler said: no word fits it/);
+  assert.match(prompt, /# Write\nsay the sum$/);
+});
+
+// ---- the command
+const compiler = path.join(__dirname, '..', '..', 'deflang-c', 'deflang');
+const library = path.join(__dirname, '..', '..', 'deflang-lib');
+const ready = fs.existsSync(compiler) && fs.existsSync(library);
+
+test('Write a line from words offers the lines that read, the model\'s first, and writes the one picked', { skip: !ready && 'no deflang-c and deflang-lib beside this folder' }, async () => {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-lang-write-'));
+  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/deflang-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/deflang-lib => ${library}\n`);
+  const file = path.join(app, 'a.def');
+  fs.writeFileSync(file, 'use lib/console\nuse lib/forms\n\nnumbers is [1, 2, 3]\nsay the sum of the numbers\n');
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  const document = {
+    uri: { fsPath: file, toString: () => file }, languageId: 'def-lang', isDirty: false, lineCount: lines.length,
+    getText: range => range ? lines.slice(range.start.line, range.end.line + 1).join('\n') : lines.join('\n'),
+    lineAt: n => ({ text: lines[n] }),
+  };
+  const asked = [], offered = [], edits = [];
+  const answers = ['```def\nsay summ of numbers\n```', '```def\nuse lib/lists\nsay sum of numbers\n```'];
+  const model = {
+    name: 'Stand-in',
+    sendRequest: async messages => {
+      asked.push(messages[0]);
+      const reply = answers.shift();
+      return { text: (async function* () { yield reply; })() };
+    },
+  };
+  class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
+  const vscode = {
+    Range, ProgressLocation: { Notification: 15 },
+    LanguageModelChatMessage: { User: text => text },
+    lm: { selectChatModels: async () => [model] },
+    window: {
+      activeTextEditor: { document, selection: { start: { line: 4 }, end: { line: 4, character: 0 }, isEmpty: true } },
+      showInputBox: async options => options.value,
+      withProgress: async (options, run) => run({ report: () => {} }, { isCancellationRequested: false }),
+      showQuickPick: async items => { offered.push(...items); return items[0]; },
+      showInformationMessage: async message => { throw new Error(message); },
+      showErrorMessage: async message => { throw new Error(message); },
+      createOutputChannel: () => ({ appendLine: () => {} }),
+    },
+    workspace: {
+      isTrusted: true,
+      getConfiguration: () => ({ get: key => key === 'deflang' ? compiler : undefined }),
+      applyEdit: async edit => { edits.push(edit); return true; },
+    },
+    WorkspaceEdit: class { replace(uri, range, text) { this.text = text; } },
+  };
+  // the extension, with the parts of VS Code this command does not touch as nothing
+  const anything = () => {
+    const thing = new Proxy(function () {}, { get: (t, key) => key === Symbol.iterator ? [][Symbol.iterator].bind([]) : key === 'then' ? undefined : thing, apply: () => thing, construct: () => thing });
+    return thing;
+  };
+  const commands = {};
+  const stand = new Proxy({ ...vscode, commands: { registerCommand: (name, run) => { commands[name] = run; return anything(); }, executeCommand: anything() } },
+    { get: (target, key) => key in target ? target[key] : anything() });
+  const deep = object => new Proxy(object, { get: (target, key) => key in target ? target[key] : anything() });
+  stand.window = deep(vscode.window), stand.workspace = deep(vscode.workspace);
+  const original = Module.prototype.require;
+  Module.prototype.require = function (name) { return name === 'vscode' ? stand : original.apply(this, arguments); };
+  delete require.cache[require.resolve('../extension')];
+  const extension = require('../extension');
+  Module.prototype.require = original;
+  extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
+
+  await commands['def-lang.writeLine']();
+  assert.equal(asked.length, 2, 'the line that did not read is sent back');
+  assert.match(asked[1], /The compiler said: /);
+  assert.match(asked[0], /`sum of NUMBERS`/, 'the model is told the phrases');
+  assert.equal(offered[0].description, 'Stand-in · adds use lib/lists');
+  assert.equal(offered[0].detail, 'reads');
+  assert.equal(offered[1].description, 'phrase finder · adds use lib/lists');
+  assert.equal(offered[1].detail, 'reads');
+  assert.equal(edits[0].text, 'use lib/console\nuse lib/forms\nuse lib/lists\n\nnumbers is [1, 2, 3]\nsay sum of numbers\n');
+  assert.deepEqual(fs.readdirSync(app).sort(), ['a.def', 'package.txt'], 'the tried files are gone');
+});

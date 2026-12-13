@@ -761,6 +761,13 @@ function watchProblems(context) {
             out.push(fix);
           }
         }
+        for (const diagnostic of actions.diagnostics) {
+          if (diagnostic.source !== 'def-lang') continue;
+          const write = new vscode.CodeAction('Write this line another way…', vscode.CodeActionKind.QuickFix);
+          write.diagnostics = [diagnostic];
+          write.command = { command: 'def-lang.writeLine', title: 'Write this line another way…', arguments: [{ uri: document.uri.toString(), line: diagnostic.range.start.line }] };
+          out.push(write);
+        }
         return out;
       },
     }, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
@@ -1009,6 +1016,114 @@ vscode.postMessage({});
     if (!app) return vscode.window.showInformationMessage('Open a .def file of the app first.');
     terminal(context, 'def-lang install', app).sendText(`${deflangCommand()} install ${quote(app)}`);
   })));
+  context.subscriptions.push(vscode.commands.registerCommand('def-lang.writeLine', command('write a line', writeLine)));
+}
+
+// ---- writing a line from words: the compiler's finder writes it as the phrases say it, and a
+// language model of VS Code (GitHub Copilot's, when it is signed in) is told every phrase and
+// writes it as meant. Each line is tried with the compiler before it is offered.
+
+const run = (compiler, args, cwd) => new Promise(done =>
+  childProcess.execFile(compiler, args, { cwd, timeout: 30000, maxBuffer: 8e6 }, (error, output, errors) => done({ error, output, errors })));
+
+// Whether LINES read in place of lines from..to of the document: the file with them is checked by the
+// compiler beside it (so it finds the same packages). null when they read, else what it said.
+async function tryLines(compiler, document, from, to, lines, indent, uses) {
+  const file = document.uri.fsPath, folder = pathNode.dirname(file);
+  const made = lib.withLines(document.getText(), from, to, lines, indent, uses);
+  const trial = pathNode.join(folder, `.${pathNode.basename(file, '.def')}-try-${process.pid}.def`);
+  fsNode.writeFileSync(trial, made.text);
+  try {
+    const { error, output } = await run(compiler, ['problems', trial], folder);
+    if (!error) return { made, error: null };
+    const problem = lib.parseProblems(output);
+    if (!problem) return { made, error: 'the compiler could not check it' };
+    // an error after the new lines is not theirs: they read
+    if (problem.line >= made.first + made.count) return { made, error: null };
+    return { made, error: problem.message };
+  } finally {
+    try { fsNode.unlinkSync(trial); } catch { /* gone already */ }
+  }
+}
+
+async function askModel(model, prompt, token) {
+  const response = await model.sendRequest([vscode.LanguageModelChatMessage.User(prompt)], {}, token);
+  let text = '';
+  for await (const part of response.text) text += part;
+  return text;
+}
+
+// ARGS: { uri, line } from a quick fix on a line that does not read; else the cursor's line or selection
+async function writeLine(args) {
+  const editor = vscode.window.activeTextEditor;
+  const document = args && args.uri ? await vscode.workspace.openTextDocument(vscode.Uri.parse(args.uri)) : editor && editor.document;
+  if (!document || document.languageId !== 'def-lang') return vscode.window.showInformationMessage('Open a .def file first.');
+  if (!vscode.workspace.isTrusted) return vscode.window.showInformationMessage('def-lang: writing a line runs the compiler, which needs a trusted workspace.');
+  const file = document.uri.fsPath;
+  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('deflang') || '').trim());
+  if (!compiler) return vscode.window.showErrorMessage('def-lang: the deflang compiler was not found. Set `def-lang.deflang` to it, or put it on your PATH.');
+  // the lines to replace: the quick fix's, the selection's, else the cursor's (none when it is empty)
+  let from, to;
+  if (args && Number.isInteger(args.line)) from = args.line, to = args.line + 1;
+  else {
+    const selection = editor.selection;
+    from = selection.start.line, to = selection.isEmpty ? from + 1 : selection.end.line + (selection.end.character ? 1 : 0);
+  }
+  const written = document.getText(new vscode.Range(from, 0, Math.max(from, to - 1), document.lineAt(Math.max(from, to - 1)).text.length));
+  const indent = /^\s*/.exec(document.lineAt(from).text)[0];
+  const request = await vscode.window.showInputBox({
+    prompt: 'What should the line do? Plain words; a sentence or a paragraph',
+    value: written.trim().startsWith('//') ? written.trim().replace(/^\/\/\s*/, '') : written.trim(),
+    placeHolder: 'add 3 to the list and then say the sum of it',
+  });
+  if (!request) return;
+  if (document.isDirty) await document.save();
+  if (!written.trim()) to = from; // an empty line: the lines go before it
+  const folder = pathNode.dirname(file);
+  const options = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'def-lang: writing the line', cancellable: true }, async (progress, token) => {
+    const out = [];
+    progress.report({ message: 'the phrase finder' });
+    const found = lib.parseFind((await run(compiler, ['find', request, file], folder)).output || '');
+    if (found.length) {
+      const uses = [...new Set(found.flatMap(f => f.uses))];
+      const tried = await tryLines(compiler, document, from, to, found.map(f => f.text), indent, uses);
+      out.push({ by: 'phrase finder', lines: found.map(f => f.text), uses, error: tried.error, made: tried.made });
+    }
+    const models = vscode.lm && vscode.lm.selectChatModels ? await vscode.lm.selectChatModels({ vendor: 'copilot' }).then(m => m, () => []) : [];
+    if (!models.length) return out;
+    progress.report({ message: models[0].name || 'Copilot' });
+    const index = (await run(compiler, ['index', file], folder)).output || '';
+    const text = document.getText().split('\n');
+    text.splice(from, to - from, '');
+    const tried = [];
+    for (let attempt = 0; attempt < 3 && !token.isCancellationRequested; attempt++) {
+      let reply;
+      try {
+        reply = await askModel(models[0], lib.writePrompt({ request, file: pathNode.basename(file), text: text.join('\n'), line: from, index, found, tried }), token);
+      } catch (error) {
+        log.appendLine(`the language model: ${error && error.message || error}`);
+        break;
+      }
+      const lines = lib.linesFromReply(reply);
+      if (!lines.length) break;
+      const result = await tryLines(compiler, document, from, to, lines, indent, []);
+      if (!result.error) { out.unshift({ by: models[0].name || 'Copilot', lines, uses: [], error: null, made: result.made }); break; }
+      tried.push({ lines, error: result.error });
+      if (attempt === 2) out.push({ by: models[0].name || 'Copilot', lines, uses: [], error: result.error, made: result.made });
+    }
+    return out;
+  });
+  if (!options || !options.length) return vscode.window.showInformationMessage(`def-lang: no line was found for "${request}". \`deflang find\` with other words may find it.`);
+  const picked = await vscode.window.showQuickPick(options.map(o => ({
+    label: (o.error ? '$(warning) ' : '$(check) ') + o.lines.filter(l => !/^use\s/.test(l)).map(l => l.trim()).join('  ⏎  '),
+    description: `${o.by}${o.uses.length || o.lines.some(l => /^use\s/.test(l)) ? ' · adds ' + [...o.uses, ...o.lines.filter(l => /^use\s/.test(l))].join(', ') : ''}`,
+    detail: o.error ? `does not read: ${o.error}` : 'reads',
+    option: o,
+  })), { placeHolder: 'The lines to write (checked by the compiler)' });
+  if (!picked) return;
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), picked.option.made.text);
+  await vscode.workspace.applyEdit(edit);
 }
 
 function deactivate() {}
