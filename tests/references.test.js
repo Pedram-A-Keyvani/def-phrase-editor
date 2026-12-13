@@ -300,3 +300,22 @@ test('every word of a statement on a line, but none in a text', () => {
   assert.deepStrictEqual(words('from lib/math'), ['0-4']);
   assert.deepStrictEqual(words('say "(1 from lib/math)"'), []);
 });
+test('a `from` of a phrase is no statement: its FILES are file names, and those the file uses', () => {
+  const index = lib.indexText('/x/statements/from.def', 'statement from FILES\n    hook line LINE\n\nstatement ( PART from FILES )\n    hook line LINE\n');
+  const files = lib.filesNamed('use lib/math\nuse lib/vectors\nuse shapes from parts/shapes\n', '/app/lib-conflict.def');
+  assert.deepStrictEqual([...files].sort(), ['lib-conflict', 'lib/math', 'lib/vectors', 'parts/shapes']);
+  const words = (text, named) => lib.statementWordsIn(text, index.entries, named).map(w => `${w.start}-${w.end}`);
+  assert.deepStrictEqual(words('for each place in (numbers from 1 to (count of books))'), []);
+  assert.deepStrictEqual(words('for each place in (numbers from 1 to (count of books))', files), []);
+  assert.deepStrictEqual(words('say (1 + 2 from lib/math, lib/vectors)', files), ['11-15']);
+  assert.deepStrictEqual(words('say (1 + 2 from lib/math and lib/vectors)', files), ['11-15']);
+  assert.deepStrictEqual(words('say (1 + 2 from lib/math)', files), ['11-15']);
+  assert.deepStrictEqual(words('say (5 from lib-conflict)', files), ['7-11']);
+  // a name that is no file the file uses: the `from` of a phrase (`numbers from start to end`)
+  assert.deepStrictEqual(words('say (letters from start)', files), []);
+  assert.deepStrictEqual(words('from lib/math', files), ['0-4']);
+  assert.deepStrictEqual(words('from here', files), []);
+  const at = (text, column) => { const hit = lib.entryWordAt(text, column, [index], files); return hit && hit.entry.name; };
+  assert.strictEqual(at('for each place in (numbers from 1 to (count of books))', 28), null);
+  assert.strictEqual(at('say (1 + 2 from lib/math)', 12), '( PART from FILES )');
+});

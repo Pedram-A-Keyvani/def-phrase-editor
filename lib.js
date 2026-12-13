@@ -2107,7 +2107,7 @@ function compilerWordAt(text, character) {
 // (`beside ccode A0 - A1`, `kernel set A0 is A1`), a statement (`cshared`), or a flag one level in
 // (`for OP in > <`), declared by `modifier`, `language`, `statement` or `flag` in a library.
 // { entry, start, end }, the entry being { kind, name, file, line }.
-function entryWordAt(text, column, indexes) {
+function entryWordAt(text, column, indexes, files) {
   const entries = indexes.flatMap(index => index.entries || []);
   const indent = /^ */.exec(text)[0].length;
   // the words a line of it starts with: its name, or the words before the first capitals of its pattern
@@ -2131,31 +2131,51 @@ function entryWordAt(text, column, indexes) {
     const entry = named(['flag'], indent);
     if (entry && column >= indent && column <= indent + entry.lead.length) hit = { entry, start: indent, end: indent + entry.lead.length };
   }
-  return hit || statementWordAt(text, column, entries);
+  return hit || statementWordAt(text, column, entries, files);
 }
 
 // A word of a statement's `words` under the cursor, wherever the statement stands: a line of its
 // own at any depth (`prefer lib/math`), or a bracket in a line (`(1 + 2 from lib/math)`).
-function statementWordAt(text, column, entries) {
-  return statementWordsIn(text, entries).find(w => column >= w.start && column <= w.end) || null;
+function statementWordAt(text, column, entries, files) {
+  return statementWordsIn(text, entries, files).find(w => column >= w.start && column <= w.end) || null;
+}
+
+// The files a place called FILES may name in a file: those its `use` lines name, and the file itself
+// (`prefer lib-conflict`), as the compiler takes them.
+function filesNamed(text, file) {
+  const names = new Set();
+  if (file) names.add(file.replace(/^.*\//, '').replace(/\.def$/, ''));
+  for (const m of text.matchAll(/^use\s+(?:\S+\s+from\s+)?(\S+)/gm)) names.add(m[1]);
+  return names;
 }
 
 // Every word of a statement's `words` on a line: { entry, start, end }. Texts in quotes are not
 // looked in.
-function statementWordsIn(text, entries) {
+function statementWordsIn(text, entries, files) {
   const escape = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // a place called FILES takes file names, `lib/math, lib/vectors`: `numbers from 1 to 9` is no `from`
+  const file = '[\\p{L}\\p{N}_.-]+(?:/[\\p{L}\\p{N}_.-]+)*';
+  const fileList = `(${file}(?:\\s*(?:,|\\band\\b)\\s*${file})*)`;
   const plain = text.replace(/"[^"]*"/g, quoted => '"' + ' '.repeat(quoted.length - 2) + '"');
   const found = [];
   for (const entry of entries) {
     if (entry.kind !== 'statement') continue;
     const parts = (entry.words || entry.name).split(/\s+/); // its name is how it is written, unless `words` says
     const fixed = parts.map(p => !/^[\p{Lu}][\p{Lu}\p{N}_]*$/u.test(p));
-    const body = parts.map((p, i) => fixed[i] ? `(${escape(p)})` : '.+?').join('\\s*');
+    const listed = []; // the groups that hold file names
+    let group = 0;
+    const body = parts.map((p, i) => {
+      if (fixed[i]) return group++, `(${escape(p)})`;
+      if (/FILES?$/.test(p)) return listed.push(++group), fileList;
+      return '.+?';
+    }).join('\\s*');
     const inBrackets = parts[0] === '(';
     const pattern = new RegExp(inBrackets ? body : `^\\s*${body}\\s*(?://.*)?$`, 'gdu');
-    for (const m of plain.matchAll(pattern))
+    for (const m of plain.matchAll(pattern)) {
+      if (files && listed.some(g => m[g].split(/\s*(?:,|\band\b)\s*/).some(name => !files.has(name)))) continue;
       for (let g = 1; g < m.indices.length; g++)
-        if (/^\w/.test(m[g])) found.push({ entry, start: m.indices[g][0], end: m.indices[g][1] });
+        if (!listed.includes(g) && /^\w/.test(m[g])) found.push({ entry, start: m.indices[g][0], end: m.indices[g][1] });
+    }
   }
   return found;
 }
@@ -2398,7 +2418,7 @@ function writePrompt({ request, file, text, line, index, found, tried = [] }) {
 module.exports = {
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
   missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt,
-  entryWordAt, statementWordsIn, entryDescription,
+  entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,
   COMPILER_HELP, compilerWordAt,
   FLAG_HELP, flagAt, KEY_HELP, keyAt, KERNEL_HELP, selfKeyAt, selfFieldAt, pythonSelfAt, PYTHON_OBJECTS, objectFieldAt, flagWarnings, wrapsOnLine,

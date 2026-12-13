@@ -160,7 +160,7 @@ async function lookup(document, position) {
   // only the defs this file sees, as the compiler says
   const visible = await visibleTo(document, all);
   // a word a library declares with `modifier`, `language`, `statement` or `flag`: its declaration
-  const entryWord = document.languageId === 'def-lang' && lib.entryWordAt(text, position.character - shift, visible);
+  const entryWord = document.languageId === 'def-lang' && lib.entryWordAt(text, position.character - shift, visible, lib.filesNamed(document.getText(), document.uri.fsPath));
   if (entryWord) return { all, hits: [{ ...entryWord.entry }], range: range(entryWord.start, entryWord.end), solid: [range(entryWord.start, entryWord.end)], dotted: [] };
   const hits = lib.findDefinitions(text, position.character - shift, visible);
   if (hits.length) {
@@ -429,7 +429,7 @@ function activate(context) {
       // a word of the compiler (ccode, beside, cshared, given, int, ...): what it means; the lines
       // under a ccode count as another language, but its given lines are the compiler's
       if (document.languageId === 'def-lang' && current && ownLine) {
-        const entryWord = lib.entryWordAt(document.lineAt(position.line).text, position.character, lib.visibleIndexes(document.uri.fsPath, all));
+        const entryWord = lib.entryWordAt(document.lineAt(position.line).text, position.character, lib.visibleIndexes(document.uri.fsPath, all), lib.filesNamed(document.getText(), document.uri.fsPath));
         if (entryWord) {
           const owner = all.find(i => i.file === entryWord.entry.file);
           const help = owner ? lib.entryDescription(owner, entryWord.entry.line) : '';
@@ -591,6 +591,7 @@ function activate(context) {
       // only the defs this file sees, and the variables of the files it uses
       const visible = await visibleTo(document, all);
       const names = lib.variableNames(visible);
+      const files = lib.filesNamed(document.getText(), document.uri.fsPath);
       for (let n = 0; n < document.lineCount; n++) {
         const line = document.lineAt(n).text;
         // in a view's HTML, {name} is a variable
@@ -607,7 +608,7 @@ function activate(context) {
         if (current.pythonLines.has(n) || current.definitionLines.has(n) ||
             /^\s*(def\s|use\s|argument\s|comment\s|indent\s)/.test(line) || /^\s+on\s+\w+\s+in\s+c\s*$/.test(line) || /^\S.*\smeans\s/.test(line)) continue;
         const phrases = lib.phrasesIn(line, visible);
-        const said = lib.statementWordsIn(line, visible.flatMap(index => index.entries || [])).map(w => [w.start, w.end, 3]);
+        const said = lib.statementWordsIn(line, visible.flatMap(index => index.entries || []), files).map(w => [w.start, w.end, 3]);
         const apart = ([start, end]) => !said.some(([s, e]) => start < e && s < end); // a statement's word is not a phrase's
         const items = [...said, ...phrases.filter(apart).map(p => [...p, 0]), ...lib.variablesIn(line, names, phrases).filter(apart).map(v => [...v, 1])];
         for (const [start, end, type] of items.sort((a, b) => a[0] - b[0])) tokens.push(n, start, end - start, type, 0);
