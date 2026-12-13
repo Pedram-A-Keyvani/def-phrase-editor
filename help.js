@@ -205,6 +205,25 @@ function libraryHelp(index) {
   return found.join('\n').trim();
 }
 
+// The entries a file declares, each with the comment just above it: `statement prefer`, ...
+function entriesOf(index) {
+  const found = [];
+  for (let n = 0; n < index.lines.length; n++) {
+    const m = /^(language|modifier|statement|flag|mistake)\s+(.+?)\s*$/.exec(index.lines[n]);
+    if (!m) continue;
+    const said = [];
+    for (let k = n - 1; k >= 0 && index.commentLines.has(k); k--) said.unshift(index.lines[k].replace(/^\s*\/\/ ?/, ''));
+    found.push({ kind: m[1], name: m[2], help: said.join(' ').trim().split(/(?<=[.:])\s+(?=[A-Z`])/)[0] }); // its first sentence
+  }
+  return found;
+}
+// What a file is for, in a few words: its entries, or the first line of its first comment.
+function summaryOf(index) {
+  const entries = entriesOf(index);
+  if (entries.length) return entries.map(e => `\`${e.kind} ${e.name}\`` + (e.help ? `: ${e.help}` : '')).join('\n    ');
+  return libraryHelp(index).split('\n')[0];
+}
+
 const USE_FORMS = {
   library: '`use FILE`: the lines of this file are read with the words and entries of FILE. What FILE itself uses does not come with them.',
   name: '`use NAME from FILE`: takes the `shared` name NAME of FILE. It brings no words.',
@@ -224,11 +243,19 @@ function useLine(index, n, hit, all) {
   if (kernel) return { markdown: `**${word}**: ${USE_FORMS[form]}` };
   const from = (renamed && renamed[3]) || (taken && taken[2]);
   const library = from || line.replace(/^use\s+/, '').trim();
-  const file = lib.resolveImport(library, index.file);
-  const other = file && (all.find(i => i.file === file) || lib.indexText(file, linesOf(file).join('\n')));
+  const files = lib.resolveImports(library, index.file);
+  const indexed = f => all.find(i => i.file === f) || lib.indexText(f, linesOf(f).join('\n'));
+  const file = files[0] || null;
+  const other = file && indexed(file);
   const at = line.indexOf(library, 4);
+  if (files.length > 1 && !from && start >= at && start < at + library.length) /* a folder: each of its files */
+    return { start: at, end: at + library.length, target: { file, line: 0 },
+      markdown: `**${library}**: the folder ${path.basename(path.dirname(file))}, ${files.length} files.\n\n` +
+        files.map(f => { const said = summaryOf(indexed(f)); return `- ${path.basename(f)}` + (said ? `\n    ${said}` : ''); }).join('\n') +
+        `\n\n${USE_FORMS.library}` };
   if (other && start >= at && start < at + library.length) {
-    const help = libraryHelp(other);
+    const entries = entriesOf(other);
+    const help = entries.length ? summaryOf(other) : libraryHelp(other);
     return { start: at, end: at + library.length, target: { file, line: 0 },
       markdown: `**${library}**: the library ${path.basename(file)}.` + (help ? `\n\n${help}` : '') + (from ? '' : `\n\n${USE_FORMS.library}`) };
   }

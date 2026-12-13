@@ -127,3 +127,18 @@ test('an answers line says what the compiler works out', () => {
   assert.match(on(9, i.lines[9].indexOf('float')).markdown, /`answers int or float`: true exactly when its argument/);
   assert.match(on(9, i.lines[9].indexOf('answers')).markdown, /\*\*answers\*\*: what the compiler may work out/);
 });
+test('a use of a folder lists its files and their entries', () => {
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const top = fs.mkdtempSync(path.join(os.tmpdir(), 'deflang-'));
+  fs.mkdirSync(path.join(top, 'statements'));
+  fs.writeFileSync(path.join(top, 'statements', 'prefer.def'),
+    '// How an entry and its hooks are written: see ENTRIES.md.\n\n// `prefer A`: the lines after it take A\'s word. More here.\nstatement prefer\n    words prefer FILES\n');
+  fs.writeFileSync(path.join(top, 'statements', 'shared.def'), '// A shared name.\nstatement shared\n    words shared NAME\n');
+  const file = path.join(top, 'app.def');
+  const here = lib.indexText(file, 'use statements\n');
+  const said = help.explainAt(here, 0, 6, [here]).markdown;
+  assert.match(said, /the folder statements, 2 files/);
+  assert.match(said, /prefer\.def\n {4}`statement prefer`: `prefer A`: the lines after it take A's word\./);
+  assert.doesNotMatch(said, /ENTRIES\.md|More here/);
+  assert.match(said, /shared\.def\n {4}`statement shared`: A shared name\./);
+});
