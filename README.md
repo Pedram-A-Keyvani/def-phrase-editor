@@ -73,7 +73,9 @@ anything. To use another compiler, set `def-lang.deflang` to its full path.
 - **New app…**: `deflang new`, in a folder you choose.
 - **Add package…**: `deflang add`, for the app of the open file. Write the address, and
   `@VERSION` for another than the newest.
-- **Install packages**: `deflang install`, for the packages the app lists.
+- **Install packages**: `deflang install`, for the packages the app lists. When a file says a package is not
+  installed (a new app, or one moved to another version), the quick fix **Install the packages** does
+  this and checks the open files again.
 - **Write a line from words…** (and **Write this line another way…**, the quick fix on a line that does
   not read): say in plain words what the line should do, a sentence or a paragraph. `deflang find`
   writes it as the phrases say it, and when GitHub Copilot is signed in, its model is told every phrase

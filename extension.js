@@ -808,8 +808,17 @@ function watchProblems(context) {
             out.push(fix);
           }
         }
+        for (const diagnostic of actions.diagnostics) { // a package not fetched yet: install, then check again
+          const missing = diagnostic.source === 'def-lang' && /is not installed: run `deflang install ([^`]+)`/.exec(diagnostic.message);
+          if (!missing) continue;
+          const install = new vscode.CodeAction('Install the packages', vscode.CodeActionKind.QuickFix);
+          install.diagnostics = [diagnostic];
+          install.isPreferred = true;
+          install.command = { command: 'def-lang.installAndCheck', title: 'Install the packages', arguments: [document.uri.toString(), missing[1]] };
+          out.push(install);
+        }
         for (const diagnostic of actions.diagnostics) {
-          if (diagnostic.source !== 'def-lang') continue;
+          if (diagnostic.source !== 'def-lang' || /is not installed/.test(diagnostic.message)) continue;
           const write = new vscode.CodeAction('Write this line another way…', vscode.CodeActionKind.QuickFix);
           write.diagnostics = [diagnostic];
           write.command = { command: 'def-lang.writeLine', title: 'Write this line another way…', arguments: [{ uri: document.uri.toString(), line: diagnostic.range.start.line }] };
@@ -818,6 +827,20 @@ function watchProblems(context) {
         return out;
       },
     }, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
+    vscode.commands.registerCommand('def-lang.installAndCheck', command('install packages', async (uri, folder) => {
+      const document = vscode.workspace.textDocuments.find(d => d.uri.toString() === uri);
+      const file = document ? document.uri.fsPath : folder;
+      const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('deflang') || '').trim());
+      if (!compiler) return vscode.window.showErrorMessage('def-lang: the deflang compiler was not found. Set `def-lang.deflang` to it, or put it on your PATH.');
+      const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-lang: installing the packages of ${pathNode.basename(folder)}` },
+        () => run(compiler, ['install', folder], folder));
+      if (done.error) {
+        log.appendLine(`install of ${folder}: ${done.errors || done.error}`);
+        return vscode.window.showErrorMessage(`def-lang: install failed: ${(done.errors || String(done.error)).trim().split('\n').pop()}`);
+      }
+      listings.clear(); // what files see may have changed
+      for (const open of vscode.workspace.textDocuments) check(open);
+    })),
     vscode.workspace.onDidOpenTextDocument(later),
     vscode.workspace.onDidSaveTextDocument(later),
     vscode.workspace.onDidCloseTextDocument(document => diagnostics.delete(document.uri)),
