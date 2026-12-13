@@ -124,3 +124,73 @@ test('Write a line from words offers the lines that read, the model\'s first, an
   assert.equal(edits[0].text, 'use lib/console\nuse lib/forms\nuse lib/lists\n\nnumbers is [1, 2, 3]\nsay sum of numbers\n');
   assert.deepEqual(fs.readdirSync(app).sort(), ['a.def', 'package.txt'], 'the tried files are gone');
 });
+
+test('while typing: the steps together first, then each; a question keeps its lines; the line as typed is left out', () => {
+  const found = [
+    { text: 'add 3 to list', uses: ['use lib/lists'] },
+    { text: 'it > 10?', uses: ['use lib/comparison'] },
+    { text: '    say "big"', uses: [] },
+  ];
+  assert.deepEqual(lib.lineCompletions(found, 'add 3 to the list, if it is more than 10 say big'), [
+    { label: 'add 3 to list  ⏎  it > 10?  ⏎  say "big"', lines: ['add 3 to list', 'it > 10?', '    say "big"'], uses: ['use lib/lists', 'use lib/comparison'] },
+    { label: 'add 3 to list', lines: ['add 3 to list'], uses: ['use lib/lists'] },
+    { label: 'it > 10?  ⏎  say "big"', lines: ['it > 10?', '    say "big"'], uses: ['use lib/comparison'] },
+  ]);
+  assert.deepEqual(lib.lineCompletions([{ text: 'say sum of xs', uses: [] }], 'say sum of xs'), []);
+});
+
+test('while typing, the line is listed as the phrases write it, with the `use` lines it needs', { skip: !ready && 'no deflang-c and deflang-lib beside this folder' }, async () => {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-lang-typing-'));
+  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/deflang-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/deflang-lib => ${library}\n`);
+  const file = path.join(app, 'a.def');
+  const text = 'use lib/console\nuse lib/forms\n\nnumbers is [1, 2, 3]\n    say the sum of the numbers\n';
+  fs.writeFileSync(file, text);
+  const lines = text.split('\n');
+  const document = {
+    uri: { fsPath: file, toString: () => file, scheme: 'file' }, fileName: file, languageId: 'def-lang', isDirty: false, version: 1, lineCount: lines.length,
+    getText: () => text, lineAt: n => ({ text: lines[n] }),
+  };
+  class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
+  class Position { constructor(line, character) { this.line = line; this.character = character; } }
+  class CompletionItem { constructor(label, kind) { this.label = label; this.kind = kind; } }
+  class MarkdownString { appendCodeblock(code) { this.value = code; return this; } }
+  const anything = () => {
+    const thing = new Proxy(function () {}, { get: (t, key) => key === Symbol.iterator ? [][Symbol.iterator].bind([]) : key === 'then' ? undefined : thing, apply: () => thing, construct: () => thing });
+    return thing;
+  };
+  const deep = object => new Proxy(object, { get: (target, key) => key in target ? target[key] : anything() });
+  const providers = [];
+  const stand = deep({
+    Range, Position, CompletionItem, MarkdownString, CompletionItemKind: { Snippet: 27 },
+    TextEdit: { insert: (at, inserted) => ({ at, inserted }) },
+    languages: deep({ registerCompletionItemProvider: (selector, provider, ...characters) => { providers.push({ provider, characters }); return anything(); } }),
+    workspace: deep({
+      isTrusted: true, textDocuments: [document], workspaceFolders: [],
+      getConfiguration: () => ({ get: (key, fallback) => key === 'deflang' ? compiler : fallback }),
+      findFiles: async () => [],
+    }),
+    window: deep({ createOutputChannel: () => ({ appendLine: () => {} }), visibleTextEditors: [] }),
+  });
+  const original = Module.prototype.require;
+  Module.prototype.require = function (name) { return name === 'vscode' ? stand : original.apply(this, arguments); };
+  delete require.cache[require.resolve('../extension')];
+  const extension = require('../extension');
+  Module.prototype.require = original;
+  extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
+
+  const typing = providers.find(p => p.characters.includes(' '));
+  assert.ok(typing, 'a provider asks on a space');
+  const token = { isCancellationRequested: false };
+  const items = await typing.provider.provideCompletionItems(document, new Position(4, lines[4].length), token, {});
+  assert.equal(items[0].label, 'say sum of numbers');
+  assert.equal(items[0].insertText, 'say sum of numbers');
+  assert.equal(items[0].filterText, 'say the sum of the numbers');
+  assert.deepEqual([items[0].range.start.character, items[0].range.end.character], [4, lines[4].length]);
+  assert.equal(items[0].detail, 'def-lang: as the phrases write it · adds use lib/lists');
+  assert.deepEqual(items[0].additionalTextEdits, [{ at: new Position(2, 0), inserted: 'use lib/lists\n' }]);
+  // one word, a comment: nothing is asked
+  const one = { ...document, lineAt: () => ({ text: 'say' }) };
+  assert.deepEqual(await typing.provider.provideCompletionItems(one, new Position(4, 3), token, {}), []);
+  const comment = { ...document, lineAt: () => ({ text: '// say the sum' }) };
+  assert.deepEqual(await typing.provider.provideCompletionItems(comment, new Position(4, 14), token, {}), []);
+});

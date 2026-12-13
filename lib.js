@@ -2358,6 +2358,25 @@ function withLines(text, from, to, lines, indent = '', uses = []) {
   return { text: rows.join('\n'), first, count: body.length };
 }
 
+// What the finder wrote for a line being typed, as completions: { label, lines, uses }, all the steps
+// together first when there are several, then each (a question with the lines under it is one step).
+// A step written as it is typed already is no suggestion.
+function lineCompletions(found, typed) {
+  const steps = [];
+  for (const f of found) {
+    if (/^\s/.test(f.text) && steps.length) steps.at(-1).push(f);
+    else steps.push([f]);
+  }
+  const item = step => ({
+    label: step.map(f => f.text.trim()).join('  ⏎  '),
+    lines: step.map(f => f.text),
+    uses: [...new Set(step.flatMap(f => f.uses))],
+  });
+  const out = steps.length > 1 ? [item(steps.flat())] : [];
+  for (const step of steps) if (step.length > 1 || step[0].text.trim() !== typed.trim()) out.push(item(step));
+  return out;
+}
+
 // What a model is asked: how def-lang is written, every phrase there is, the file, what the finder
 // wrote, and what to write. TRIED: earlier answers and what the compiler said of each.
 function writePrompt({ request, file, text, line, index, found, tried = [] }) {
@@ -2378,7 +2397,7 @@ function writePrompt({ request, file, text, line, index, found, tried = [] }) {
 
 module.exports = {
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, linesFromReply, withLines, writePrompt,
+  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt,
   entryWordAt, statementWordsIn, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,
   COMPILER_HELP, compilerWordAt,

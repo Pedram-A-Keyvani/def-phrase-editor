@@ -649,6 +649,53 @@ function activate(context) {
     }),
   }, '.', '<', ':', '"', '/'));
 
+  // The line being typed, as the phrases would write it: `deflang find` is given the line, and what it
+  // writes is listed first (setting "def-lang.suggestLines"). Taking one writes the line, and adds the
+  // `use` lines it needs. A space asks too, so the list follows the words as they are typed.
+  const found = new Map(); // file + line text -> what the finder wrote
+  context.subscriptions.push(vscode.languages.registerCompletionItemProvider(selector, {
+    provideCompletionItems: logged('line suggestions', async (document, position, token) => {
+      if (!vscode.workspace.isTrusted || !vscode.workspace.getConfiguration('def-lang').get('suggestLines', true)) return [];
+      const text = document.lineAt(position.line).text;
+      const typed = text.slice(0, position.character).trim();
+      // two words at least, and not a comment, a header, a `use` line or a body in another language
+      if (typed.split(/\s+/).length < 2 || /^(\/\/|use\s|def\b|machine\b|statement\b|modifier\b|language\b|flag\b|mistake\b)/.test(typed)) return [];
+      const all = await indexes(document);
+      const current = all.find(i => i.file === document.uri.fsPath);
+      if (current && (lib.bodyLanguageAt(current, position.line) || lib.isComment(current, position.line))) return [];
+      const file = document.uri.fsPath;
+      const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('deflang') || '').trim());
+      if (!compiler) return [];
+      await new Promise(done => setTimeout(done, 150)); // a key typed meanwhile asks again
+      if (token.isCancellationRequested) return [];
+      const key = file + '\n' + typed;
+      if (!found.has(key)) {
+        if (found.size > 100) found.clear();
+        found.set(key, run(compiler, ['find', typed, file], pathNode.dirname(file)).then(r => lib.parseFind(r.output || '')));
+      }
+      const lines = await found.get(key);
+      if (token.isCancellationRequested) return [];
+      const indent = /^\s*/.exec(text)[0];
+      const start = indent.length;
+      return lib.lineCompletions(lines, typed).map((suggestion, n) => {
+        const item = new vscode.CompletionItem(suggestion.label, vscode.CompletionItemKind.Snippet);
+        item.insertText = suggestion.lines.map((l, i) => (i ? indent : '') + l).join('\n');
+        item.filterText = text.slice(start, position.character); // the finder matched it: let it stay listed
+        item.range = new vscode.Range(position.line, start, position.line, text.length);
+        item.sortText = '\u0000' + String(n).padStart(3, '0');
+        item.preselect = n === 0;
+        const adds = suggestion.uses.filter(use => !document.getText().split('\n').some(l => l.trim() === use));
+        item.detail = 'def-lang: as the phrases write it' + (adds.length ? ' · adds ' + adds.join(', ') : '');
+        item.documentation = new vscode.MarkdownString().appendCodeblock([...adds, ...(adds.length ? [''] : []), ...suggestion.lines].join('\n'), 'def-lang');
+        if (adds.length) { // one insert, where the first goes: the edits are placed in the file as it is
+          const at = lib.useInsertion(document.getText(), adds[0]);
+          item.additionalTextEdits = [vscode.TextEdit.insert(new vscode.Position(at.line, 0), adds.join('\n') + at.text.slice(adds[0].length))];
+        }
+        return item;
+      });
+    }),
+  }, ' '));
+
   // Format Document (Shift+Alt+F, or on save with editor.formatOnSave): layout only
   // (lib.formatText), and each body in another language by VS Code's formatter for that
   // language (def-lang.formatBodies). The languages come from every file, like the colours.

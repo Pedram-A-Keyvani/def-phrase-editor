@@ -83,6 +83,14 @@ anything. To use another compiler, set `def-lang.deflang` to its full path.
   it needs. Nothing leaves VS Code but what Copilot is sent, and only when it is signed in.
 - **Check for updates**: looks for a newer def-lang extension.
 
+### Suggestions while typing
+
+When a line has two words or more, the completion list starts with the line as the phrases would write
+it: `say the sum of the numbers` lists `say sum of numbers`, and `add 3 to the list and then say the sum of it`
+lists both steps together, then each. Taking one writes it in place of the line and adds the `use` lines
+it needs (the list says which). It asks `deflang find` with the line, so it needs the compiler and a
+trusted workspace; setting `def-lang.suggestLines` turns it off.
+
 ### Reading
 
 - **Hover on a phrase**: the phrase, what it does, how the compiler groups the line, and where it
