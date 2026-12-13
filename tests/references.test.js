@@ -275,3 +275,14 @@ test('the words of a package.txt line are told apart', () => {
   assert.deepEqual(at(replace, '=>'), ['keyword', '=>']);
   assert.equal(at('package github.com/a/shapes', 'github'), null);
 });
+test('a statement is found by its words, in brackets or at any depth', () => {
+  const libText = [
+    'statement from', '    words from FILES', '    hook line LINE', '        LINE["prefer below"] is "FILES"', '',
+    'statement part from', '    words ( PART from FILES )', '    hook line LINE', '        LINE["prefer within"] is "FILES"',
+  ].join('\n');
+  const index = lib.indexText('/x/statements/from.def', libText);
+  const at = (text, column) => { const hit = lib.entryWordAt(text, column, [index]); return hit && `${hit.entry.name} ${hit.start}-${hit.end}`; };
+  assert.strictEqual(at('say "1 + 2 = " + (1 + 2 from lib/math)', 28), 'part from 24-28');
+  assert.strictEqual(at('    from lib/math', 5), 'from 4-8');
+  assert.strictEqual(at('say "from"', 6), null);
+});

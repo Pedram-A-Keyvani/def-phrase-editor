@@ -287,6 +287,12 @@ function indexText(file, text, languages = languageNames([text])) {
       if (pattern) defs.push({ file, line: number, text: line.trim(), pattern: m[1].trim(), alias: true, ...pattern });
     }
   });
+  // how a statement or flag is written: the `words` line under it
+  for (const entry of entries)
+    for (let n = entry.line + 1; n < lines.length && (/^\s+\S/.test(lines[n]) || !lines[n].trim()); n++) {
+      const m = /^\s+words\s+(.+?)\s*$/.exec(lines[n]);
+      if (m) { entry.words = m[1]; break; }
+    }
   return { file, defs, entries, lines, pythonLines, definitionLines, htmlLines, languageLines, commentLines, sequence, entryBodies };
 }
 
@@ -2122,7 +2128,28 @@ function entryWordAt(text, column, indexes) {
     const entry = named(['flag'], indent);
     if (entry && column >= indent && column <= indent + entry.name.length) hit = { entry, start: indent, end: indent + entry.name.length };
   }
-  return hit;
+  return hit || statementWordAt(text, column, entries);
+}
+
+// A word of a statement's `words` under the cursor, wherever the statement stands: a line of its
+// own at any depth (`prefer lib/math`), or a bracket in a line (`(1 + 2 from lib/math)`).
+function statementWordAt(text, column, entries) {
+  const escape = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  for (const entry of entries) {
+    if (entry.kind !== 'statement' || !entry.words) continue;
+    const parts = entry.words.split(/\s+/);
+    const fixed = parts.map(p => !/^[\p{Lu}][\p{Lu}\p{N}_]*$/u.test(p));
+    const body = parts.map((p, i) => fixed[i] ? `(${escape(p)})` : '.+?').join('\\s*');
+    const inBrackets = parts[0] === '(';
+    const pattern = new RegExp(inBrackets ? body : `^\\s*${body}\\s*(?://.*)?$`, 'gdu');
+    for (const m of text.matchAll(pattern)) {
+      for (let g = 1; g < m.indices.length; g++) {
+        const [start, end] = m.indices[g];
+        if (/^\w/.test(m[g]) && column >= start && column <= end) return { entry, start, end };
+      }
+    }
+  }
+  return null;
 }
 
 // The comment lines right above an entry's declaration: what it is, for hover.
