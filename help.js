@@ -27,6 +27,10 @@ const FACTS = {
   'one for each': 'the line once for each item, with NAMES written as that item: `"NAMES in [a b, c d]"`, as `[for ...]` says.',
   'shared c': 'true: the lines below the statement are C that every word of the library shares.',
   shares: 'true: `NAME is VALUE` after the statement makes a name that the words share.',
+  prefer: 'the files whose word the lines after this one, in its block, take where two words are written alike: the first file first.',
+  'prefer below': 'the files whose word the lines under this one take where two words are written alike: `from lib/math:`.',
+  'prefer within': 'the files whose word a bracket on a line takes where two words are written alike: `(2 + 5 from lib/math)`. Goes with `part`.',
+  part: 'the name of `words` that takes the words read in the bracket, for `prefer within`.',
 };
 
 function wordUnder(text, column) {

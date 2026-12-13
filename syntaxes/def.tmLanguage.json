@@ -2481,6 +2481,10 @@
           "match": "^\\s*shared(?=\\s)"
         },
         {
+          "name": "keyword.other.prefer.def",
+          "match": "^\\s*(?:prefer(?=\\s)|from(?=\\s.*:\\s*$))"
+        },
+        {
           "name": "keyword.other.def",
           "match": "\\b(?:is\\s+not|is|are|does|do)\\b"
         },

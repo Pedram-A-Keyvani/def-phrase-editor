@@ -376,6 +376,7 @@ grammar = {
                 {"name": "keyword.other.logical.def", "match": words(["both", "and", "either", "or", "not"])},
                 {"name": "keyword.control.means.def", "match": words(["means"])},
                 {"name": "keyword.other.shared.def", "match": r"^\s*shared(?=\s)"},
+                {"name": "keyword.other.prefer.def", "match": r"^\s*(?:prefer(?=\s)|from(?=\s.*:\s*$))"},
                 {"name": "keyword.other.def", "match": words(["is not", "is", "are", "does", "do"])},
                 {"name": "constant.numeric.def", "match": r"(?<![\w.])[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b"},
                 {"name": "constant.numeric.word.def", "match": words(NUMBER_WORDS)},
