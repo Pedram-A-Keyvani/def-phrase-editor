@@ -152,7 +152,7 @@ trusted workspace; setting `def-lang.suggestLines` turns it off.
   in the workspace's `.def` files and the packages it lists, including the definition itself.
   The longest phrase that fits decides which def a use belongs to, as the compiler does.
 - **IntelliSense** offers the phrases a file can see, with Tab between the arguments
-  (`repeat ▮ times : ▯`), and also variables, statements, flags and files after `use`.
+  (`for each ▮ in ▯`), and also variables, statements, flags and files after `use`.
 - **Format Document** (Shift+Alt+F, or on save with `editor.formatOnSave`): tidies the
   layout, never what a line means. Indentation in spaces, one space between words
   (quoted text and comments as they are), no trailing spaces, no runs of empty lines.

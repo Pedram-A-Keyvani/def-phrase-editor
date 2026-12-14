@@ -38,9 +38,6 @@ test('a C word opens C bodies under its given lines, and cshared opens C', () =>
   const given = new RegExp(grammar.repository['ccode-def'].patterns[0].match);
   assert.ok(given.test('    given int, int, gives bool'));
   assert.ok(!given.test('        return A0 > A1;'));
-  const kernel = new RegExp(grammar.repository['kernel-line'].match);
-  assert.ok(kernel.test('kernel each for each A0 in A1 : A2'));
-  assert.ok(kernel.test('kernel repeat repeat A0 times : A1'));
   assert.equal(grammar.repository['ccode-def'].patterns[1].patterns[0].include, 'source.c');
 });
 

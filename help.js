@@ -7,8 +7,8 @@ const lib = require('./lib');
 
 const NAME = /[A-Za-z_][A-Za-z_0-9]*|\d+(?:\.\d+)?/g;
 const ARGUMENT = /^(A\d*|[A-Z][A-Z0-9_]+|[B-Z])$/;
-// `beside naming machine[flags] phrase`, `language[flags] phrase`, `kernel set phrase`
-const HEADER = /^((?:(?:beside|naming|looser|tighter)\s+)*)(def|machine|kernel\s+(?:set|choose|each|repeat|while|rule))(\[(?:[^\[\]]|\[[^\]]*\])*\])?\s+(.+?)\s*$/;
+// `beside naming machine[flags] phrase`, `language[flags] phrase`
+const HEADER = /^((?:(?:beside|naming|looser|tighter)\s+)*)(def|machine)(\[(?:[^\[\]]|\[[^\]]*\])*\])?\s+(.+?)\s*$/;
 
 const HOOKS = {
   define: 'runs when a word is made with this entry, before its phrase is read. A language first, then the modifiers in front of it from the left, then a flag.',
@@ -19,8 +19,10 @@ const HOOKS = {
 // (`hook line LINE`): `WORD["FACT"] is VALUE`, as ENTRIES.md of deflang-lib has it.
 const FACTS = {
   naming: 'true: the word takes a name, not a value, in its first place (`give weight`), and sets it.',
-  blocks: 'true: the word runs the lines below it, or what follows the colon.',
-  does: 'a form the kernel works out itself: `set`, `choose`, `each`, `repeat`, `while` or `rule`.',
+  block: 'places that take the lines indented under the line, which the word\'s C puts where they run: `add "NAMES" to WORD["block"]`.',
+  later: 'places worked out where the word\'s C uses them, not before it runs: a question (`given bool`), a step (`given nothing`) or a value it gives with `GIVE(PLACE)`.',
+  decides: 'the question that picks the first later place (true) or the second (false). When its answer is known while compiling, only that place is written.',
+  ends: 'true: the word\'s C may end the word it is in with `END(PLACE)`, which then gives that place\'s value.',
   reads: 'who reads the lines below the header: a language with `hook read`, like `def`; `c` (`given` lines, each with its C, which the kernel reads); or `nothing`.',
   literal: 'words that are part of the phrase as written, not places (a word in capitals is otherwise a place): `add "NAMES" to WORD["literal"]`.',
   inside: 'where a line can be grouped two ways, this phrase is read inside a longer one that has one of these words: `2 boxes 3 pairs` is `2 boxes (3 pairs)` with `add "boxes" to WORD["inside"]`.',
@@ -463,12 +465,6 @@ function wordsAt(index, n, column, all, headers) {
       if (header.arguments.includes(word)) return answer({ markdown: `**${word}**: an argument. A word in capitals takes what is written in its place.` }, hit, true);
     }
     return null;
-  }
-  const declared = /^language\s+kernel\s+(\w+)$/.exec(line);
-  if (declared) {
-    if (start === 0) return answer({ markdown: `**language**: ${lib.KEY_HELP.language.replace(/^\*\*language\*\*: /, '').split('. ')[0]}.` });
-    return answer({ markdown: word === 'kernel' ? '**kernel**: a form the compiler works out itself, because only a part of a line may run, or a name is set.'
-      : `**kernel ${word}**: ${lib.COMPILER_HELP[word] ? lib.COMPILER_HELP[word].replace(/^`kernel \w+`: /, '') : ''}` });
   }
   const indent = /^\s*/.exec(line)[0].length;
   if (indent && /^\s+(words|hook|write|because)\s/.test(line) && /^(language|modifier|statement|flag|mistake)\b/.test(index.lines[headerAbove(index, n)] || '')) {

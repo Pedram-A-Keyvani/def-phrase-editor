@@ -100,7 +100,7 @@ test('an HTML field: its uses and where it gets its value', () => {
 test('the words of the C compiler have help where they start a definition', () => {
   for (const [line, column, word] of [['machine A0 + A1', 2, 'machine'], ['naming machine A0 - A1', 2, 'naming'], ['naming machine A0 - A1', 10, 'machine'],
     ['naming machine give A0', 3, 'naming'], ['cshared', 3, 'cshared'], ['    given int, int, gives bool', 6, 'given'],
-    ['    given int, int, gives bool', 22, 'gives'], ['kernel each for each A0 in A1 : A2', 2, 'kernel']])
+    ['    given int, int, gives bool', 22, 'gives'], ['machine[block BODY] repeat A0 times BODY', 2, 'machine']])
     assert.equal((lib.compilerWordAt(line, column) || {}).word, word, line);
   for (const [line, column] of [['say beside', 6], ['def A0 given', 8], ['        return gives;', 11], ['cshared x', 3]])
     assert.equal(lib.compilerWordAt(line, column), null, line);
@@ -119,8 +119,7 @@ test('hover help covers every compiler word in the library files', { skip: !fs.e
       if (/^(beside |naming )*(def|machine|use|kernel|cshared)\b/.test(line)) {
         const tokens = line.split(/[\s\[]+/);
         if (tokens[0] === 'use') tokens.length = 1; /* the rest of a use line is a file, or the kernel: help for them is the use line's */
-        for (const w of tokens) { if (['beside', 'naming', 'def', 'machine', 'cshared', 'use', 'kernel'].includes(w)) expect.push(w); else break; }
-        if (tokens.includes('kernel')) expect.push(tokens[tokens.indexOf('kernel') + 1]);
+        for (const w of tokens) { if (['beside', 'naming', 'def', 'machine', 'cshared', 'use'].includes(w)) expect.push(w); else break; }
       } else if (/^ {4}given\b/.test(line)) {
         for (const m of words) if (['given', 'gives', 'or'].includes(m[0]) || kinds.has(m[0])) expect.push(m[0]);
       } else if (/^ {4}for \w+ in\b/.test(line)) expect.push('for', 'in');
@@ -155,7 +154,7 @@ test('the words a library declares are found from where they are written', { ski
   assert.equal(at('naming machine A0 - A1', 'naming').entry.name, 'naming');
   assert.equal(at('naming machine A0 - A1', 'machine').entry.name, 'machine');
   assert.equal(at('naming machine give A0', 'naming').entry.kind, 'modifier');
-  assert.equal(at('kernel set A0 is A1', 'set').entry.name, 'kernel set');
+  assert.equal(at('naming machine[block BODY] repeat A0 times BODY', 'machine').entry.name, 'machine');
   assert.equal(at('cshared', 'cshared').entry.kind, 'statement');
   assert.equal(at('    for OP in > <', 'for').entry.kind, 'flag');
   assert.equal(at('say A0', 'say'), null);

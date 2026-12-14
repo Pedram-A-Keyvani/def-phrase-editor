@@ -47,9 +47,8 @@ function addFlag(flags, text) {
 // the pattern; modifiers may stand in front. The old reader only found lines
 // starting with the word `def`.
 function parseDefinitionLine(text, languages) {
-  // `kernel each for each A0 in A1 : A2` gives the phrase `for each A0 in A1 : A2` to what the compiler does itself
   const modifiers = languages.modifiers ? new RegExp('^(?:(?:' + [...languages.modifiers].map(escapeRegex).join('|') + ')\\s+)*') : MODIFIERS;
-  const line = text.slice(modifiers.exec(text)[0].length).replace(/^kernel\s+(?:set|choose|each|repeat|while|rule)(?=[\s\[])/, 'def');
+  const line = text.slice(modifiers.exec(text)[0].length);
   const known = new Set(['def', 'machine', ...languages]);
   const names = [...known].sort((a, b) => b.length - a.length);
   const start = new RegExp('^(' + names.map(escapeRegex).join('|') + ')(?=[\\s\\[])').exec(line);
@@ -59,6 +58,7 @@ function parseDefinitionLine(text, languages) {
   let after = start[0].length;
   let family = null; // `[for SIGN in [>=, >]]`: one phrase for each item
   const literal = []; // `[literal HTML]`: in capitals, but part of the phrase
+  const blocks = []; // `[block BODY]`: the lines indented under the line, not a word of it
   if (line[after] === '[') {
     let depth = 0, end = after;
     do { depth += line[end] === '[' ? 1 : line[end] === ']' ? -1 : 0; end++; } while (depth && end < line.length);
@@ -74,7 +74,9 @@ function parseDefinitionLine(text, languages) {
     for (const one of each) {
       const made = /^\s*for\s+(.+?)\s+in\s+\[(.*)\]\s*$/.exec(one);
       const words = /^\s*literal\s+(.+?)\s*$/.exec(one);
-      if (made) family = { names: made[1].split(/\s+/), items: made[2].split(',').map(item => item.trim().split(/\s+/)) };
+      const lines = /^\s*block\s+(.+?)\s*$/.exec(one);
+      if (lines) { blocks.push(...lines[1].split(/\s+/)); addFlag(flags, 'block'); }
+      else if (made) family = { names: made[1].split(/\s+/), items: made[2].split(',').map(item => item.trim().split(/\s+/)) };
       else if (words) literal.push(...words[1].split(/\s+/));
       else addFlag(flags, one);
     }
@@ -90,6 +92,13 @@ function parseDefinitionLine(text, languages) {
   while ((flag = FLAG.exec(rest))) {
     addFlag(flags, flag[1]);
     rest = rest.slice(flag[0].length).trim();
+  }
+  // a block place ends the line: `if QUESTION THEN otherwise ELSE` is written `if QUESTION`, and
+  // `otherwise` is a line of its own below the lines of THEN
+  if (blocks.length) {
+    const words = rest.split(/\s+/);
+    const first = words.findIndex(word => blocks.includes(word));
+    if (first >= 0) rest = words.slice(0, first).join(' ');
   }
   if (!rest) return null;
   flags.add(language);
@@ -264,9 +273,6 @@ function indexText(file, text, languages = languageNames([text])) {
       const { language, flags, pattern: rest } = parsed;
       // a body in another language (Python, HTML, ...): no def-lang phrases or variables in it
       inPython = language !== 'def';
-      // a form of the kernel has no body, so it never shares one with the line above or below
-      const form = /^(?:\w+\s+)*?kernel\s+(?:set|choose|each|repeat|while|rule)\b/.test(line);
-      if (form) group = null;
       if (group === null) { group = number; sequence.push(['def', group]); }
       if (language === 'html') inHtml = group;
       const family = parsed.family;
@@ -278,7 +284,6 @@ function indexText(file, text, languages = languageNames([text])) {
         const pattern = compile(flags.has('regex') ? rawRegex(t.trim(), argumentName) : readableToRegex(t.trim(), argumentName));
         if (pattern) defs.push({ file, line: number, text: line.trim(), pattern: t.trim(), argumentName, group, flags, language, ...pattern });
       }
-      if (form) group = null;
       return;
     }
     if (!/^(use|comment|indent|shared|error)\b/.test(line) && (m = /^(.+?)\s+means\s+(.+?)\s*$/.exec(line))) {
@@ -2040,7 +2045,6 @@ const COMPILER_HELP = {
   machine: 'A word with a body in C. Under it, one `given KINDS, gives KIND` line for each kind of value it takes, and under that its C. The first version that fits runs.',
   naming: 'In front of a `machine`: A0 is the name of a variable. The word gets the name as a text, and the name gets what the word gives (`give weight`).',
   cshared: 'C that the words of this library share: helpers, includes, types.',
-  kernel: 'What the compiler does itself, because only part of a line may run, a name is set or a word ends: `kernel set`, `choose`, `each`, `repeat`, `while` or `rule`, then the phrase that asks for it.',
   use: '`use FILE`: the lines of this file are read with the words and entries of FILE, not with what FILE uses in turn.',
   given: 'The kinds of value this version of the word takes, one for each argument, in order. The first version whose kinds fit runs.',
   gives: 'The kind this version of the word gives back; `int or float` means it is one of those.',
@@ -2048,12 +2052,6 @@ const COMPILER_HELP = {
   literal: '`def[literal HTML] VALUE as HTML`: HTML is part of the phrase, though it is in capitals.',
   for: '`machine[for SIGN in [>=, >]] A SIGN B` makes one word for each item, with SIGN written as it in the phrase and the body. The first is as written, the others sit beside it.',
   in: 'In `for NAME in a b c`: the values NAME takes, one word for each.',
-  set: '`kernel set`: the phrase that names a variable and gives it a value; a list or table is kept as a copy of its own.',
-  choose: '`kernel choose`: the phrase that gives one of two values; only the one chosen runs.',
-  each: '`kernel each`: the phrase that runs what follows the colon, or the lines below, once for each item.',
-  repeat: '`kernel repeat`: the phrase that runs what follows the colon, or the lines below, a number of times.',
-  while: '`kernel while`: the phrase that runs what follows the colon, or the lines below, as long as a question is true.',
-  rule: '`kernel rule`: the phrase of a rule, a line of its own in a word (`ACTION when QUESTION`): when the question is true, the action runs, its value is what the word gives, and the word ends there.',
   value: 'A value of any kind (C: `dl_value`).',
   int: 'A whole number (C: `int64_t`).',
   float: 'A number with a fraction (C: `double`).',
@@ -2062,10 +2060,9 @@ const COMPILER_HELP = {
   table: 'A table: values under names (C: `dl_table`).',
   bool: 'True or false (C: `bool`).',
   range: 'The whole numbers from one to another, only for counting through (C: `dl_range(first, last)` after `gives`).',
-  nothing: 'No value: after `given`, the word takes nothing; after `gives`, it gives nothing.',
+  nothing: 'No value: after `given`, the word takes nothing, or a later place is a step, run where the C puts it; after `gives`, it gives nothing.',
 };
 const KIND_WORDS = new Set(['value', 'int', 'float', 'text', 'list', 'table', 'bool', 'range', 'nothing']);
-const KERNEL_FORMS = new Set(['set', 'choose', 'each', 'repeat', 'while', 'rule']);
 // The compiler word under the cursor on a line of a library file, or null:
 // { word, start, end }. Definition words start a line (after beside and naming), `cshared`
 // is a line of its own, `given` lines and `for NAME in ...` lines are one level in,
@@ -2089,9 +2086,9 @@ function compilerWordAt(text, character) {
     const oneIn = /^( {4}|\t)$/.test(indent);
     if (indent === '') { // a definition line
       if (w === 'cshared') return text.trim() === 'cshared' ? hit : null;
-      if (['def', 'machine', 'kernel', 'use'].includes(w)) return before.every(x => x === 'beside' || x === 'naming') && (w !== 'use' || before.length === 0) ? hit : null;
+      if (['def', 'machine', 'use'].includes(w)) return before.every(x => x === 'beside' || x === 'naming') && (w !== 'use' || before.length === 0) ? hit : null;
       if (w === 'beside' || w === 'naming') return before.every(x => x === 'beside' || x === 'naming') ? hit : null;
-      return KERNEL_FORMS.has(w) && before.length === 1 && before[0] === 'kernel' ? hit : null;
+      return null;
     }
     if (!oneIn) return null;
     if (/^\s+given\b/.test(text)) { // given KINDS, gives KIND or KIND
@@ -2104,7 +2101,7 @@ function compilerWordAt(text, character) {
 }
 
 // The entry word under the cursor on a line: a modifier or language at the start of a definition
-// (`beside ccode A0 - A1`, `kernel set A0 is A1`), a statement (`cshared`), or a flag one level in
+// (`beside ccode A0 - A1`, `naming machine A0 is A1`), a statement (`cshared`), or a flag one level in
 // (`for OP in > <`), declared by `modifier`, `language`, `statement` or `flag` in a library.
 // { entry, start, end }, the entry being { kind, name, file, line }.
 function entryWordAt(text, column, indexes, files) {
@@ -2114,7 +2111,7 @@ function entryWordAt(text, column, indexes, files) {
   const lead = e => e.kind === 'language' || e.kind === 'modifier' ? e.name : e.name.split(/\s+/).filter((w, i, all) => !all.slice(0, i + 1).some(x => /^[\p{Lu}][\p{Lu}\p{N}_]*$/u.test(x))).join(' ');
   const named = (kinds, from) => entries
     .map(e => ({ ...e, lead: lead(e) }))
-    .filter(e => e.lead && kinds.includes(e.kind) && text.startsWith(e.lead, from) && (from + e.lead.length === text.length || text[from + e.lead.length] === ' '))
+    .filter(e => e.lead && kinds.includes(e.kind) && text.startsWith(e.lead, from) && (from + e.lead.length === text.length || ' ['.includes(text[from + e.lead.length])))
     .sort((a, b) => b.lead.length - a.lead.length)[0];
   let hit = null;
   if (indent === 0) {

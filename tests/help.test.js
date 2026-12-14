@@ -110,12 +110,14 @@ test('an inside flag says what it does', () => {
   assert.match(on.markdown, /\*\*inside\*\*: the phrase goes inside phrases with the words after it/);
 });
 
-test('each form of the kernel is its own definition', () => {
-  const i = lib.indexText('/nowhere/f.def', '// loops\nkernel each for each ITEM in ITEMS : BODY\n\n// names\nkernel set NAME is VALUE');
-  const [hit] = lib.findDefinitions('a is b', 2, [i]);
-  assert.strictEqual(hit.line, 4);
-  assert.strictEqual(help.cardOf(i, hit.line, hit.pattern).title, 'NAME is VALUE');
-  assert.strictEqual(lib.descriptionOf(i, hit.line), 'names');
+test('a block place is the lines below, not a word of the line', () => {
+  const i = lib.indexText('/nowhere/f.def', '// loops\nmachine[block BODY] repeat COUNT times BODY\n    given int\n        for (int64_t i = 0; i < COUNT; i++) BODY\n\n// choices\nmachine[block THEN ELSE, decides QUESTION] if QUESTION THEN otherwise ELSE\n    given bool\n        if (QUESTION) THEN else ELSE');
+  const [loop] = lib.findDefinitions('repeat 3 times', 2, [i]);
+  assert.strictEqual(loop.line, 1);
+  assert.strictEqual(loop.pattern, 'repeat A0 times');
+  const [choice] = lib.findDefinitions('if x > 2', 1, [i]);
+  assert.strictEqual(choice.line, 6);
+  assert.strictEqual(lib.descriptionOf(i, choice.line), 'choices');
 });
 
 test('an answers line says what the compiler works out', () => {

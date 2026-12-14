@@ -94,9 +94,6 @@
       "include": "#cshared-block"
     },
     {
-      "include": "#kernel-line"
-    },
-    {
       "include": "#def"
     },
     {
@@ -2176,27 +2173,6 @@
           ]
         }
       ]
-    },
-    "kernel-line": {
-      "match": "^(kernel)\\s+(set|choose|each|repeat|while|rule)(\\[[^\\]]*\\])?\\s+(.*)$",
-      "captures": {
-        "1": {
-          "name": "storage.type.def.def"
-        },
-        "2": {
-          "name": "keyword.control.def"
-        },
-        "3": {
-          "name": "storage.modifier.def"
-        },
-        "4": {
-          "patterns": [
-            {
-              "include": "#pattern"
-            }
-          ]
-        }
-      }
     },
     "kinds": {
       "patterns": [

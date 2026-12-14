@@ -164,7 +164,6 @@ grammar = {
         {"include": "#machine-def"},
         {"include": "#ccode-def"},
         {"include": "#cshared-block"},
-        {"include": "#kernel-line"},
         {"include": "#def"},
         {"include": "#statement"},
         {"include": "#means"},
@@ -233,16 +232,6 @@ grammar = {
             "end": r"^(?=\S)",
             "patterns": [{"name": "meta.embedded.block.c", "begin": r"^(?=[ \t])", "end": r"^(?=\S)",
                           "patterns": [{"include": "source.c"}]}],
-        },
-        # kernel set A0 is A1: what the compiler does itself, with the phrase that asks for it
-        "kernel-line": {
-            "match": r"^(kernel)\s+(set|choose|each|repeat|while|rule)(\[[^\]]*\])?\s+(.*)$",
-            "captures": {
-                "1": {"name": "storage.type.def.def"},
-                "2": {"name": "keyword.control.def"},
-                "3": {"name": "storage.modifier.def"},
-                "4": {"patterns": [{"include": "#pattern"}]},
-            },
         },
         "kinds": {
             "patterns": [
