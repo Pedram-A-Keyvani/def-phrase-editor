@@ -174,13 +174,17 @@ test('the C of an entry hook is not read as def-lang, and a named hook is', () =
   assert.ok(!index.pythonLines.has(9), 'hook line LINE: def-lang');
 });
 
-test('the hooks of deflang-lib are def-lang', { skip: !fs.existsSync(path.join(__dirname, '../../deflang-lib/languages/def.def')) }, () => {
+test('the hooks of deflang-lib with a NAME are def-lang', { skip: !fs.existsSync(path.join(__dirname, '../../deflang-lib/languages/def.def')) }, () => {
   let checked = 0;
   const folders = ['languages', 'modifiers', 'statements', 'flags'].map(name => path.join(__dirname, '../../deflang-lib', name));
   for (const file of lib.libraryFiles(path.join(__dirname, '../../deflang-lib')).filter(f => folders.includes(path.dirname(f)))) {
     const text = fs.readFileSync(file, 'utf8');
     const index = lib.indexText(file, text, lib.languageNames([text]));
-    text.split('\n').forEach((line, n) => { if (/^ {8}\S/.test(line)) { assert.ok(!index.pythonLines.has(n), `${file} line ${n + 1} is def-lang`); checked++; } });
+    let named = false; // under `hook line LINE`: def-lang; under `hook line`: C
+    text.split('\n').forEach((line, n) => {
+      if (/^ {4}hook /.test(line)) named = /^ {4}hook \w+ [A-Z]\w*$/.test(line);
+      if (named && /^ {8}\S/.test(line)) { assert.ok(!index.pythonLines.has(n), `${file} line ${n + 1} is def-lang`); checked++; }
+    });
   }
   assert.ok(checked > 15, `only ${checked} lines checked`);
 });

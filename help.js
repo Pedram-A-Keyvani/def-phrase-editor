@@ -22,15 +22,15 @@ const FACTS = {
   blocks: 'true: the word runs the lines below it, or what follows the colon.',
   does: 'a form the kernel works out itself: `set`, `choose`, `each`, `repeat`, `while` or `rule`.',
   reads: 'who reads the lines below the header: a language with `hook read`, like `def`; `c` (`given` lines, each with its C, which the kernel reads); or `nothing`.',
-  literal: 'words in capitals that are part of the phrase: `add "NAMES" to WORD["literal"]`.',
-  inside: 'words whose phrases this one goes inside, where the kinds cannot tell: `add "NAMES" to WORD["inside"]`.',
+  literal: 'words that are part of the phrase as written, not places (a word in capitals is otherwise a place): `add "NAMES" to WORD["literal"]`.',
+  inside: 'where a line can be grouped two ways, this phrase is read inside a longer one that has one of these words: `2 boxes 3 pairs` is `2 boxes (3 pairs)` with `add "boxes" to WORD["inside"]`.',
   'one for each': 'the line once for each item, with NAMES written as that item: `"NAMES in [a b, c d]"`, as `[for ...]` says.',
   'shared c': 'true: the lines below the statement are C that every word of the library shares.',
-  shares: 'true: `NAME is VALUE` after the statement makes a name that the words share.',
-  prefer: 'the files whose word the lines after this one, in its block, take where two words are written alike: the first file first.',
-  'prefer below': 'the files whose word the lines under this one take where two words are written alike: `from lib/math:`.',
-  'prefer within': 'the files whose word a bracket on a line takes where two words are written alike: `(2 + 5 from lib/math)`. Goes with `part`.',
-  part: 'the name of `words` that takes the words read in the bracket, for `prefer within`.',
+  'hook c': 'true: the lines below the statement are C that the hooks of this file share.',
+  prefer: 'def-lang\'s: the files whose word the lines after this one, in its block, take where two words are written alike: the first file first.',
+  'prefer below': 'def-lang\'s: the files whose word the lines under this one take where two words are written alike: `from lib/math:`.',
+  'prefer within': 'def-lang\'s: the files whose word a bracket on a line takes where two words are written alike: `(2 + 5 from lib/math)`. Goes with `part`.',
+  part: 'def-lang\'s: the name of `words` that takes the words read in the bracket, for `prefer within`.',
 };
 
 function wordUnder(text, column) {
@@ -90,8 +90,8 @@ const KINDS_ANSWERED = /^(nothing|bool|int|float|text|list|table)(\s+or\s+(nothi
 
 // The name of a def-lang hook: the word it makes, or the statement's line.
 const hookName = (moment, name) => moment === 'line'
-  ? `**${name}**: the line of this statement. \`${name}["shared c"] is true\` or \`${name}["shares"] is true\` says what the compiler does with it.`
-  : `**${name}**: the word being made. \`${name}["FACT"] is VALUE\` sets one of its facts: ${Object.keys(FACTS).filter(f => !['shared c', 'shares'].includes(f)).map(f => '`' + f + '`').join(', ')}.`;
+  ? `**${name}**: the line of this statement. \`${name}["shared c"] is true\` or \`${name}["hook c"] is true\` says what the compiler does with it; any other fact is for the language that reads the line.`
+  : `**${name}**: the word being made. \`${name}["FACT"] is VALUE\` sets one of its facts: ${Object.keys(FACTS).filter(f => !['shared c', 'hook c', 'prefer', 'prefer below', 'prefer within', 'part'].includes(f)).map(f => '`' + f + '`').join(', ')}.`;
 
 // A fact a def-lang hook sets: `WORD["reads"] is "def"`, `add "NAMES" to WORD["literal"]`; null elsewhere.
 function factAt(index, n, line, column) {
