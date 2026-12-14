@@ -58,7 +58,7 @@ test('Write a line from words offers the lines that read, the model\'s first, an
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-lang-write-'));
   fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/deflang-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/deflang-lib => ${library}\n`);
   const file = path.join(app, 'a.def');
-  fs.writeFileSync(file, 'use lib/console\nuse lib/forms\n\nnumbers is [1, 2, 3]\nsay the sum of the numbers\n');
+  fs.writeFileSync(file, 'use lib/languages\nuse lib/console\nuse lib/forms\n\nnumbers is [1, 2, 3]\nsay the sum of the numbers\n');
   const lines = fs.readFileSync(file, 'utf8').split('\n');
   const document = {
     uri: { fsPath: file, toString: () => file }, languageId: 'def-lang', isDirty: false, lineCount: lines.length,
@@ -81,7 +81,7 @@ test('Write a line from words offers the lines that read, the model\'s first, an
     LanguageModelChatMessage: { User: text => text },
     lm: { selectChatModels: async () => [model] },
     window: {
-      activeTextEditor: { document, selection: { start: { line: 4 }, end: { line: 4, character: 0 }, isEmpty: true } },
+      activeTextEditor: { document, selection: { start: { line: 5 }, end: { line: 5, character: 0 }, isEmpty: true } },
       showInputBox: async options => options.value,
       withProgress: async (options, run) => run({ report: () => {} }, { isCancellationRequested: false }),
       showQuickPick: async items => { offered.push(...items); return items[0]; },
@@ -121,7 +121,7 @@ test('Write a line from words offers the lines that read, the model\'s first, an
   assert.equal(offered[0].detail, 'reads');
   assert.equal(offered[1].description, 'phrase finder · adds use lib/lists');
   assert.equal(offered[1].detail, 'reads');
-  assert.equal(edits[0].text, 'use lib/console\nuse lib/forms\nuse lib/lists\n\nnumbers is [1, 2, 3]\nsay sum of numbers\n');
+  assert.equal(edits[0].text, 'use lib/languages\nuse lib/console\nuse lib/forms\nuse lib/lists\n\nnumbers is [1, 2, 3]\nsay sum of numbers\n');
   assert.deepEqual(fs.readdirSync(app).sort(), ['a.def', 'package.txt'], 'the tried files are gone');
 });
 
@@ -143,7 +143,7 @@ test('while typing, the line is listed as the phrases write it, with the `use` l
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-lang-typing-'));
   fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/deflang-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/deflang-lib => ${library}\n`);
   const file = path.join(app, 'a.def');
-  const text = 'use lib/console\nuse lib/forms\n\nnumbers is [1, 2, 3]\n    say the sum of the numbers\n';
+  const text = 'use lib/languages\nuse lib/console\nuse lib/forms\n\nnumbers is [1, 2, 3]\n    say the sum of the numbers\n';
   fs.writeFileSync(file, text);
   const lines = text.split('\n');
   const document = {
@@ -181,16 +181,16 @@ test('while typing, the line is listed as the phrases write it, with the `use` l
   const typing = providers.find(p => p.characters.includes(' '));
   assert.ok(typing, 'a provider asks on a space');
   const token = { isCancellationRequested: false };
-  const items = await typing.provider.provideCompletionItems(document, new Position(4, lines[4].length), token, {});
+  const items = await typing.provider.provideCompletionItems(document, new Position(5, lines[5].length), token, {});
   assert.equal(items[0].label, 'say sum of numbers');
   assert.equal(items[0].insertText, 'say sum of numbers');
   assert.equal(items[0].filterText, 'say the sum of the numbers');
-  assert.deepEqual([items[0].range.start.character, items[0].range.end.character], [4, lines[4].length]);
+  assert.deepEqual([items[0].range.start.character, items[0].range.end.character], [4, lines[5].length]);
   assert.equal(items[0].detail, 'def-lang: as the phrases write it · adds use lib/lists');
-  assert.deepEqual(items[0].additionalTextEdits, [{ at: new Position(2, 0), inserted: 'use lib/lists\n' }]);
+  assert.deepEqual(items[0].additionalTextEdits, [{ at: new Position(3, 0), inserted: 'use lib/lists\n' }]);
   // one word, a comment: nothing is asked
   const one = { ...document, lineAt: () => ({ text: 'say' }) };
-  assert.deepEqual(await typing.provider.provideCompletionItems(one, new Position(4, 3), token, {}), []);
+  assert.deepEqual(await typing.provider.provideCompletionItems(one, new Position(5, 3), token, {}), []);
   const comment = { ...document, lineAt: () => ({ text: '// say the sum' }) };
-  assert.deepEqual(await typing.provider.provideCompletionItems(comment, new Position(4, 14), token, {}), []);
+  assert.deepEqual(await typing.provider.provideCompletionItems(comment, new Position(5, 14), token, {}), []);
 });
