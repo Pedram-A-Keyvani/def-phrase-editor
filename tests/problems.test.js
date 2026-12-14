@@ -5,9 +5,9 @@ const assert = require('node:assert/strict');
 const lib = require('../lib');
 
 test('a record of `deflang problems`: where, what, and the use lines that fix it', () => {
-  const said = './hello.def\t3\tcannot read this line without `use lib/languages`\tuse lib/languages\n';
+  const said = './hello.def\t3\tcannot read this line without `use lib/languages/def`\tuse lib/languages/def\n';
   assert.deepEqual(lib.parseProblems(said), {
-    file: './hello.def', line: 2, message: 'cannot read this line without `use lib/languages`', fixes: ['use lib/languages'],
+    file: './hello.def', line: 2, message: 'cannot read this line without `use lib/languages/def`', fixes: ['use lib/languages/def'],
   });
 });
 
@@ -22,7 +22,7 @@ test('nothing said: the program reads', () => {
 });
 
 test('a use line goes after the last use', () => {
-  assert.deepEqual(lib.useInsertion('use lib/console\nuse lib/forms\n\nsay 1\n', 'use lib/languages'), { line: 2, text: 'use lib/languages\n' });
+  assert.deepEqual(lib.useInsertion('use lib/console\nuse lib/forms\n\nsay 1\n', 'use lib/languages/def'), { line: 2, text: 'use lib/languages/def\n' });
 });
 
 test('with no use, after the opening comments, and a blank line before code', () => {

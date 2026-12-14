@@ -58,7 +58,7 @@ test('Write a line from words offers the lines that read, the model\'s first, an
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-lang-write-'));
   fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/deflang-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/deflang-lib => ${library}\n`);
   const file = path.join(app, 'a.def');
-  fs.writeFileSync(file, 'use lib/languages\nuse lib/console\nuse lib/forms\n\nnumbers is [1, 2, 3]\nsay the sum of the numbers\n');
+  fs.writeFileSync(file, 'use lib/languages/def\nuse lib/console\nuse lib/forms\n\nnumbers is [1, 2, 3]\nsay the sum of the numbers\n');
   const lines = fs.readFileSync(file, 'utf8').split('\n');
   const document = {
     uri: { fsPath: file, toString: () => file }, languageId: 'def-lang', isDirty: false, lineCount: lines.length,
@@ -121,7 +121,7 @@ test('Write a line from words offers the lines that read, the model\'s first, an
   assert.equal(offered[0].detail, 'reads');
   assert.equal(offered[1].description, 'phrase finder · adds use lib/lists');
   assert.equal(offered[1].detail, 'reads');
-  assert.equal(edits[0].text, 'use lib/languages\nuse lib/console\nuse lib/forms\nuse lib/lists\n\nnumbers is [1, 2, 3]\nsay sum of numbers\n');
+  assert.equal(edits[0].text, 'use lib/languages/def\nuse lib/console\nuse lib/forms\nuse lib/lists\n\nnumbers is [1, 2, 3]\nsay sum of numbers\n');
   assert.deepEqual(fs.readdirSync(app).sort(), ['a.def', 'package.txt'], 'the tried files are gone');
 });
 
@@ -143,7 +143,7 @@ test('while typing, the line is listed as the phrases write it, with the `use` l
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-lang-typing-'));
   fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/deflang-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/deflang-lib => ${library}\n`);
   const file = path.join(app, 'a.def');
-  const text = 'use lib/languages\nuse lib/console\nuse lib/forms\n\nnumbers is [1, 2, 3]\n    say the sum of the numbers\n';
+  const text = 'use lib/languages/def\nuse lib/console\nuse lib/forms\n\nnumbers is [1, 2, 3]\n    say the sum of the numbers\n';
   fs.writeFileSync(file, text);
   const lines = text.split('\n');
   const document = {

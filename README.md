@@ -128,7 +128,7 @@ trusted workspace; setting `def-lang.suggestLines` turns it off.
   workspace, because asking loads the file and runs its libraries' hooks.
 - **Errors in the Problems tab**: after a file is opened or saved, the extension asks
   `deflang problems` and shows the error that stops the program on its line, with the compiler's own
-  words. For a missing `use` (`cannot read this line without \`use lib/languages\``) a quick fix
+  words. For a missing `use` (`cannot read this line without \`use lib/languages/def\``) a quick fix
   (`Ctrl+.`) adds the line. The compiler says one error at a time, so the next shows once that one is
   fixed. This needs a saved file in a trusted workspace, and a compiler that has `problems`.
 - **Packages**: the extension reads the app's `package.txt` and `package.sum` itself, so `use`
