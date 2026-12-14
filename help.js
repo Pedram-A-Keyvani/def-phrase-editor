@@ -20,8 +20,8 @@ const HOOKS = {
 const FACTS = {
   naming: 'true: the word takes a name, not a value, in its first place (`give weight`), and sets it.',
   blocks: 'true: the word runs the lines below it, or what follows the colon.',
-  does: 'what makes the word: `def` (def-lang), `c` (C), or a form the compiler works out itself: `set`, `choose`, `each`, `repeat`, `while` or `rule`.',
-  reads: 'what the lines below the header are: `nothing`, `words` (def-lang) or `versions` (`given` lines, each with its C).',
+  does: 'a form the kernel works out itself: `set`, `choose`, `each`, `repeat`, `while` or `rule`.',
+  reads: 'who reads the lines below the header: a language with `hook read`, like `def`; `c` (`given` lines, each with its C, which the kernel reads); or `nothing`.',
   literal: 'words in capitals that are part of the phrase: `add "NAMES" to WORD["literal"]`.',
   inside: 'words whose phrases this one goes inside, where the kinds cannot tell: `add "NAMES" to WORD["inside"]`.',
   'one for each': 'the line once for each item, with NAMES written as that item: `"NAMES in [a b, c d]"`, as `[for ...]` says.',
@@ -93,7 +93,7 @@ const hookName = (moment, name) => moment === 'line'
   ? `**${name}**: the line of this statement. \`${name}["shared c"] is true\` or \`${name}["shares"] is true\` says what the compiler does with it.`
   : `**${name}**: the word being made. \`${name}["FACT"] is VALUE\` sets one of its facts: ${Object.keys(FACTS).filter(f => !['shared c', 'shares'].includes(f)).map(f => '`' + f + '`').join(', ')}.`;
 
-// A fact a def-lang hook sets: `WORD["does"] is "def"`, `add "NAMES" to WORD["literal"]`; null elsewhere.
+// A fact a def-lang hook sets: `WORD["reads"] is "def"`, `add "NAMES" to WORD["literal"]`; null elsewhere.
 function factAt(index, n, line, column) {
   let over = n - 1;
   const indent = /^\s*/.exec(line)[0].length;

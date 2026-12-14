@@ -118,6 +118,7 @@ test('hover help covers every compiler word in the library files', { skip: !fs.e
       const expect = [];
       if (/^(beside |naming )*(def|machine|use|kernel|cshared)\b/.test(line)) {
         const tokens = line.split(/[\s\[]+/);
+        if (tokens[0] === 'use') tokens.length = 1; /* the rest of a use line is a file, or the kernel: help for them is the use line's */
         for (const w of tokens) { if (['beside', 'naming', 'def', 'machine', 'cshared', 'use', 'kernel'].includes(w)) expect.push(w); else break; }
         if (tokens.includes('kernel')) expect.push(tokens[tokens.indexOf('kernel') + 1]);
       } else if (/^ {4}given\b/.test(line)) {
