@@ -36,10 +36,21 @@
   ],
   "contributes": {
     "semanticTokenTypes": [
-      { "id": "statement", "superType": "keyword", "description": "A word of a statement a library declares, like `from` or `prefer`." }
+      {
+        "id": "statement",
+        "superType": "keyword",
+        "description": "A word of a statement a library declares, like `from` or `prefer`."
+      }
     ],
     "semanticTokenScopes": [
-      { "language": "def-lang", "scopes": { "statement": ["keyword.other.prefer.def"] } }
+      {
+        "language": "def-lang",
+        "scopes": {
+          "statement": [
+            "keyword.other.prefer.def"
+          ]
+        }
+      }
     ],
     "languages": [
       {
@@ -416,157 +427,157 @@
           "type": "string",
           "default": "#88A9D8",
           "format": "color-hex",
-          "description": "Colour of def, use, means and other words that start or shape a line, in dark themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of def, use, means and other words that start or shape a line, in dark themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.dark.word": {
           "type": "string",
           "default": "#88A9D8",
           "format": "color-hex",
-          "description": "Colour of def-lang's own small words inside a line (is, and, of, ...), in dark themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of def-lang's own small words inside a line (is, and, of, ...), in dark themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.dark.flag": {
           "type": "string",
           "default": "#7A8597",
           "format": "color-hex",
-          "description": "Colour of flags and modifiers (italic), in dark themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of flags and modifiers (italic), in dark themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.dark.operator": {
           "type": "string",
           "default": "#88A9D8",
           "format": "color-hex",
-          "description": "Colour of operators, brackets and separators, in dark themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of operators, brackets and separators, in dark themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.dark.phrase": {
           "type": "string",
           "default": "#DCE1E8",
           "format": "color-hex",
-          "description": "Colour of def phrases, like count the visit, in dark themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of def phrases, like count the visit, in dark themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.dark.variable": {
           "type": "string",
           "default": "#E8C27A",
           "format": "color-hex",
-          "description": "Colour of variables (A0 and your own), in dark themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of variables (A0 and your own), in dark themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.dark.string": {
           "type": "string",
           "default": "#9CCB9B",
           "format": "color-hex",
-          "description": "Colour of quoted text and library names, in dark themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of quoted text and library names, in dark themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.dark.number": {
           "type": "string",
           "default": "#C79BD6",
           "format": "color-hex",
-          "description": "Colour of numbers and constant words, in dark themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of numbers and constant words, in dark themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.dark.comment": {
           "type": "string",
           "default": "#6E7787",
           "format": "color-hex",
-          "description": "Colour of comments, in dark themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of comments, in dark themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.dark.regex": {
           "type": "string",
           "default": "#C79BD6",
           "format": "color-hex",
-          "description": "Colour of regular expressions, in dark themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of regular expressions, in dark themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.dark.error": {
           "type": "string",
           "default": "#E39A9A",
           "format": "color-hex",
-          "description": "Colour of error messages, in dark themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of error messages, in dark themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.dark.underlineWord": {
           "type": "string",
           "default": "#88A9D8",
           "format": "color-hex",
-          "description": "Colour of the hover underline under a def's fixed words, in dark themes, as #rrggbb. A theme colour id (like charts.blue) works too. Clear it to use the default."
+          "description": "Color of the hover underline under a def's fixed words, in dark themes, as #rrggbb. A theme color id (like charts.blue) works too. Clear it to use the default."
         },
         "def-lang.colors.dark.underlineArgument": {
           "type": "string",
           "default": "#E8C27A",
           "format": "color-hex",
-          "description": "Colour of the hover underline (dashes) under the parts that fill a def's arguments, in dark themes, as #rrggbb. A theme colour id (like charts.blue) works too. Clear it to use the default."
+          "description": "Color of the hover underline (dashes) under the parts that fill a def's arguments, in dark themes, as #rrggbb. A theme color id (like charts.blue) works too. Clear it to use the default."
         },
         "def-lang.colors.light.keyword": {
           "type": "string",
           "default": "#2E5A9C",
           "format": "color-hex",
-          "description": "Colour of def, use, means and other words that start or shape a line, in light themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of def, use, means and other words that start or shape a line, in light themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.light.word": {
           "type": "string",
           "default": "#2E5A9C",
           "format": "color-hex",
-          "description": "Colour of def-lang's own small words inside a line (is, and, of, ...), in light themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of def-lang's own small words inside a line (is, and, of, ...), in light themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.light.flag": {
           "type": "string",
           "default": "#67707F",
           "format": "color-hex",
-          "description": "Colour of flags and modifiers (italic), in light themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of flags and modifiers (italic), in light themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.light.operator": {
           "type": "string",
           "default": "#2E5A9C",
           "format": "color-hex",
-          "description": "Colour of operators, brackets and separators, in light themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of operators, brackets and separators, in light themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.light.phrase": {
           "type": "string",
           "default": "#2E3440",
           "format": "color-hex",
-          "description": "Colour of def phrases, like count the visit, in light themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of def phrases, like count the visit, in light themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.light.variable": {
           "type": "string",
           "default": "#8A6210",
           "format": "color-hex",
-          "description": "Colour of variables (A0 and your own), in light themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of variables (A0 and your own), in light themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.light.string": {
           "type": "string",
           "default": "#3E7A3D",
           "format": "color-hex",
-          "description": "Colour of quoted text and library names, in light themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of quoted text and library names, in light themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.light.number": {
           "type": "string",
           "default": "#7A4290",
           "format": "color-hex",
-          "description": "Colour of numbers and constant words, in light themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of numbers and constant words, in light themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.light.comment": {
           "type": "string",
           "default": "#6A7380",
           "format": "color-hex",
-          "description": "Colour of comments, in light themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of comments, in light themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.light.regex": {
           "type": "string",
           "default": "#7A4290",
           "format": "color-hex",
-          "description": "Colour of regular expressions, in light themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of regular expressions, in light themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.light.error": {
           "type": "string",
           "default": "#A33A3A",
           "format": "color-hex",
-          "description": "Colour of error messages, in light themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of error messages, in light themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.light.underlineWord": {
           "type": "string",
           "default": "#2E5A9C",
           "format": "color-hex",
-          "description": "Colour of the hover underline under a def's fixed words, in light themes, as #rrggbb. A theme colour id (like charts.blue) works too. Clear it to use the default."
+          "description": "Color of the hover underline under a def's fixed words, in light themes, as #rrggbb. A theme color id (like charts.blue) works too. Clear it to use the default."
         },
         "def-lang.colors.light.underlineArgument": {
           "type": "string",
           "default": "#8A6210",
           "format": "color-hex",
-          "description": "Colour of the hover underline (dashes) under the parts that fill a def's arguments, in light themes, as #rrggbb. A theme colour id (like charts.blue) works too. Clear it to use the default."
+          "description": "Color of the hover underline (dashes) under the parts that fill a def's arguments, in light themes, as #rrggbb. A theme color id (like charts.blue) works too. Clear it to use the default."
         }
       }
     },

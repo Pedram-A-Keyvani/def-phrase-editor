@@ -1,4 +1,4 @@
-// Which language a definition's body is coloured as: node --test tests/grammar.test.js
+// Which language a definition's body is colored as: node --test tests/grammar.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -100,7 +100,7 @@ test('a hook with a name is def-lang, one without is C', () => {
   assert.ok(new RegExp(grammar.repository['words-line'].match).test('    words for NAMES in ITEMS'));
 });
 
-test('an answers line under a machine is coloured', () => {
+test('an answers line under a machine is colored', () => {
   const answers = grammar.repository['machine-def'].patterns.find(p => p.match && p.match.includes('answers'));
   assert.ok(answers);
   for (const line of ['    answers int or float', '    answers and', '    answers +', '    answers SIGN']) assert.ok(new RegExp(answers.match).test(line), line);

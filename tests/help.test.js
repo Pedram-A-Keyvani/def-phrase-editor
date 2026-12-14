@@ -45,7 +45,7 @@ test('entry lines', () => {
   assert.match(at(13, 'define').markdown, /when a word is made/);
 });
 test('a hook in def-lang, and the facts it sets', () => {
-  const i = lib.indexText('/nowhere/e.def', 'flag for\n    words for NAMES in ITEMS\n    hook define WORD\n        WORD["one for each"] is "NAMES in ITEMS"\n        WORD["colour"] is 2\nstatement cshared\n    hook line LINE\n        LINE["shared c"] is true');
+  const i = lib.indexText('/nowhere/e.def', 'flag for\n    words for NAMES in ITEMS\n    hook define WORD\n        WORD["one for each"] is "NAMES in ITEMS"\n        WORD["color"] is 2\nstatement cshared\n    hook line LINE\n        LINE["shared c"] is true');
   const on = (line, word) => help.explainAt(i, line, i.lines[line].indexOf(word), [i]);
   assert.ok(!i.pythonLines.has(3));
   assert.match(on(2, 'hook').markdown, /hook define WORD\*\*:[\s\S]*def-lang below sets facts/);
@@ -53,7 +53,7 @@ test('a hook in def-lang, and the facts it sets', () => {
   assert.deepStrictEqual(on(2, 'WORD').dotted, [[16, 20]]);
   assert.match(on(3, 'one for').markdown, /\*\*one for each\*\*: the line once for each item/);
   assert.match(on(3, 'NAMES').markdown, /what `NAMES` took in `words for NAMES in ITEMS`/);
-  assert.match(on(4, 'colour').markdown, /not a fact the compiler knows[\s\S]*use kernel/);
+  assert.match(on(4, 'color').markdown, /not a fact the compiler knows[\s\S]*use kernel/);
   assert.match(on(6, 'LINE').markdown, /the line of this statement/);
   assert.match(on(7, 'shared').markdown, /C that every word of the library shares/);
   assert.match(on(1, 'NAMES').markdown, /takes the words written in its place/);

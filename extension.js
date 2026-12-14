@@ -43,7 +43,7 @@ async function visibleTo(document, all) {
 
 // Hover marks its text with a faint background that is hard to see in dark themes,
 // so the hovered use of a def is underlined, spaces included: its fixed words in
-// one colour, the parts that fill its arguments in another (settings
+// one color, the parts that fill its arguments in another (settings
 // "def-lang.colors.dark.underlineWord" and "def-lang.colors.dark.underlineArgument", and the light ones).
 let underline = null;
 let dotted = null; // the argument line
@@ -218,9 +218,9 @@ function referencesOf(found, file) {
 }
 
 // Any error in a provider goes to the panel instead of failing silently.
-// the colours' defaults (palette.json, from make_palette.py) and the user's settings over them
+// the colors' defaults (palette.json, from make_palette.py) and the user's settings over them
 const palette = require('./palette.json');
-const colourOf = (mode, name) => {
+const colorOf = (mode, name) => {
   const value = vscode.workspace.getConfiguration('def-lang.colors').get(`${mode}.${name}`);
   return value || palette.colors[mode][name];
 };
@@ -281,32 +281,32 @@ function activate(context) {
   };
   vscode.workspace.textDocuments.forEach(checkCompiler);
   context.subscriptions.push(vscode.workspace.onDidOpenTextDocument(checkCompiler));
-  // the colours: settings def-lang.colors.dark.NAME and def-lang.colors.light.NAME, whose
+  // the colors: settings def-lang.colors.dark.NAME and def-lang.colors.light.NAME, whose
   // defaults are the palette (palette.json, from make_palette.py)
   const line = part => {
     const name = part === 'word' ? 'underlineWord' : 'underlineArgument';
-    // a theme colour id like charts.yellow is the CSS variable --vscode-charts-yellow
-    const css = colour => colour.startsWith('#') ? colour : `var(--vscode-${colour.replace(/\./g, '-')})`;
-    const style = colour => part === 'word'
-      ? { borderStyle: 'none none solid none', borderWidth: '0 0 1px 0', borderColor: css(colour) }
+    // a theme color id like charts.yellow is the CSS variable --vscode-charts-yellow
+    const css = color => color.startsWith('#') ? color : `var(--vscode-${color.replace(/\./g, '-')})`;
+    const style = color => part === 'word'
+      ? { borderStyle: 'none none solid none', borderWidth: '0 0 1px 0', borderColor: css(color) }
       // arguments: 4px dashes with 5px gaps. VS Code has no option for dash spacing, so the
       // dashes are a background drawn through textDecoration (works, but isn't an official API)
-      : { textDecoration: `none; background-image: linear-gradient(to right, ${css(colour)} 4px, transparent 4px); `
+      : { textDecoration: `none; background-image: linear-gradient(to right, ${css(color)} 4px, transparent 4px); `
           + 'background-size: 9px 1px; background-repeat: repeat-x; background-position: left bottom' };
     return vscode.window.createTextEditorDecorationType({
-      light: style(colourOf('light', name)), dark: style(colourOf('dark', name)),
+      light: style(colorOf('light', name)), dark: style(colorOf('dark', name)),
     });
   };
-  // the syntax colours go into editor.tokenColorCustomizations (user settings). Without any
-  // changed colour nothing is written and the extension's defaults apply; the rules of other
+  // the syntax colors go into editor.tokenColorCustomizations (user settings). Without any
+  // changed color nothing is written and the extension's defaults apply; the rules of other
   // languages that the user wrote are kept
-  const applyColours = async () => {
+  const applyColors = async () => {
     const ours = new Set(palette.scopes.map(([scopes]) => JSON.stringify(scopes)));
     const rulesFor = mode => palette.scopes.map(([scopes, name, style]) => ({
-      scope: scopes, settings: style ? { foreground: colourOf(mode, name), fontStyle: style } : { foreground: colourOf(mode, name) },
+      scope: scopes, settings: style ? { foreground: colorOf(mode, name), fontStyle: style } : { foreground: colorOf(mode, name) },
     }));
     const changed = ['dark', 'light'].some(mode => Object.keys(palette.colors[mode])
-      .some(name => colourOf(mode, name) !== palette.colors[mode][name]));
+      .some(name => colorOf(mode, name) !== palette.colors[mode][name]));
     const editor = vscode.workspace.getConfiguration('editor');
     const current = JSON.parse(JSON.stringify(editor.inspect('tokenColorCustomizations').globalValue || {}));
     const others = list => (list || []).filter(rule => !ours.has(JSON.stringify(rule.scope)));
@@ -315,7 +315,7 @@ function activate(context) {
     for (const [holder, mode] of [[semantic, 'dark'], [semantic[light] = semantic[light] || {}, 'light']]) {
       holder.rules = holder.rules || {};
       for (const [key, name] of [['function:def-lang', 'phrase'], ['variable:def-lang', 'variable']]) {
-        if (changed) holder.rules[key] = colourOf(mode, name); else delete holder.rules[key];
+        if (changed) holder.rules[key] = colorOf(mode, name); else delete holder.rules[key];
       }
     }
     current.textMateRules = others(current.textMateRules);
@@ -349,9 +349,9 @@ function activate(context) {
   };
   makeLines();
   context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
-    if (event.affectsConfiguration('def-lang.colors')) { makeLines(); applyColours().catch(error => log.appendLine(`colours: ${error.message}`)); }
+    if (event.affectsConfiguration('def-lang.colors')) { makeLines(); applyColors().catch(error => log.appendLine(`colors: ${error.message}`)); }
   }));
-  applyColours().catch(error => log.appendLine(`colours: ${error.message}`));
+  applyColors().catch(error => log.appendLine(`colors: ${error.message}`));
   context.subscriptions.push({ dispose: () => { underline.dispose(); dotted.dispose(); } });
   context.subscriptions.push(
     vscode.window.onDidChangeTextEditorSelection(clearUnderline),
@@ -363,9 +363,9 @@ function activate(context) {
   const selector = { language: 'def-lang' };
   const withTemplates = [selector, { language: 'html' }];
   const watcher = vscode.workspace.createFileSystemWatcher('**/*.def');
-  const recolour = new vscode.EventEmitter();
-  const forget = () => { cache = null; listings.clear(); recolour.fire(); };
-  context.subscriptions.push(recolour);
+  const recolor = new vscode.EventEmitter();
+  const forget = () => { cache = null; listings.clear(); recolor.fire(); };
+  context.subscriptions.push(recolor);
   watcher.onDidChange(forget);
   watcher.onDidCreate(forget);
   watcher.onDidDelete(forget);
@@ -572,19 +572,19 @@ function activate(context) {
   context.subscriptions.push(
     vscode.window.onDidChangeVisibleTextEditors(showAllNamedColors),
     vscode.workspace.onDidChangeTextDocument(showAllNamedColors),
-    recolour.event(showAllNamedColors),
+    recolor.event(showAllNamedColors),
   );
   showAllNamedColors();
 
-  // Colour each def phrase as one item ("count the visit"), from the real defs,
-  // on top of the grammar's colours.
+  // Color each def phrase as one item ("count the visit"), from the real defs,
+  // on top of the grammar's colors.
   // def phrases are "function" (blue), your variables "variable" (yellow), and lines
   // that start with a `comment is` marker "comment" (the grammar only knows //)
   // and the words of a library's statements wherever they stand, `from` in `(1 + 2 from lib/math)` too: "statement"
   const legend = new vscode.SemanticTokensLegend(['function', 'variable', 'comment', 'statement'], []);
   context.subscriptions.push(vscode.languages.registerDocumentSemanticTokensProvider(selector, {
-    onDidChangeSemanticTokens: recolour.event,
-    provideDocumentSemanticTokens: logged('colours', async document => {
+    onDidChangeSemanticTokens: recolor.event,
+    provideDocumentSemanticTokens: logged('colors', async document => {
       const all = await indexes(document);
       const current = all.find(i => i.file === document.uri.fsPath);
       const tokens = new vscode.SemanticTokensBuilder(legend);
@@ -604,7 +604,7 @@ function activate(context) {
           tokens.push(n, start, line.trimEnd().length - start, 2, 0);
           continue;
         }
-        // def lines, `means` lines and `use` lines are coloured by the grammar; Python bodies by Python
+        // def lines, `means` lines and `use` lines are colored by the grammar; Python bodies by Python
         if (current.pythonLines.has(n) || current.definitionLines.has(n) ||
             /^\s*(def\s|use\s|argument\s|comment\s|indent\s)/.test(line) || /^\s+on\s+\w+\s+in\s+c\s*$/.test(line) || /^\S.*\smeans\s/.test(line)) continue;
         const phrases = lib.phrasesIn(line, visible);
@@ -699,7 +699,7 @@ function activate(context) {
 
   // Format Document (Shift+Alt+F, or on save with editor.formatOnSave): layout only
   // (lib.formatText), and each body in another language by VS Code's formatter for that
-  // language (def-lang.formatBodies). The languages come from every file, like the colours.
+  // language (def-lang.formatBodies). The languages come from every file, like the colors.
   context.subscriptions.push(vscode.languages.registerDocumentFormattingEditProvider(selector, {
     provideDocumentFormattingEdits: logged('format', async document => {
       const all = await indexes(document);
@@ -1020,19 +1020,19 @@ function registerCommands(context) {
     terminal(context, 'def-lang add', app).sendText(`${deflangCommand()} add ${quote(app)} ${quote(what)}`);
   })));
   // a window with a color picker for every color, in dark and light themes, and a reset button each
-  let colourPanel;
+  let colorPanel;
   context.subscriptions.push(vscode.commands.registerCommand('def-lang.pickColors', logged('pick colors', async () => {
-    if (colourPanel) return colourPanel.reveal();
-    colourPanel = vscode.window.createWebviewPanel('defLangColors', 'def-lang colors', vscode.ViewColumn.Beside, { enableScripts: true });
-    colourPanel.onDidDispose(() => { colourPanel = undefined; });
+    if (colorPanel) return colorPanel.reveal();
+    colorPanel = vscode.window.createWebviewPanel('defLangColors', 'def-lang colors', vscode.ViewColumn.Beside, { enableScripts: true });
+    colorPanel.onDidDispose(() => { colorPanel = undefined; });
     const config = () => vscode.workspace.getConfiguration('def-lang.colors');
     const state = () => Object.keys(palette.colors.dark).map(name => ({
       name, label: palette.labels[name],
-      dark: colourOf('dark', name), light: colourOf('light', name),
+      dark: colorOf('dark', name), light: colorOf('light', name),
       darkDefault: palette.colors.dark[name], lightDefault: palette.colors.light[name],
     }));
-    const send = () => colourPanel && colourPanel.webview.postMessage({ rows: state() });
-    colourPanel.webview.onDidReceiveMessage(async message => {
+    const send = () => colorPanel && colorPanel.webview.postMessage({ rows: state() });
+    colorPanel.webview.onDidReceiveMessage(async message => {
       const target = vscode.ConfigurationTarget.Global;
       if (message.reset === 'all') {
         for (const mode of ['dark', 'light']) for (const name of Object.keys(palette.colors[mode])) await config().update(`${mode}.${name}`, undefined, target);
@@ -1044,7 +1044,7 @@ function registerCommands(context) {
       send();
     });
     const nonce = String(Math.random()).slice(2);
-    colourPanel.webview.html = `<!DOCTYPE html><html><head><meta charset="utf-8">
+    colorPanel.webview.html = `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'">
 <style>
 body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); padding: 1em 2em; }
@@ -1298,7 +1298,7 @@ async function checkForUpdates(context, asked) {
 
 // ---- formatting a body in another language with VS Code's own formatter for it
 
-// def-lang's language names -> VS Code's language ids (the same as the colouring grammar's)
+// def-lang's language names -> VS Code's language ids (the same as the coloring grammar's)
 const LANGUAGE_IDS = { js: 'javascript', shell: 'shellscript', bash: 'shellscript' };
 // ... and the file extension that gives a body document its language
 const EXTENSIONS = { html: 'html', css: 'css', javascript: 'js', js: 'js', json: 'json', python: 'py', sql: 'sql',

@@ -346,13 +346,13 @@ function findDefinitions(line, column, indexes) {
     .filter(h => !seen.has(h.file + ':' + h.line) && seen.add(h.file + ':' + h.line));
 }
 
-// Words that are the language's own syntax; they keep their keyword colour.
+// Words that are the language's own syntax; they keep their keyword color.
 const SYNTAX_WORDS = new Set(['is', 'not', 'are', 'does', 'do', 'and', 'or', 'both', 'either', 'if', 'otherwise',
   'repeat', 'times', 'while', 'for', 'each', 'in', 'means', 'when']);
 const isSyntax = phrase => phrase.split(/\s+/).every(word => SYNTAX_WORDS.has(word) || !/[\p{L}\p{N}_]/u.test(word));
 
 // Every def phrase on a line, as [start, end]: fixed words of one def that sit next
-// to each other ("count the visit"), longest first when two overlap. Used to colour
+// to each other ("count the visit"), longest first when two overlap. Used to color
 // each phrase as one item.
 function phrasesIn(line, indexes) {
   return allPhrases(line, indexes).filter(p => !isSyntax(line.slice(p.start, p.end))).map(p => [p.start, p.end]);
@@ -523,7 +523,7 @@ function structureAt(line, column, indexes, order) {
   return { keywords: runs, parts: gaps };
 }
 
-// Every variable name a program gives a value to, for colouring.
+// Every variable name a program gives a value to, for coloring.
 function variableNames(indexes) {
   const names = new Set();
   const patterns = [
@@ -1396,7 +1396,7 @@ const KEY_HELP = {
   'does': '**does**: the entry\'s body, in the language written after `in`. It finds what it acts on in `self["entry"]`.',
   'words': '**words**: the pattern that says how a flag or statement is written. Its `A0`, `A1`, … get the words in those places.',
   'hook': '**hook**: declares one phase of a cycle: `hook CYCLE PHASE in LANGUAGE`. Declaring it installs nothing; the entry must be applied to a line.',
-  'editor': '**editor**: tells the editor which language a definition\'s body is written in, for colours and completions.',
+  'editor': '**editor**: tells the editor which language a definition\'s body is written in, for colors and completions.',
   'adapter': '**adapter**: names the body adapter for this language as a relative module path and class, like `adapter.py:RustBodyAdapter`.',
   'reading': '**reading**: a statement whose `does` runs while the file is read, before later lines are read (also in check and compile), because it decides how they are read.',
   'replaces': '**replaces**: says this entry takes the place of one declared in another file. Without it, two declarations of the same name are an error.',
@@ -2241,7 +2241,7 @@ function argumentAt(line, column, indexes, order) {
   return best;
 }
 
-// ---- colours: a word the editor can tell is a color gets a swatch before it
+// ---- colors: a word the editor can tell is a color gets a swatch before it
 // the terminal's colors, as VS Code's terminal shows them, by their codes (30-37 for text, 40-47
 // behind it, 90-97 and 100-107 bright)
 const TERMINAL_COLORS = ['#000000', '#cd3131', '#0dbc79', '#e5e510', '#2472c8', '#bc3fbc', '#11a8cd', '#e5e5e5'];

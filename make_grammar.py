@@ -3,9 +3,9 @@ import json
 import re
 from pathlib import Path
 
-# Languages the editor can colour. def-lang itself learns languages from
+# Languages the editor can color. def-lang itself learns languages from
 # `language NAME` lines, so any other declared language works too; its body just
-# isn't coloured until it is added here.
+# isn't colored until it is added here.
 LANGUAGES = {  # flag word -> (VS Code grammar scope, VS Code language id)
     "python": ("source.python", "python"),
     "html": ("text.html.basic", "html"),
@@ -35,8 +35,8 @@ OPERATOR_WORDS = sorted([
     "less than or equal to", "is greater than", "greater than", "is less than", "less than",
     "is equal to", "equal to", "plus", "minus", "divided by", "multiplied by",
 ], key=len, reverse=True)
-# Library phrases (say, sum of, home page, ...) are coloured by the extension from the
-# real defs (semantic colours), so they aren't listed here.
+# Library phrases (say, sum of, home page, ...) are colored by the extension from the
+# real defs (semantic colors), so they aren't listed here.
 
 
 def words(items):
@@ -157,7 +157,7 @@ grammar = {
     "scopeName": "source.def",
     "patterns": [
         # no comment rule: a file's comment marker can change (`comment is #`), so
-        # comments are coloured by the extension, which knows the marker of each line
+        # comments are colored by the extension, which knows the marker of each line
         {"include": "#language-line"},
         *[{"include": f"#hook-{name}-line"} for name in LANGUAGES],
         *[{"include": f"#{name}-def"} for name in LANGUAGES],
@@ -265,7 +265,7 @@ grammar = {
             },
         },
 
-        # each flag on a def line; `as written` has its own colour
+        # each flag on a def line; `as written` has its own color
         "flags": {
             "patterns": [
                 {"name": "storage.modifier.as-written.def", "match": r"as\s+written"},

@@ -134,7 +134,7 @@ trusted workspace; setting `def-lang.suggestLines` turns it off.
 - **Packages**: the extension reads the app's `package.txt` and `package.sum` itself, so `use`
   lines, hover and Ctrl+click reach the libraries of the packages the app lists
   (`use lib/math`), and a package's own files see what its own `package.txt` lists.
-- **package.txt and package.sum**: coloured, with hover on every word (what `start`, `needs`, `as` and
+- **package.txt and package.sum**: colored, with hover on every word (what `start`, `needs`, `as` and
   `replace` mean, and where a package is kept or whether it is installed), Ctrl+click on the start file or a
   package to open it, and completion of the line words.
 - **Blocks of html, css and javascript**: `{name}` in a block of `html` shows what fills it in. A
