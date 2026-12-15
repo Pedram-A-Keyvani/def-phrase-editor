@@ -138,7 +138,6 @@
           {
             "scope": [
               "keyword.control.def",
-              "keyword.control.means.def",
               "keyword.control.loop.def",
               "keyword.control.question.def",
               "keyword.control.error.def"
@@ -259,7 +258,6 @@
             {
               "scope": [
                 "keyword.control.def",
-                "keyword.control.means.def",
                 "keyword.control.loop.def",
                 "keyword.control.question.def",
                 "keyword.control.error.def"
@@ -427,7 +425,7 @@
           "type": "string",
           "default": "#88A9D8",
           "format": "color-hex",
-          "description": "Color of def, use, means and other words that start or shape a line, in dark themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of def, use and other words that start or shape a line, in dark themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.dark.word": {
           "type": "string",
@@ -505,7 +503,7 @@
           "type": "string",
           "default": "#2E5A9C",
           "format": "color-hex",
-          "description": "Color of def, use, means and other words that start or shape a line, in light themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of def, use and other words that start or shape a line, in light themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.light.word": {
           "type": "string",

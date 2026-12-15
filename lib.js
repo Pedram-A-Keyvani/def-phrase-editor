@@ -201,13 +201,13 @@ function compile(made) {
   } catch { return null; }
 }
 
-// Everything a file defines: def lines in any language, entries, `X means Y`
-// lines, and which lines are bodies in another language.
+// Everything a file defines: def lines in any language, entries, and which lines are bodies
+// in another language.
 function indexText(file, text, languages = languageNames([text])) {
   const defs = [];
   const entries = [];
   const lines = text.split(/\r?\n/);
-  let argumentName = 'A';
+  const argumentName = 'A'; // a word's places, numbered: A0, A1, ...
   const comment = '//'; // a comment starts with it, on any line, and runs to the end of the line
   const commentLines = new Map(); // comment line -> its marker
   let inPython = false;
@@ -264,7 +264,6 @@ function indexText(file, text, languages = languageNames([text])) {
     if ((m = LANGUAGE_LINE.exec(line))) { languageLines.push({ name: m[1], line: number }); entries.push({ kind: 'language', name: m[1], file, line: number }); inPython = true; return; }
     // `modifier shared`, `statement comment`, ...: the entries a line can point at
     if ((m = ENTRY_LINE.exec(line))) { entries.push({ kind: m[1], name: m[2], file, line: number }); return; }
-    if ((m = /^argument\s+is\s+(.+?)\s*$/.exec(line))) { argumentName = m[1]; return; }
     if (parsed) {
       definitionLines.add(number);
       const { language, flags, pattern: rest } = parsed;
@@ -276,17 +275,12 @@ function indexText(file, text, languages = languageNames([text])) {
       const made = family ? family.items.map(item => family.names.reduce((text, name, n) =>
         text.replace(new RegExp('(?<![\\w])' + name + '(?![\\w])', 'g'), () => item[n] || name), rest))
         : flags.has('regex') ? rest.split(' or ') : [rest];
-      const texts = flags.has('regex') || argumentName !== 'A' ? made : made.map(text => numbered(text, parsed.literal));
+      const texts = flags.has('regex') ? made : made.map(text => numbered(text, parsed.literal));
       for (const t of texts) {
         const pattern = compile(flags.has('regex') ? rawRegex(t.trim(), argumentName) : readableToRegex(t.trim(), argumentName));
         if (pattern) defs.push({ file, line: number, text: line.trim(), pattern: t.trim(), argumentName, group, flags, language, ...pattern });
       }
       return;
-    }
-    if (!/^(use|indent|shared|error)\b/.test(line) && (m = /^(.+?)\s+means\s+(.+?)\s*$/.exec(line))) {
-      const words = m[1].trim().split(/\s+/).map(escapeRegex).join('\\s+');
-      const pattern = compile({ source: '(?<!\\S)(?<k0>' + words + ')(?!\\S)', keywords: m[1].trim().split(/\s+/).length });
-      if (pattern) defs.push({ file, line: number, text: line.trim(), pattern: m[1].trim(), alias: true, ...pattern });
     }
   });
   // how a statement or flag is written: the `words` line under it
@@ -350,7 +344,7 @@ function findDefinitions(line, column, indexes) {
 
 // Words that are the language's own syntax; they keep their keyword color.
 const SYNTAX_WORDS = new Set(['is', 'not', 'are', 'does', 'do', 'and', 'or', 'both', 'either', 'if', 'otherwise',
-  'repeat', 'times', 'while', 'for', 'each', 'in', 'means', 'when']);
+  'repeat', 'times', 'while', 'for', 'each', 'in', 'when']);
 const isSyntax = phrase => phrase.split(/\s+/).every(word => SYNTAX_WORDS.has(word) || !/[\p{L}\p{N}_]/u.test(word));
 
 // Every def phrase on a line, as [start, end]: fixed words of one def that sit next
@@ -366,7 +360,7 @@ function allPhrases(line, indexes) {
   const found = [];
   for (const index of indexes) {
     for (const def of index.defs) {
-      if (def.alias || !def.keywords) continue;
+      if (!def.keywords) continue;
       for (const m of matches(masked, def)) {
         const spans = Object.values(m.indices.groups || {}).filter(Boolean).sort((a, b) => a[0] - b[0]);
         let run = null;
@@ -454,7 +448,7 @@ function looser(a, b, order) {
 //   - a sentence (an `as written` def that starts the line with two or more fixed words)
 //     wraps what follows them, except a closing word at the very end, like `?`.
 function wrapsOnLine(def, start, end, line, inner) {
-  if (def.alias || def.keywords < 2) return false;
+  if (def.keywords < 2) return false;
   for (const m of matches(maskStrings(line), def)) {
     const spans = Object.values(m.indices.groups || {}).filter(Boolean).sort((a, b) => a[0] - b[0]);
     if (spans.length < 2) continue;
@@ -537,7 +531,7 @@ function variableNames(indexes) {
   ];
   for (const index of indexes) {
     index.lines.forEach((line, n) => {
-      if (index.pythonLines.has(n) || index.commentLines.has(n) || /^\s*(def\s|argument\s+is\s)/.test(line)) return;
+      if (index.pythonLines.has(n) || index.commentLines.has(n) || /^\s*def\s/.test(line)) return;
       const used = /^use\s+(.+?)\s+from\s+\S+\s*(?:\/\/.*)?$/.exec(line);
       if (used) {
         for (const part of used[1].split(',')) names.add(part.split(/\s+as\s+/).pop().trim());
@@ -1267,22 +1261,19 @@ function findLinks(line, fromFile) {
   return links;
 }
 
-const MEANS_LINE = /^(?!(?:def|use|argument|error)\s)\S.*\s+means\s+/;
-
 // A def line is one the reader made into a definition: `def X`, but also
 // `python[written] X`, `html X`, and the other ways a language is written.
 function isDefLine(index, n) {
   return n >= 0 && n < index.lines.length &&
-    (/^def\s/.test(index.lines[n]) || index.defs.some(d => d.line === n && !d.alias));
+    (/^def\s/.test(index.lines[n]) || index.defs.some(d => d.line === n));
 }
 
 // The description of the definition on `line`: the comment lines right above it
-// (above the first line of a def group, or of a run of `means` lines).
+// (above the first line of a def group).
 function descriptionOf(index, line) {
   const lines = index.lines;
-  const same = isDefLine(index, line) ? (n => isDefLine(index, n)) : (n => MEANS_LINE.test(lines[n] || ''));
   let start = line;
-  while (start > 0 && same(start - 1)) start--;
+  while (start > 0 && isDefLine(index, line) && isDefLine(index, start - 1)) start--;
   const comment = n => {
     const marker = index.commentLines.get(n);
     if (marker === undefined) return null;
@@ -1329,7 +1320,7 @@ function splitDescription(description) {
 }
 
 // Only the def line(s) of the definition on `line`: all the lines of a def group
-// (every way to write it), or the `means` line. The body is a Ctrl+click away.
+// (every way to write it). The body is a Ctrl+click away.
 function headerOf(index, line) {
   const lines = index.lines;
   const isDef = n => isDefLine(index, n);
@@ -1342,7 +1333,7 @@ function headerOf(index, line) {
 }
 
 // The source of the definition on `line`: its group of def lines and its body
-// (for a `means` line, just that line). Long bodies are cut after `limit` lines.
+//. Long bodies are cut after `limit` lines.
 function sourceOf(index, line, limit = 15) {
   const lines = index.lines;
   const isDef = n => isDefLine(index, n);
@@ -1479,12 +1470,12 @@ function bodyOf(index, start) {
 function flagWarnings(index, indexes) {
   const warnings = [];
   const groups = new Map();
-  for (const def of index.defs) if (!def.alias && def.group !== undefined && !groups.has(def.group)) groups.set(def.group, def);
+  for (const def of index.defs) if (def.group !== undefined && !groups.has(def.group)) groups.set(def.group, def);
   for (const [start, def] of groups) {
     const flags = def.flags || new Set();
     if (def.language === 'python' && !flags.has('as written')) {
       const body = bodyOf(index, start).join('\n');
-      const m = /self\.run\(\s*(A\d+)\s*\)|self\.variables\[\s*(A\d+)\s*\]|self\.(?:alias|share)\(\s*(A\d+)/.exec(body);
+      const m = /self\.run\(\s*(A\d+)\s*\)|self\.variables\[\s*(A\d+)\s*\]|self\.share\(\s*(A\d+)/.exec(body);
       if (m) {
         const name = m[1] || m[2] || m[3];
         warnings.push({ line: start, message: `${name} is already a value here, not its words. If this def needs the words of ${name} (a name, or code to run itself), add "as written".` });
@@ -1499,9 +1490,7 @@ function flagWarnings(index, indexes) {
 const STATEMENTS = [
   ['def', 'def ${1:words A0}\n\t$0', 'Makes a definition: its words, then its body indented below.'],
   ['use', 'use ${1}', 'Runs another .def file, or a library, once. `use NAMES from FILE` also gives this file the shared variables NAMES of FILE (`use visits as count from counter`).'],
-  ['argument is', 'argument is ${1:X}', 'Arguments are written X0, X1, ... from here on (A0, A1, ... by default).'],
   ['shared', 'shared ${1:name}', 'In this file, NAME is the program\'s one shared variable (to the end of the file). The rest of the line runs as usual: `shared visits is 0`.'],
-  ['indent', 'indent ${1:2}', 'How many spaces make one level, to the end of the file (4 by default; a tab is always one level).'],
   ['language', 'language ${1:name}\n\t$0', 'A language: the indented Python below runs the bodies of `def NAME ...`.'],
   ['error', 'error ${1:message}', 'Stops with this message.'],
 ];
@@ -1513,14 +1502,12 @@ const PYTHON_SELF = [
   ['variables', 'variables', 'The variables of the running code: `self.variables["x"] = 5`.'],
   ['share', 'share(${1:name}, ${2:value})', 'Makes a shared program variable.'],
   ['answer', 'answer', "The last question's answer: True, False, or None before any question."],
-  ['alias', 'alias(${1:phrase}, ${2:words})', 'Makes `phrase` read as `words`.'],
   ['lookup', 'lookup(${1:name})', 'A variable\'s value, or an "unknown name" error.'],
   ['file_path', 'file_path(${1:name})', "A file's path, relative to the program's folder."],
   ['store', 'store(${1:"name"})', "A dict for a library's own state: the same dict every time for the same name."],
 ];
 // The keys a Python body reads with `self["KEY"]` (the kernel's tree).
 const PYTHON_KERNEL = [
-  ['aliases', "Phrases `X means Y` has added, as {phrase: words}."],
   ['answer', "The last question's answer: True, False, or None."],
   ['cycle', 'The hook cycle running now: its file, owner, state, and what it acts on.'],
   ['definitions', 'Every definition the program has made, in the order made.'],
@@ -1585,7 +1572,6 @@ const PYTHON_OBJECTS = {
     ['patterns', 'patterns', 'The compiled regexes for its patterns.'],
     ['hooks', 'hooks', 'Hooks on this definition: cycle, phase, definition and owner.'],
     ['in_place', 'in_place', 'True for an entry’s `does`: it runs where the entry acts.'],
-    ['indent', 'indent', 'The indent of the file where it was written, for its body.'],
     ['python', 'python', 'True when its body language is Python.'],
     ['reads_values', 'reads_values', 'Whether its arguments are read as expressions, for their values.'],
     ['read_pattern', 'read_pattern', 'The function that reads a pattern; a compiled build rebuilds it from `pattern_mode`.'],
@@ -1771,7 +1757,7 @@ function bodyOwner(index, line) {
   while (n > 0 && (/^\s/.test(index.lines[n]) || !index.lines[n].trim())) n--;
   if (n === line) return null;
   if (/^language\s/.test(index.lines[n])) return { language: true };
-  return index.defs.find(d => d.line === n && !d.alias) || null;
+  return index.defs.find(d => d.line === n) || null;
 }
 
 // The language of the body that line `n` is in, when it is another language than
@@ -1895,7 +1881,7 @@ function completionsAt(index, n, column, indexes, languages = new Set(['python']
   for (const other of visible) {
     for (const def of other.defs) {
       if (def.keywords === 0 || (def.flags && def.flags.has('regex'))) continue;
-      const snippet = def.alias ? { label: def.pattern, insert: snippetText(def.pattern), filter: def.pattern, leading: false } : defSnippet(def);
+      const snippet = defSnippet(def);
       if (!snippet.filter || seen.has(snippet.label)) continue;
       // `A0 is A1`: only after something is typed
       if (snippet.leading && (words.length < 2 || !text.slice(0, text.lastIndexOf(words[words.length - 1])).trim())) continue;
@@ -1904,7 +1890,7 @@ function completionsAt(index, n, column, indexes, languages = new Set(['python']
       let doc = description.text;
       if (description.examples.length) doc += '\n\n' + description.examples.map(e => '`' + e.input + '`' + (e.result ? ' → `' + e.result + '`' : '')).join('  \n');
       add(snippet.leading ? 'follow' : 'phrase', snippet.label, snippet.insert, doc.trim(),
-        { filter: snippet.filter, detail: path.basename(other.file) + (def.alias ? ' (means)' : ''), sort: snippet.leading ? '1' : '2' });
+        { filter: snippet.filter, detail: path.basename(other.file), sort: snippet.leading ? '1' : '2' });
     }
   }
   for (const name of variableNames(visible)) add('variable', name, name, 'A variable of the program.', { sort: '0' });
@@ -1959,7 +1945,7 @@ async function formatTextWith(text, languages, formatBody) {
 function formatParts(text, languages) {
   const lines = text.split(/\r?\n/);
   const parts = [];
-  let indent = 4;
+  const indent = 4; // spaces in a level; a tab is one level
   const comment = '//';
   let body = null;
   let bodyLanguage = null; // after a def or language line: the language of its body, or null (def-lang)
@@ -1990,7 +1976,6 @@ function formatParts(text, languages) {
         continue;
       }
       if (LANGUAGE_LINE.test(content)) { bodyLanguage = 'python'; parts.push({ line: content }); continue; }
-      if ((m = /^indent\s+(\d+)$/.exec(content)) && Number(m[1]) > 0) indent = Number(m[1]);
     }
     if (width(line) % indent) { parts.push({ line }); continue; } // not a whole level: as it is
     const shown = content.startsWith(comment) ? content : collapseSpaces(content);

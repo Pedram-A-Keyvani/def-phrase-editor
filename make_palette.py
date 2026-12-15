@@ -65,7 +65,7 @@ for _mode in PALETTES:
 
 # the settings def-lang.colors.dark.NAME and def-lang.colors.light.NAME, one per color
 LABELS = {
-    "keyword": "def, use, means and other words that start or shape a line",
+    "keyword": "def, use and other words that start or shape a line",
     "word": "def-lang's own small words inside a line (is, and, of, ...)",
     "flag": "flags and modifiers (italic)",
     "operator": "operators, brackets and separators",
@@ -82,7 +82,7 @@ LABELS = {
 
 SCOPES = [
     (["storage.type.def.def", "keyword.control.import.def"], "keyword", "bold"),
-    (["keyword.control.def", "keyword.control.means.def", "keyword.control.loop.def", "keyword.control.question.def",
+    (["keyword.control.def", "keyword.control.loop.def", "keyword.control.question.def",
       "keyword.control.error.def"], "keyword", ""),
     (["keyword.other.def", "keyword.other.logical.def", "keyword.other.operator.def"], "word", ""),
     (["storage.modifier.def", "storage.modifier.as-written.def"], "flag", "italic"),

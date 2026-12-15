@@ -166,7 +166,6 @@ grammar = {
         {"include": "#cshared-block"},
         {"include": "#def"},
         {"include": "#statement"},
-        {"include": "#means"},
         {"include": "#echo"},
         {"include": "#expression"},
     ],
@@ -307,20 +306,8 @@ grammar = {
                                  "3": {"name": "keyword.control.import.def"}, "4": {"name": "entity.name.namespace.def"}},
                 },
                 {
-                    "match": r"^(argument)\s+(is)\s+(.*)$",
-                    "captures": {
-                        "1": {"name": "keyword.control.def"},
-                        "2": {"name": "keyword.control.def"},
-                        "3": {"name": "variable.parameter.def"},
-                    },
-                },
-                {
                     "match": r"^\s*(shared)\s+(\w+)",
                     "captures": {"1": {"name": "keyword.control.def"}, "2": {"name": "variable.other.def"}},
-                },
-                {
-                    "match": r"^(indent)\s+(\d+)\s*$",
-                    "captures": {"1": {"name": "keyword.control.def"}, "2": {"name": "constant.numeric.def"}},
                 },
                 {
                     "match": r"^\s*(error)\s+(.*)$",
@@ -329,15 +316,6 @@ grammar = {
             ]
         },
 
-        # greater than means >
-        "means": {
-            "match": r"^(?!def\s|use\s|argument\s|error\s)(\S.*?)\s+(means)\s+(.*)$",
-            "captures": {
-                "1": {"name": "entity.name.function.def"},
-                "2": {"name": "keyword.control.means.def"},
-                "3": {"patterns": [{"include": "#expression"}]},
-            },
-        },
 
         # `line` : printed, then run
         "echo": {
@@ -363,7 +341,6 @@ grammar = {
                 {"name": "keyword.control.loop.def", "match": words(["repeat", "times", "while", "for each", "in", "if", "otherwise", "when"])},
                 {"name": "keyword.other.operator.def", "match": words(OPERATOR_WORDS)},
                 {"name": "keyword.other.logical.def", "match": words(["both", "and", "either", "or", "not"])},
-                {"name": "keyword.control.means.def", "match": words(["means"])},
                 {"name": "keyword.other.shared.def", "match": r"^\s*shared(?=\s)"},
                 {"name": "keyword.other.prefer.def", "match": r"^\s*(?:prefer(?=\s)|from(?=\s.*:\s*$))"},
                 {"name": "keyword.other.def", "match": words(["is not", "is", "are", "does", "do"])},

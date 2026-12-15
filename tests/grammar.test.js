@@ -70,7 +70,7 @@ test('every such line in the libraries is recognized', { skip: !fs.existsSync(LI
   for (const [file, text] of files) {
     const index = lib.indexText(file, text, languages);
     for (const def of index.defs) {
-      if (def.alias || def.language === 'def') continue;
+      if (def.language === 'def') continue;
       found++;
       assert.deepEqual(bodyOf(index.lines[def.line]), [def.language], `${file}:${def.line + 1}`);
     }

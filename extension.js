@@ -604,9 +604,9 @@ function activate(context) {
           tokens.push(n, start, line.trimEnd().length - start, 2, 0);
           continue;
         }
-        // def lines, `means` lines and `use` lines are colored by the grammar; Python bodies by Python
+        // def lines and `use` lines are colored by the grammar; Python bodies by Python
         if (current.pythonLines.has(n) || current.definitionLines.has(n) ||
-            /^\s*(def\s|use\s|argument\s|indent\s)/.test(line) || /^\s+on\s+\w+\s+in\s+c\s*$/.test(line) || /^\S.*\smeans\s/.test(line)) continue;
+            /^\s*(def\s|use\s)/.test(line) || /^\s+on\s+\w+\s+in\s+c\s*$/.test(line)) continue;
         const phrases = lib.phrasesIn(line, visible);
         const said = lib.statementWordsIn(line, visible.flatMap(index => index.entries || []), files).map(w => [w.start, w.end, 3]);
         const apart = ([start, end]) => !said.some(([s, e]) => start < e && s < end); // a statement's word is not a phrase's
