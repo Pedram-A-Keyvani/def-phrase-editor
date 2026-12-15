@@ -156,8 +156,8 @@ grammar = {
     "name": "def-lang",
     "scopeName": "source.def",
     "patterns": [
-        # no comment rule: a file's comment marker can change (`comment is #`), so
-        # comments are colored by the extension, which knows the marker of each line
+        # no comment rule: comments are colored by the extension, which knows which lines are
+        # bodies in another language
         {"include": "#language-line"},
         *[{"include": f"#hook-{name}-line"} for name in LANGUAGES],
         *[{"include": f"#{name}-def"} for name in LANGUAGES],
@@ -302,12 +302,12 @@ grammar = {
         "statement": {
             "patterns": [
                 {
-                    "match": r"^(use)\s+(?:(.+?)\s+(from)\s+)?(\S+)\s*$",
+                    "match": r"^(use)\s+(?:(.+?)\s+(from)\s+)?(\S+)\s*(?=//|$)",
                     "captures": {"1": {"name": "keyword.control.import.def"}, "2": {"name": "variable.other.def"},
                                  "3": {"name": "keyword.control.import.def"}, "4": {"name": "entity.name.namespace.def"}},
                 },
                 {
-                    "match": r"^(argument|comment)\s+(is)\s+(.*)$",
+                    "match": r"^(argument)\s+(is)\s+(.*)$",
                     "captures": {
                         "1": {"name": "keyword.control.def"},
                         "2": {"name": "keyword.control.def"},
@@ -331,7 +331,7 @@ grammar = {
 
         # greater than means >
         "means": {
-            "match": r"^(?!def\s|use\s|comment\s|argument\s|error\s)(\S.*?)\s+(means)\s+(.*)$",
+            "match": r"^(?!def\s|use\s|argument\s|error\s)(\S.*?)\s+(means)\s+(.*)$",
             "captures": {
                 "1": {"name": "entity.name.function.def"},
                 "2": {"name": "keyword.control.means.def"},

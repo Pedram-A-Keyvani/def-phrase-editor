@@ -208,9 +208,7 @@ function indexText(file, text, languages = languageNames([text])) {
   const entries = [];
   const lines = text.split(/\r?\n/);
   let argumentName = 'A';
-  // `comment is X` makes X the comment marker from that line to the end of the file,
-  // like the engine; each file starts with //
-  let comment = '//';
+  const comment = '//'; // a comment starts with it, on any line, and runs to the end of the line
   const commentLines = new Map(); // comment line -> its marker
   let inPython = false;
   let inHtml = null;           // the def or field line of the HTML body being read
@@ -245,7 +243,7 @@ function indexText(file, text, languages = languageNames([text])) {
         if (entryBody) entryBodies.set(number, entryBody);
       }
       if (inHtml !== null) htmlLines.set(number, inHtml);
-      // like the engine: an indented comment is a comment, except inside a Python/HTML body
+      // an indented comment is a comment too, except inside a Python/HTML body
       else if (!inPython && text.startsWith(comment)) commentLines.set(number, comment);
       group = null;
       return;
@@ -261,13 +259,12 @@ function indexText(file, text, languages = languageNames([text])) {
     const parsed = parseDefinitionLine(line, languages);
     if (!parsed) group = null;
     // `use FILE`, or `use NAMES from FILE`: either way FILE runs
-    if ((m = /^use\s+(.+?)\s*$/.exec(line))) { const from = /\s+from\s+(\S+)$/.exec(m[1]); sequence.push(['import', from ? from[1] : m[1].replace(/^kernel\s+as\s+\w+$/, 'kernel')]); return; }
+    if ((m = /^use\s+(.+?)\s*(?:\/\/.*)?$/.exec(line))) { const from = /\s+from\s+(\S+)$/.exec(m[1]); sequence.push(['import', from ? from[1] : m[1].replace(/^kernel\s+as\s+\w+$/, 'kernel')]); return; }
     // `language NAME`: its body is the Python that runs that language
     if ((m = LANGUAGE_LINE.exec(line))) { languageLines.push({ name: m[1], line: number }); entries.push({ kind: 'language', name: m[1], file, line: number }); inPython = true; return; }
     // `modifier shared`, `statement comment`, ...: the entries a line can point at
     if ((m = ENTRY_LINE.exec(line))) { entries.push({ kind: m[1], name: m[2], file, line: number }); return; }
     if ((m = /^argument\s+is\s+(.+?)\s*$/.exec(line))) { argumentName = m[1]; return; }
-    if ((m = /^comment\s+is\s+(.+?)\s*$/.exec(line))) { comment = m[1]; return; }
     if (parsed) {
       definitionLines.add(number);
       const { language, flags, pattern: rest } = parsed;
@@ -286,7 +283,7 @@ function indexText(file, text, languages = languageNames([text])) {
       }
       return;
     }
-    if (!/^(use|comment|indent|shared|error)\b/.test(line) && (m = /^(.+?)\s+means\s+(.+?)\s*$/.exec(line))) {
+    if (!/^(use|indent|shared|error)\b/.test(line) && (m = /^(.+?)\s+means\s+(.+?)\s*$/.exec(line))) {
       const words = m[1].trim().split(/\s+/).map(escapeRegex).join('\\s+');
       const pattern = compile({ source: '(?<!\\S)(?<k0>' + words + ')(?!\\S)', keywords: m[1].trim().split(/\s+/).length });
       if (pattern) defs.push({ file, line: number, text: line.trim(), pattern: m[1].trim(), alias: true, ...pattern });
@@ -540,8 +537,8 @@ function variableNames(indexes) {
   ];
   for (const index of indexes) {
     index.lines.forEach((line, n) => {
-      if (index.pythonLines.has(n) || index.commentLines.has(n) || /^\s*(def\s|argument\s+is\s|comment\s+is\s)/.test(line)) return;
-      const used = /^use\s+(.+?)\s+from\s+\S+\s*$/.exec(line);
+      if (index.pythonLines.has(n) || index.commentLines.has(n) || /^\s*(def\s|argument\s+is\s)/.test(line)) return;
+      const used = /^use\s+(.+?)\s+from\s+\S+\s*(?:\/\/.*)?$/.exec(line);
       if (used) {
         for (const part of used[1].split(',')) names.add(part.split(/\s+as\s+/).pop().trim());
         return;
@@ -1257,7 +1254,7 @@ function resolveProgramFile(name, fromFile) {
 function findLinks(line, fromFile) {
   const links = [];
   let m;
-  if ((m = /^(use\s+(?:.+?\s+from\s+)?)(\S+)(?:\s+as\s+\w+)?\s*$/.exec(line))) {
+  if ((m = /^(use\s+(?:.+?\s+from\s+)?)(\S+)(?:\s+as\s+\w+)?\s*(?:\/\/.*)?$/.exec(line))) {
     const target = resolveImport(m[2], fromFile);
     if (target) links.push([m[1].length, m[1].length + m[2].length, target]);
   }
@@ -1270,7 +1267,7 @@ function findLinks(line, fromFile) {
   return links;
 }
 
-const MEANS_LINE = /^(?!(?:def|use|comment|argument|error)\s)\S.*\s+means\s+/;
+const MEANS_LINE = /^(?!(?:def|use|argument|error)\s)\S.*\s+means\s+/;
 
 // A def line is one the reader made into a definition: `def X`, but also
 // `python[written] X`, `html X`, and the other ways a language is written.
@@ -1397,7 +1394,7 @@ const KEY_HELP = {
   'mistake': '**mistake**: how a library\'s words are often written wrong. When a line written as its `words` cannot be read, the compiler reads its `write` instead, with what the names took, and if that reads says `because`: what is meant, and why.',
   'write': '**write**: under a mistake, what a line written as its `words` means; its names in capitals get what they took.',
   'because': '**because**: under a mistake, why the line means its `write`: said before it.',
-  'statement': '**statement**: a word that starts a line, like `comment is //`. Its `words` say how it is written and its `does` runs where it acts.',
+  'statement': '**statement**: a word that starts a line, like `cshared`. Its `words` say how it is written and its `does` runs where it acts.',
   'does': '**does**: the entry\'s body, in the language written after `in`. It finds what it acts on in `self["entry"]`.',
   'words': '**words**: the pattern that says how a flag or statement is written. Its `A0`, `A1`, … get the words in those places.',
   'hook': '**hook**: declares one phase of a cycle: `hook CYCLE PHASE in LANGUAGE`. Declaring it installs nothing; the entry must be applied to a line.',
@@ -1502,7 +1499,6 @@ function flagWarnings(index, indexes) {
 const STATEMENTS = [
   ['def', 'def ${1:words A0}\n\t$0', 'Makes a definition: its words, then its body indented below.'],
   ['use', 'use ${1}', 'Runs another .def file, or a library, once. `use NAMES from FILE` also gives this file the shared variables NAMES of FILE (`use visits as count from counter`).'],
-  ['comment is', 'comment is ${1:#}', 'Lines starting with this are comments, from here to the end of the file (`//` by default).'],
   ['argument is', 'argument is ${1:X}', 'Arguments are written X0, X1, ... from here on (A0, A1, ... by default).'],
   ['shared', 'shared ${1:name}', 'In this file, NAME is the program\'s one shared variable (to the end of the file). The rest of the line runs as usual: `shared visits is 0`.'],
   ['indent', 'indent ${1:2}', 'How many spaces make one level, to the end of the file (4 by default; a tab is always one level).'],
@@ -1590,7 +1586,6 @@ const PYTHON_OBJECTS = {
     ['hooks', 'hooks', 'Hooks on this definition: cycle, phase, definition and owner.'],
     ['in_place', 'in_place', 'True for an entry’s `does`: it runs where the entry acts.'],
     ['indent', 'indent', 'The indent of the file where it was written, for its body.'],
-    ['comment', 'comment', 'The comment marker of the file where it was written.'],
     ['python', 'python', 'True when its body language is Python.'],
     ['reads_values', 'reads_values', 'Whether its arguments are read as expressions, for their values.'],
     ['read_pattern', 'read_pattern', 'The function that reads a pattern; a compiled build rebuilds it from `pattern_mode`.'],
@@ -1965,7 +1960,7 @@ function formatParts(text, languages) {
   const lines = text.split(/\r?\n/);
   const parts = [];
   let indent = 4;
-  let comment = '//';
+  const comment = '//';
   let body = null;
   let bodyLanguage = null; // after a def or language line: the language of its body, or null (def-lang)
   const lead = line => line.slice(0, line.length - line.trimStart().length);
@@ -1995,7 +1990,6 @@ function formatParts(text, languages) {
         continue;
       }
       if (LANGUAGE_LINE.test(content)) { bodyLanguage = 'python'; parts.push({ line: content }); continue; }
-      if ((m = /^comment\s+is\s+(.+)$/.exec(content))) comment = m[1].trim();
       if ((m = /^indent\s+(\d+)$/.exec(content)) && Number(m[1]) > 0) indent = Number(m[1]);
     }
     if (width(line) % indent) { parts.push({ line }); continue; } // not a whole level: as it is

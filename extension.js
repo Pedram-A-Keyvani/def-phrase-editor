@@ -578,8 +578,8 @@ function activate(context) {
 
   // Color each def phrase as one item ("count the visit"), from the real defs,
   // on top of the grammar's colors.
-  // def phrases are "function" (blue), your variables "variable" (yellow), and lines
-  // that start with a `comment is` marker "comment" (the grammar only knows //)
+  // def phrases are "function" (blue), your variables "variable" (yellow), and comment
+  // lines "comment" (the grammar has no comment rule: C and Python bodies have their own)
   // and the words of a library's statements wherever they stand, `from` in `(1 + 2 from lib/math)` too: "statement"
   const legend = new vscode.SemanticTokensLegend(['function', 'variable', 'comment', 'statement'], []);
   context.subscriptions.push(vscode.languages.registerDocumentSemanticTokensProvider(selector, {
@@ -606,7 +606,7 @@ function activate(context) {
         }
         // def lines, `means` lines and `use` lines are colored by the grammar; Python bodies by Python
         if (current.pythonLines.has(n) || current.definitionLines.has(n) ||
-            /^\s*(def\s|use\s|argument\s|comment\s|indent\s)/.test(line) || /^\s+on\s+\w+\s+in\s+c\s*$/.test(line) || /^\S.*\smeans\s/.test(line)) continue;
+            /^\s*(def\s|use\s|argument\s|indent\s)/.test(line) || /^\s+on\s+\w+\s+in\s+c\s*$/.test(line) || /^\S.*\smeans\s/.test(line)) continue;
         const phrases = lib.phrasesIn(line, visible);
         const said = lib.statementWordsIn(line, visible.flatMap(index => index.entries || []), files).map(w => [w.start, w.end, 3]);
         const apart = ([start, end]) => !said.some(([s, e]) => start < e && s < end); // a statement's word is not a phrase's

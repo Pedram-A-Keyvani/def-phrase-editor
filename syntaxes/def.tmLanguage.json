@@ -2308,7 +2308,7 @@
     "statement": {
       "patterns": [
         {
-          "match": "^(use)\\s+(?:(.+?)\\s+(from)\\s+)?(\\S+)\\s*$",
+          "match": "^(use)\\s+(?:(.+?)\\s+(from)\\s+)?(\\S+)\\s*(?=//|$)",
           "captures": {
             "1": {
               "name": "keyword.control.import.def"
@@ -2325,7 +2325,7 @@
           }
         },
         {
-          "match": "^(argument|comment)\\s+(is)\\s+(.*)$",
+          "match": "^(argument)\\s+(is)\\s+(.*)$",
           "captures": {
             "1": {
               "name": "keyword.control.def"
@@ -2374,7 +2374,7 @@
       ]
     },
     "means": {
-      "match": "^(?!def\\s|use\\s|comment\\s|argument\\s|error\\s)(\\S.*?)\\s+(means)\\s+(.*)$",
+      "match": "^(?!def\\s|use\\s|argument\\s|error\\s)(\\S.*?)\\s+(means)\\s+(.*)$",
       "captures": {
         "1": {
           "name": "entity.name.function.def"

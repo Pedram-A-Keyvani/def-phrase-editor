@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const lib = require('../lib.js');
 const Module = require('node:module');
 
 test('the compiler names three `use` lines: one quick fix adds the three, after the file\'s own', async () => {
@@ -61,4 +62,9 @@ test('the compiler names three `use` lines: one quick fix adds the three, after 
   assert.deepEqual(actions.slice(1, 4).map(a => [a.title, a.isPreferred]), [
     ['Add `use lib/lists`', false], ['Add `use lib/comparison`', false], ['Add `use lib/text`', false],
   ]);
+});
+
+test('a comment at the end of a use line is not part of the file', () => {
+  const i = lib.indexText('/nowhere/a.def', 'use lib/math   // + and -\nuse lib/console//say\nuse total from counter // shared\nsay 1 + 2');
+  assert.deepStrictEqual(i.sequence, [['import', 'lib/math'], ['import', 'lib/console'], ['import', 'counter']]);
 });
