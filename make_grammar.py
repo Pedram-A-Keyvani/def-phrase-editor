@@ -168,7 +168,7 @@ grammar = {
         "kinds": {
             "patterns": [
                 {"name": "keyword.control.def", "match": r"\b(?:gives)\b"},
-                {"name": "storage.modifier.def", "match": r"\b(?:value|int|float|text|list|table|bool|range|nothing)\b"},
+                {"name": "storage.modifier.def", "match": r"\b(?:value|int|float|text|list|table|bool|range|stream|nothing)\b"},
                 {"name": "keyword.other.def", "match": r"\bor\b"},
                 {"name": "punctuation.separator.def", "match": r","},
             ]

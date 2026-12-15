@@ -723,7 +723,7 @@
         },
         {
           "name": "storage.modifier.def",
-          "match": "\\b(?:value|int|float|text|list|table|bool|range|nothing)\\b"
+          "match": "\\b(?:value|int|float|text|list|table|bool|range|stream|nothing)\\b"
         },
         {
           "name": "keyword.other.def",

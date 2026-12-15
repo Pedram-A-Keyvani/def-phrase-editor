@@ -1462,7 +1462,7 @@ const COMPILER_HELP = {
   range: 'The whole numbers from one to another, only for counting through (C: `dl_range(first, last)` after `gives`).',
   nothing: 'No value: after `given`, the word takes nothing, or a later place is a step, run where the C puts it; after `gives`, it gives nothing.',
 };
-const KIND_WORDS = new Set(['value', 'int', 'float', 'text', 'list', 'table', 'bool', 'range', 'nothing']);
+const KIND_WORDS = new Set(['value', 'int', 'float', 'text', 'list', 'table', 'bool', 'range', 'stream', 'nothing']);
 // The compiler word under the cursor on a line of a library file, or null:
 // { word, start, end }. Definition words start a line (after naming), `cshared`
 // is a line of its own, `given` lines and `for NAME in ...` lines are one level in,
