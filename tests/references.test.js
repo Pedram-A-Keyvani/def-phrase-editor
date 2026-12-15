@@ -58,22 +58,9 @@ test('a variable: where it gets its value and where it is used', () => {
 
 test('an entry: its declaration and its uses', () => {
   const indexes = indexFiles([
-    ['main.def', ['modifier shared', '    does in python', '        pass', '', 'shared port is 8000'].join('\n')],
+    ['main.def', ['modifier shared', '    hook define', '        self->word->naming = true;', '', 'shared port is 8000'].join('\n')],
   ]);
   assert.deepEqual(places(lib.referencesForWord('shared', indexes)), ['main.def:1:9', 'main.def:5:0']);
-});
-
-test('language adapter fields and Rust bodies are recognized', () => {
-  const field = '    adapter adapter.py:RustBodyAdapter';
-  assert.equal(lib.keyAt(field, 7).key, 'adapter');
-  assert.match(lib.KEY_HELP.adapter, /body adapter/);
-  assert.deepEqual([...lib.languageNames([
-    'language rust\n    editor rust\n    adapter adapter.py:RustBodyAdapter',
-  ])], ['python', 'rust']);
-
-  const grammar = JSON.parse(fs.readFileSync(path.join(__dirname, '../syntaxes/def.tmLanguage.json'), 'utf8'));
-  assert.ok(grammar.repository['rust-def']);
-  assert.equal(require('../package.json').contributes.grammars[0].embeddedLanguages['meta.embedded.block.rust'], 'rust');
 });
 
 test('an HTML field: its uses and where it gets its value', () => {
@@ -83,8 +70,8 @@ test('an HTML field: its uses and where it gets its value', () => {
     const view = path.join(root, 'view.def');
     const language = path.join(root, 'language.def');
     fs.writeFileSync(main, 'shared port is 8000\n');
-    fs.writeFileSync(view, ['def html page A0', '    <p>{port}</p>', '    <p>{port} again</p>'].join('\n'));
-    fs.writeFileSync(language, ['language html', '    does in python', '        pass'].join('\n'));
+    fs.writeFileSync(view, ['html page', '    <p>{port}</p>', '    <p>{port} again</p>'].join('\n'));
+    fs.writeFileSync(language, ['language html', '    hook define', '        self->word->reads = BODY_VERSIONS;'].join('\n'));
     const indexes = indexFiles([
       [main, fs.readFileSync(main, 'utf8')], [view, fs.readFileSync(view, 'utf8')],
       [language, fs.readFileSync(language, 'utf8')],
@@ -102,7 +89,7 @@ test('the words of the C compiler have help where they start a definition', () =
     ['naming machine give A0', 3, 'naming'], ['cshared', 3, 'cshared'], ['    given int, int, gives bool', 6, 'given'],
     ['    given int, int, gives bool', 22, 'gives'], ['machine[block BODY] repeat A0 times BODY', 2, 'machine']])
     assert.equal((lib.compilerWordAt(line, column) || {}).word, word, line);
-  for (const [line, column] of [['say beside', 6], ['def A0 given', 8], ['        return gives;', 11], ['cshared x', 3]])
+  for (const [line, column] of [['say naming', 6], ['def A0 given', 8], ['        return gives;', 11], ['cshared x', 3]])
     assert.equal(lib.compilerWordAt(line, column), null, line);
 });
 
@@ -116,10 +103,10 @@ test('hover help covers every compiler word in the library files', { skip: !fs.e
       const where = `${file}:${n + 1}: ${line}`;
       const words = [...line.matchAll(/[A-Za-z_][A-Za-z_0-9]*/g)];
       const expect = [];
-      if (/^(beside |naming )*(def|machine|use|kernel|cshared)\b/.test(line)) {
+      if (/^(naming )*(def|machine|use|cshared)\b/.test(line)) {
         const tokens = line.split(/[\s\[]+/);
         if (tokens[0] === 'use') tokens.length = 1; /* the rest of a use line is a file, or the kernel: help for them is the use line's */
-        for (const w of tokens) { if (['beside', 'naming', 'def', 'machine', 'cshared', 'use'].includes(w)) expect.push(w); else break; }
+        for (const w of tokens) { if (['naming', 'def', 'machine', 'cshared', 'use'].includes(w)) expect.push(w); else break; }
       } else if (/^ {4}given\b/.test(line)) {
         for (const m of words) if (['given', 'gives', 'or'].includes(m[0]) || kinds.has(m[0])) expect.push(m[0]);
       } else if (/^ {4}for \w+ in\b/.test(line)) expect.push('for', 'in');
@@ -168,9 +155,9 @@ test('the C of an entry hook is not read as def-lang, and a named hook is', () =
     'statement cshared', '    hook line LINE', '        LINE["shared c"] is true', '',
   ].join('\n');
   const index = lib.indexText('/x/flags.def', text, lib.languageNames([text]));
-  assert.ok(!index.pythonLines.has(3), 'hook define WORD: def-lang');
-  assert.ok(index.pythonLines.has(6), 'hook define: C');
-  assert.ok(!index.pythonLines.has(9), 'hook line LINE: def-lang');
+  assert.ok(!index.bodyLines.has(3), 'hook define WORD: def-lang');
+  assert.ok(index.bodyLines.has(6), 'hook define: C');
+  assert.ok(!index.bodyLines.has(9), 'hook line LINE: def-lang');
 });
 
 test('the hooks of deflang-lib with a NAME are def-lang', { skip: !fs.existsSync(path.join(__dirname, '../../deflang-lib/languages/def.def')) }, () => {
@@ -182,7 +169,7 @@ test('the hooks of deflang-lib with a NAME are def-lang', { skip: !fs.existsSync
     let named = false; // under `hook line LINE`: def-lang; under `hook line`: C
     text.split('\n').forEach((line, n) => {
       if (/^ {4}hook /.test(line)) named = /^ {4}hook \w+ [A-Z]\w*$/.test(line);
-      if (named && /^ {8}\S/.test(line)) { assert.ok(!index.pythonLines.has(n), `${file} line ${n + 1} is def-lang`); checked++; }
+      if (named && /^ {8}\S/.test(line)) { assert.ok(!index.bodyLines.has(n), `${file} line ${n + 1} is def-lang`); checked++; }
     });
   }
   assert.ok(checked > 15, `only ${checked} lines checked`);

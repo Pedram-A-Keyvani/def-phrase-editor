@@ -10,8 +10,6 @@
       "string": "#9CCB9B",
       "number": "#C79BD6",
       "comment": "#6E7787",
-      "regex": "#C79BD6",
-      "error": "#E39A9A",
       "underlineWord": "#88A9D8",
       "underlineArgument": "#E8C27A"
     },
@@ -25,8 +23,6 @@
       "string": "#3E7A3D",
       "number": "#7A4290",
       "comment": "#6A7380",
-      "regex": "#7A4290",
-      "error": "#A33A3A",
       "underlineWord": "#2E5A9C",
       "underlineArgument": "#8A6210"
     }
@@ -44,8 +40,7 @@
       [
         "keyword.control.def",
         "keyword.control.loop.def",
-        "keyword.control.question.def",
-        "keyword.control.error.def"
+        "keyword.control.question.def"
       ],
       "keyword",
       ""
@@ -61,8 +56,7 @@
     ],
     [
       [
-        "storage.modifier.def",
-        "storage.modifier.as-written.def"
+        "storage.modifier.def"
       ],
       "flag",
       "italic"
@@ -111,26 +105,10 @@
       [
         "keyword.operator.def",
         "punctuation.section.brackets.def",
-        "punctuation.definition.echo.def",
-        "punctuation.definition.parameter.def",
         "punctuation.separator.def"
       ],
       "operator",
       ""
-    ],
-    [
-      [
-        "string.regexp.def"
-      ],
-      "regex",
-      ""
-    ],
-    [
-      [
-        "invalid.illegal.message.def"
-      ],
-      "error",
-      "bold"
     ]
   ],
   "labels": {
@@ -143,8 +121,6 @@
     "string": "quoted text and library names",
     "number": "numbers and constant words",
     "comment": "comments",
-    "regex": "regular expressions",
-    "error": "error messages",
     "underlineWord": "the hover underline under a def's fixed words",
     "underlineArgument": "the hover underline (dashes) under the parts that fill a def's arguments"
   }

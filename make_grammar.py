@@ -7,7 +7,6 @@ from pathlib import Path
 # `language NAME` lines, so any other declared language works too; its body just
 # isn't colored until it is added here.
 LANGUAGES = {  # flag word -> (VS Code grammar scope, VS Code language id)
-    "python": ("source.python", "python"),
     "html": ("text.html.basic", "html"),
     "css": ("source.css", "css"),
     "javascript": ("source.js", "javascript"),
@@ -21,11 +20,8 @@ LANGUAGES = {  # flag word -> (VS Code grammar scope, VS Code language id)
     "yaml": ("source.yaml", "yaml"),
     "toml": ("source.toml", "toml"),
 }
-FLAG = r"(?:as\s+written|regex|" + "|".join(LANGUAGES) + ")"
-WORD_FLAG = r"(?:as\s+written|regex)"  # a flag after the language: `python as written X`
-MODIFIER = r"(?:internal|shared|verbatim|beside|naming)"  # words in front of a definition
-CYCLES = r"(?:file|line|define|call|body|scope)"
-PHASES = r"(?:start|end|error)"
+MODIFIER = r"(?:naming)"  # words in front of a definition
+HOOKS = r"(?:define|body|line|read|lines|done|command)"  # hook MOMENT under an entry
 NUMBER_WORDS = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
                 "fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy "
                 "eighty ninety hundred thousand million billion").split()
@@ -43,64 +39,27 @@ def words(items):
     return r"\b(?:" + "|".join(r"\s+".join(map(re.escape, item.split())) for item in items) + r")\b"
 
 
-VIEW_TAG = {
-    # <view path="..." title="...">: def-lang's own tag, a normal tag in HTML bodies
-    "name": "meta.tag.view.html",
-    "begin": r"(</?)(view)\b",
-    "beginCaptures": {"1": {"name": "punctuation.definition.tag.begin.html"}, "2": {"name": "entity.name.tag.html"}},
-    "end": r"(/?>)",
-    "endCaptures": {"1": {"name": "punctuation.definition.tag.end.html"}},
-    "patterns": [{"include": "text.html.basic#attribute"}],
-}
-
-
 def body_rule(name, scope):
-    """NAME[flags] PATTERN, or the older `def NAME PATTERN`: the indented body below
-    is written in that language."""
-    inner = ([VIEW_TAG] if name == "html" else []) + [{"include": scope}]
-    old = rf"(def)(\[[^\]]*\])?\s+(?=(?:{FLAG}\s+)*{name}\s)((?:{FLAG}\s+)+)"
-    new = rf"({name})(\[[^\]]*\])?\s+(?=\S)((?:{WORD_FLAG}\s+)*)"
+    """NAME[flags] PATTERN: the indented body below is written in that language."""
     return {
         "name": f"meta.def.{name}.def",
-        "begin": rf"^((?:{MODIFIER}\s+)*)(?:{old}|{new})(.*)$",
+        "begin": rf"^((?:{MODIFIER}\s+)*)({name})(\[[^\]]*\])?\s+(\S.*)$",
         "beginCaptures": {
             "1": {"name": "storage.modifier.def"},
             "2": {"name": "storage.type.def.def"},
             "3": {"patterns": [{"include": "#bracket-flags"}]},
-            "4": {"patterns": [{"include": "#flags"}]},
-            "5": {"name": "storage.type.def.def"},
-            "6": {"patterns": [{"include": "#bracket-flags"}]},
-            "7": {"patterns": [{"include": "#flags"}]},
-            "8": {"patterns": [{"include": "#pattern"}]},
+            "4": {"patterns": [{"include": "#pattern"}]},
         },
         "end": r"^(?=\S)",
-        "patterns": [{"name": f"meta.embedded.block.{name}", "begin": r"^(?=[ \t])", "end": r"^(?=\S)", "patterns": inner}],
-    }
-
-
-def hook_rule(name, scope):
-    """hook CYCLE PHASE in NAME: the indented body below is written in that language.
-    `\1` is the field's own indent, so the next field at the same level ends the body."""
-    inner = ([VIEW_TAG] if name == "html" else []) + [{"include": scope}]
-    return {
-        "name": f"meta.hook.{name}.def",
-        "begin": rf"^(\s*)(hook)\s+({CYCLES})\s+({PHASES})\s+in\s+({name})(\[[^\]]*\])?\s*$",
-        "beginCaptures": {
-            "2": {"name": "storage.type.def.def"},
-            "3": {"name": "keyword.control.def"},
-            "4": {"name": "keyword.control.def"},
-            "5": {"name": "storage.modifier.def"},
-            "6": {"patterns": [{"include": "#flags"}]},
-        },
-        "end": r"^(?=\1\S|\S)",
-        "patterns": [{"name": f"meta.embedded.block.{name}", "begin": r"^(?=[ \t])", "end": r"^(?=\S)", "patterns": inner}],
+        "patterns": [{"name": f"meta.embedded.block.{name}", "begin": r"^(?=[ \t])", "end": r"^(?=\S)",
+                      "patterns": [{"include": scope}]}],
     }
 
 
 # hook MOMENT: each part colored by itself; the deeper lines are C
 ON_RULE = {
     "name": "meta.on.def",
-    "begin": r"^(\s+)(hook)\s+(define|body|line)\s*$",
+    "begin": rf"^(\s+)(hook)\s+({HOOKS})\s*$",
     "beginCaptures": {
         "2": {"name": "storage.type.def.def"},
         "3": {"name": "keyword.control.def"},
@@ -113,7 +72,7 @@ ON_RULE = {
 # hook MOMENT NAME: def-lang below that sets facts of NAME, like `WORD["naming"] is true`
 NAMED_HOOK_RULE = {
     "name": "meta.hook.named.def",
-    "begin": r"^(\s+)(hook)\s+(define|body|line)\s+([A-Z][A-Za-z0-9_]*)\s*$",
+    "begin": rf"^(\s+)(hook)\s+({HOOKS})\s+([A-Z][A-Za-z0-9_]*)\s*$",
     "beginCaptures": {
         "2": {"name": "storage.type.def.def"},
         "3": {"name": "keyword.control.def"},
@@ -134,23 +93,6 @@ WORDS_RULE = {
 }
 
 
-def entry_does_rule(name, scope):
-    """does in NAME under an entry: the deeper lines are written in NAME."""
-    inner = ([VIEW_TAG] if name == "html" else []) + [{"include": scope}]
-    return {
-        "name": f"meta.entry.does.{name}.def",
-        "begin": rf"^(\s*)(does)\s+in\s+({name})(\[[^\]]*\])?\s*$",
-        "beginCaptures": {
-            "2": {"name": "storage.type.def.def"},
-            "3": {"name": "storage.modifier.def"},
-            "4": {"patterns": [{"include": "#flags"}]},
-        },
-        "end": r"^(?=\1\S|\S)",
-        "patterns": [{"name": f"meta.embedded.block.{name}", "begin": r"^(?=[ \t])",
-                      "end": r"^(?=\S)", "patterns": inner}],
-    }
-
-
 grammar = {
     "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
     "name": "def-lang",
@@ -159,19 +101,15 @@ grammar = {
         # no comment rule: comments are colored by the extension, which knows which lines are
         # bodies in another language
         {"include": "#language-line"},
-        *[{"include": f"#hook-{name}-line"} for name in LANGUAGES],
         *[{"include": f"#{name}-def"} for name in LANGUAGES],
         {"include": "#machine-def"},
-        {"include": "#ccode-def"},
         {"include": "#cshared-block"},
         {"include": "#def"},
         {"include": "#statement"},
-        {"include": "#echo"},
         {"include": "#expression"},
     ],
     "repository": {
-        # an entry (language NAME, modifier NAME, ...): its fields are def-lang; does/hook
-        # fields open their own bodies
+        # an entry (language NAME, modifier NAME, ...): its hooks open their own bodies
         "language-line": {
             "name": "meta.language.def",
             "begin": r"^(language|flag|modifier|statement|mistake)\s+(\S.*?)\s*$",
@@ -181,23 +119,18 @@ grammar = {
                 {"include": "#on-line"},
                 {"include": "#named-hook-line"},
                 {"include": "#words-line"},
-                *[{"include": f"#entry-does-{name}"} for name in LANGUAGES],
-                *[{"include": f"#hook-{name}-line"} for name in LANGUAGES],
                 {"include": "#language-fields"},
             ],
         },
         "on-line": ON_RULE,
         "named-hook-line": NAMED_HOOK_RULE,
         "words-line": WORDS_RULE,
-        **{f"entry-does-{name}": entry_does_rule(name, scope)
-           for name, (scope, _) in LANGUAGES.items()},
         **{f"{name}-def": body_rule(name, scope) for name, (scope, _) in LANGUAGES.items()},
-        **{f"hook-{name}-line": hook_rule(name, scope) for name, (scope, _) in LANGUAGES.items()},
 
         # machine PHRASE: `given KINDS, gives KIND` lines (four spaces), each with a body in C below it
         "machine-def": {
             "name": "meta.machine.def",
-            "begin": r"^((?:(?:beside|naming|looser|tighter)\s+)*)(machine)(\[(?:[^\[\]]|\[[^\[\]]*\])*\])?\s+(.*)$",
+            "begin": rf"^((?:{MODIFIER}\s+)*)(machine)(\[(?:[^\[\]]|\[[^\[\]]*\])*\])?\s+(.*)$",
             "beginCaptures": {
                 "1": {"name": "storage.modifier.def"},
                 "2": {"name": "storage.type.def.def"},
@@ -243,56 +176,36 @@ grammar = {
 
         # def ... : the indented body below is def-lang (handled by the top-level patterns)
         "def": {
-            "match": rf"^((?:{MODIFIER}\s+)*)(def)(\[[^\]]*\])?\s+((?:{FLAG}\s+)*)(.*)$",
+            "match": rf"^((?:{MODIFIER}\s+)*)(def)(\[[^\]]*\])?\s+(.*)$",
             "captures": {
                 "1": {"name": "storage.modifier.def"},
                 "2": {"name": "storage.type.def.def"},
                 "3": {"patterns": [{"include": "#bracket-flags"}]},
-                "4": {"patterns": [{"include": "#flags"}]},
-                "5": {"patterns": [{"include": "#pattern"}]},
+                "4": {"patterns": [{"include": "#pattern"}]},
             },
         },
 
-        # each flag on a def line; `as written` has its own color
-        "flags": {
-            "patterns": [
-                {"name": "storage.modifier.as-written.def", "match": r"as\s+written"},
-                {"name": "storage.modifier.def", "match": r"regex|" + "|".join(LANGUAGES)},
-            ]
-        },
-
-        # the flags in brackets: [written], [regex, later]
+        # the flags in brackets: [inside boxes], [block BODY, later QUESTION]
         "bracket-flags": {
             "patterns": [
                 {"name": "punctuation.section.brackets.def", "match": r"[\[\],]"},
-                {"name": "storage.modifier.as-written.def", "match": r"\b(?:as\s+)?written\b"},
                 {"name": "storage.modifier.def", "match": r"[^\[\],\s]+"},
             ]
         },
 
         "language-fields": {
             "patterns": [{
-                "match": r"^(\s*)(editor|adapter|replaces|reading)\b(.*)$",
+                "match": r"^(\s+)(write|because)\b(.*)$",
                 "captures": {
                     "2": {"name": "storage.type.def.def"},
-                    "3": {"name": "variable.parameter.def"},
+                    "3": {"patterns": [{"include": "#expression"}]},
                 },
             }],
         },
 
         "pattern": {
             "patterns": [
-                {
-                    "match": r"(\()(A\d+)(:)\s*(.*)(\))",
-                    "captures": {
-                        "1": {"name": "punctuation.definition.parameter.def"},
-                        "2": {"name": "variable.parameter.def"},
-                        "3": {"name": "punctuation.separator.def"},
-                        "4": {"name": "string.regexp.def"},
-                        "5": {"name": "punctuation.definition.parameter.def"},
-                    },
-                },
-                {"name": "variable.parameter.def", "match": r"\bA\d+\b"},
+                {"name": "variable.parameter.def", "match": r"\b[A-Z][A-Z0-9_]*\b"},
                 {"name": "keyword.operator.def", "match": r"[^\w\s]+"},
                 {"name": "entity.name.function.def", "match": r"[\w.]+"},
             ]
@@ -309,23 +222,9 @@ grammar = {
                     "match": r"^\s*(shared)\s+(\w+)",
                     "captures": {"1": {"name": "keyword.control.def"}, "2": {"name": "variable.other.def"}},
                 },
-                {
-                    "match": r"^\s*(error)\s+(.*)$",
-                    "captures": {"1": {"name": "keyword.control.error.def"}, "2": {"name": "invalid.illegal.message.def"}},
-                },
             ]
         },
 
-
-        # `line` : printed, then run
-        "echo": {
-            "name": "meta.echo.def",
-            "begin": r"^\s*(`)",
-            "end": r"(`)\s*$",
-            "beginCaptures": {"1": {"name": "punctuation.definition.echo.def"}},
-            "endCaptures": {"1": {"name": "punctuation.definition.echo.def"}},
-            "patterns": [{"include": "#expression"}],
-        },
 
         "expression": {
             "patterns": [
@@ -336,17 +235,17 @@ grammar = {
                     "beginCaptures": {"0": {"name": "punctuation.definition.string.begin.def"}},
                     "endCaptures": {"0": {"name": "punctuation.definition.string.end.def"}},
                 },
-                {"name": "variable.parameter.def", "match": r"\bA\d+\b"},
+                {"name": "variable.parameter.def", "match": r"\b[A-Z][A-Z0-9_]*\b"},
                 {"name": "keyword.control.question.def", "match": r"\?"},
                 {"name": "keyword.control.loop.def", "match": words(["repeat", "times", "while", "for each", "in", "if", "otherwise", "when"])},
                 {"name": "keyword.other.operator.def", "match": words(OPERATOR_WORDS)},
                 {"name": "keyword.other.logical.def", "match": words(["both", "and", "either", "or", "not"])},
                 {"name": "keyword.other.shared.def", "match": r"^\s*shared(?=\s)"},
                 {"name": "keyword.other.prefer.def", "match": r"^\s*(?:prefer(?=\s)|from(?=\s.*:\s*$))"},
-                {"name": "keyword.other.def", "match": words(["is not", "is", "are", "does", "do"])},
+                {"name": "keyword.other.def", "match": words(["is not", "is", "are"])},
                 {"name": "constant.numeric.def", "match": r"(?<![\w.])[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b"},
                 {"name": "constant.numeric.word.def", "match": words(NUMBER_WORDS)},
-                {"name": "constant.language.def", "match": r"\b(?:True|False|None)\b"},
+                {"name": "constant.language.def", "match": r"\b(?:true|false|nothing)\b"},
                 {"name": "keyword.operator.def", "match": r">=|<=|[<>=+\-*/#:]"},
                 {"name": "punctuation.section.brackets.def", "match": r"[\[\],]"},
             ]
@@ -368,11 +267,6 @@ def check(node):
         for value in node:
             check(value)
 
-
-_ccode = json.loads(json.dumps(grammar["repository"]["machine-def"]))
-_ccode["name"] = "meta.ccode.def"
-_ccode["begin"] = _ccode["begin"].replace("(machine)", "(ccode)")
-grammar["repository"]["ccode-def"] = _ccode
 
 check(grammar)
 # which embedded block is which VS Code language (for comments, brackets, ...)

@@ -43,12 +43,12 @@ PALETTES = {
     "dark": {  # on a dark background (#1E1E1E)
         "keyword": "#88A9D8", "word": "#88A9D8", "flag": "#7A8597", "operator": "#88A9D8",
         "phrase": "#DCE1E8", "variable": "#E8C27A", "string": "#9CCB9B", "number": "#C79BD6",
-        "comment": "#6E7787", "regex": "#C79BD6", "error": "#E39A9A",
+        "comment": "#6E7787",
     },
     "light": {  # on a white background
         "keyword": "#2E5A9C", "word": "#2E5A9C", "flag": "#67707F", "operator": "#2E5A9C",
         "phrase": "#2E3440", "variable": "#8A6210", "string": "#3E7A3D", "number": "#7A4290",
-        "comment": "#6A7380", "regex": "#7A4290", "error": "#A33A3A",
+        "comment": "#6A7380",
     },
 }
 BACKGROUND = {"dark": "#1E1E1E", "light": "#FFFFFF"}
@@ -74,28 +74,22 @@ LABELS = {
     "string": "quoted text and library names",
     "number": "numbers and constant words",
     "comment": "comments",
-    "regex": "regular expressions",
-    "error": "error messages",
     "underlineWord": "the hover underline under a def's fixed words",
     "underlineArgument": "the hover underline (dashes) under the parts that fill a def's arguments",
 }
 
 SCOPES = [
     (["storage.type.def.def", "keyword.control.import.def"], "keyword", "bold"),
-    (["keyword.control.def", "keyword.control.loop.def", "keyword.control.question.def",
-      "keyword.control.error.def"], "keyword", ""),
+    (["keyword.control.def", "keyword.control.loop.def", "keyword.control.question.def"], "keyword", ""),
     (["keyword.other.def", "keyword.other.logical.def", "keyword.other.operator.def"], "word", ""),
-    (["storage.modifier.def", "storage.modifier.as-written.def"], "flag", "italic"),
+    (["storage.modifier.def"], "flag", "italic"),
     (["entity.name.function.def"], "phrase", ""),
     (["variable.parameter.def"], "variable", "italic"),
     (["string.quoted.double.def", "punctuation.definition.string.begin.def", "punctuation.definition.string.end.def",
       "entity.name.namespace.def"], "string", ""),
     (["constant.numeric.def", "constant.numeric.word.def", "constant.language.def"], "number", ""),
     (["comment.line.double-slash.def"], "comment", "italic"),
-    (["keyword.operator.def", "punctuation.section.brackets.def", "punctuation.definition.echo.def",
-      "punctuation.definition.parameter.def", "punctuation.separator.def"], "operator", ""),
-    (["string.regexp.def"], "regex", ""),
-    (["invalid.illegal.message.def"], "error", "bold"),
+    (["keyword.operator.def", "punctuation.section.brackets.def", "punctuation.separator.def"], "operator", ""),
 ]
 
 

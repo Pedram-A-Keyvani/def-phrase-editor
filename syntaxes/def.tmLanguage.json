@@ -7,48 +7,6 @@
       "include": "#language-line"
     },
     {
-      "include": "#hook-python-line"
-    },
-    {
-      "include": "#hook-html-line"
-    },
-    {
-      "include": "#hook-css-line"
-    },
-    {
-      "include": "#hook-javascript-line"
-    },
-    {
-      "include": "#hook-rust-line"
-    },
-    {
-      "include": "#hook-js-line"
-    },
-    {
-      "include": "#hook-sql-line"
-    },
-    {
-      "include": "#hook-markdown-line"
-    },
-    {
-      "include": "#hook-json-line"
-    },
-    {
-      "include": "#hook-shell-line"
-    },
-    {
-      "include": "#hook-bash-line"
-    },
-    {
-      "include": "#hook-yaml-line"
-    },
-    {
-      "include": "#hook-toml-line"
-    },
-    {
-      "include": "#python-def"
-    },
-    {
       "include": "#html-def"
     },
     {
@@ -88,9 +46,6 @@
       "include": "#machine-def"
     },
     {
-      "include": "#ccode-def"
-    },
-    {
       "include": "#cshared-block"
     },
     {
@@ -98,9 +53,6 @@
     },
     {
       "include": "#statement"
-    },
-    {
-      "include": "#echo"
     },
     {
       "include": "#expression"
@@ -130,91 +82,13 @@
           "include": "#words-line"
         },
         {
-          "include": "#entry-does-python"
-        },
-        {
-          "include": "#entry-does-html"
-        },
-        {
-          "include": "#entry-does-css"
-        },
-        {
-          "include": "#entry-does-javascript"
-        },
-        {
-          "include": "#entry-does-rust"
-        },
-        {
-          "include": "#entry-does-js"
-        },
-        {
-          "include": "#entry-does-sql"
-        },
-        {
-          "include": "#entry-does-markdown"
-        },
-        {
-          "include": "#entry-does-json"
-        },
-        {
-          "include": "#entry-does-shell"
-        },
-        {
-          "include": "#entry-does-bash"
-        },
-        {
-          "include": "#entry-does-yaml"
-        },
-        {
-          "include": "#entry-does-toml"
-        },
-        {
-          "include": "#hook-python-line"
-        },
-        {
-          "include": "#hook-html-line"
-        },
-        {
-          "include": "#hook-css-line"
-        },
-        {
-          "include": "#hook-javascript-line"
-        },
-        {
-          "include": "#hook-rust-line"
-        },
-        {
-          "include": "#hook-js-line"
-        },
-        {
-          "include": "#hook-sql-line"
-        },
-        {
-          "include": "#hook-markdown-line"
-        },
-        {
-          "include": "#hook-json-line"
-        },
-        {
-          "include": "#hook-shell-line"
-        },
-        {
-          "include": "#hook-bash-line"
-        },
-        {
-          "include": "#hook-yaml-line"
-        },
-        {
-          "include": "#hook-toml-line"
-        },
-        {
           "include": "#language-fields"
         }
       ]
     },
     "on-line": {
       "name": "meta.on.def",
-      "begin": "^(\\s+)(hook)\\s+(define|body|line)\\s*$",
+      "begin": "^(\\s+)(hook)\\s+((?:define|body|line|read|lines|done|command))\\s*$",
       "beginCaptures": {
         "2": {
           "name": "storage.type.def.def"
@@ -239,7 +113,7 @@
     },
     "named-hook-line": {
       "name": "meta.hook.named.def",
-      "begin": "^(\\s+)(hook)\\s+(define|body|line)\\s+([A-Z][A-Za-z0-9_]*)\\s*$",
+      "begin": "^(\\s+)(hook)\\s+((?:define|body|line|read|lines|done|command))\\s+([A-Z][A-Za-z0-9_]*)\\s*$",
       "beginCaptures": {
         "2": {
           "name": "storage.type.def.def"
@@ -278,511 +152,9 @@
         }
       }
     },
-    "entry-does-python": {
-      "name": "meta.entry.does.python.def",
-      "begin": "^(\\s*)(does)\\s+in\\s+(python)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "storage.modifier.def"
-        },
-        "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.python",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.python"
-            }
-          ]
-        }
-      ]
-    },
-    "entry-does-html": {
-      "name": "meta.entry.does.html.def",
-      "begin": "^(\\s*)(does)\\s+in\\s+(html)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "storage.modifier.def"
-        },
-        "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.html",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "name": "meta.tag.view.html",
-              "begin": "(</?)(view)\\b",
-              "beginCaptures": {
-                "1": {
-                  "name": "punctuation.definition.tag.begin.html"
-                },
-                "2": {
-                  "name": "entity.name.tag.html"
-                }
-              },
-              "end": "(/?>)",
-              "endCaptures": {
-                "1": {
-                  "name": "punctuation.definition.tag.end.html"
-                }
-              },
-              "patterns": [
-                {
-                  "include": "text.html.basic#attribute"
-                }
-              ]
-            },
-            {
-              "include": "text.html.basic"
-            }
-          ]
-        }
-      ]
-    },
-    "entry-does-css": {
-      "name": "meta.entry.does.css.def",
-      "begin": "^(\\s*)(does)\\s+in\\s+(css)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "storage.modifier.def"
-        },
-        "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.css",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.css"
-            }
-          ]
-        }
-      ]
-    },
-    "entry-does-javascript": {
-      "name": "meta.entry.does.javascript.def",
-      "begin": "^(\\s*)(does)\\s+in\\s+(javascript)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "storage.modifier.def"
-        },
-        "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.javascript",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.js"
-            }
-          ]
-        }
-      ]
-    },
-    "entry-does-rust": {
-      "name": "meta.entry.does.rust.def",
-      "begin": "^(\\s*)(does)\\s+in\\s+(rust)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "storage.modifier.def"
-        },
-        "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.rust",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.rust"
-            }
-          ]
-        }
-      ]
-    },
-    "entry-does-js": {
-      "name": "meta.entry.does.js.def",
-      "begin": "^(\\s*)(does)\\s+in\\s+(js)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "storage.modifier.def"
-        },
-        "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.js",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.js"
-            }
-          ]
-        }
-      ]
-    },
-    "entry-does-sql": {
-      "name": "meta.entry.does.sql.def",
-      "begin": "^(\\s*)(does)\\s+in\\s+(sql)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "storage.modifier.def"
-        },
-        "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.sql",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.sql"
-            }
-          ]
-        }
-      ]
-    },
-    "entry-does-markdown": {
-      "name": "meta.entry.does.markdown.def",
-      "begin": "^(\\s*)(does)\\s+in\\s+(markdown)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "storage.modifier.def"
-        },
-        "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.markdown",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "text.html.markdown"
-            }
-          ]
-        }
-      ]
-    },
-    "entry-does-json": {
-      "name": "meta.entry.does.json.def",
-      "begin": "^(\\s*)(does)\\s+in\\s+(json)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "storage.modifier.def"
-        },
-        "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.json",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.json"
-            }
-          ]
-        }
-      ]
-    },
-    "entry-does-shell": {
-      "name": "meta.entry.does.shell.def",
-      "begin": "^(\\s*)(does)\\s+in\\s+(shell)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "storage.modifier.def"
-        },
-        "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.shell",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.shell"
-            }
-          ]
-        }
-      ]
-    },
-    "entry-does-bash": {
-      "name": "meta.entry.does.bash.def",
-      "begin": "^(\\s*)(does)\\s+in\\s+(bash)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "storage.modifier.def"
-        },
-        "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.bash",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.shell"
-            }
-          ]
-        }
-      ]
-    },
-    "entry-does-yaml": {
-      "name": "meta.entry.does.yaml.def",
-      "begin": "^(\\s*)(does)\\s+in\\s+(yaml)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "storage.modifier.def"
-        },
-        "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.yaml",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.yaml"
-            }
-          ]
-        }
-      ]
-    },
-    "entry-does-toml": {
-      "name": "meta.entry.does.toml.def",
-      "begin": "^(\\s*)(does)\\s+in\\s+(toml)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "storage.modifier.def"
-        },
-        "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.toml",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.toml"
-            }
-          ]
-        }
-      ]
-    },
-    "python-def": {
-      "name": "meta.def.python.def",
-      "begin": "^((?:(?:internal|shared|verbatim|beside|naming)\\s+)*)(?:(def)(\\[[^\\]]*\\])?\\s+(?=(?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)*python\\s)((?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)+)|(python)(\\[[^\\]]*\\])?\\s+(?=\\S)((?:(?:as\\s+written|regex)\\s+)*))(.*)$",
-      "beginCaptures": {
-        "1": {
-          "name": "storage.modifier.def"
-        },
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "patterns": [
-            {
-              "include": "#bracket-flags"
-            }
-          ]
-        },
-        "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "5": {
-          "name": "storage.type.def.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#bracket-flags"
-            }
-          ]
-        },
-        "7": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "8": {
-          "patterns": [
-            {
-              "include": "#pattern"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.python",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.python"
-            }
-          ]
-        }
-      ]
-    },
     "html-def": {
       "name": "meta.def.html.def",
-      "begin": "^((?:(?:internal|shared|verbatim|beside|naming)\\s+)*)(?:(def)(\\[[^\\]]*\\])?\\s+(?=(?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)*html\\s)((?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)+)|(html)(\\[[^\\]]*\\])?\\s+(?=\\S)((?:(?:as\\s+written|regex)\\s+)*))(.*)$",
+      "begin": "^((?:(?:naming)\\s+)*)(html)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -800,30 +172,6 @@
         "4": {
           "patterns": [
             {
-              "include": "#flags"
-            }
-          ]
-        },
-        "5": {
-          "name": "storage.type.def.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#bracket-flags"
-            }
-          ]
-        },
-        "7": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "8": {
-          "patterns": [
-            {
               "include": "#pattern"
             }
           ]
@@ -836,29 +184,6 @@
           "begin": "^(?=[ \\t])",
           "end": "^(?=\\S)",
           "patterns": [
-            {
-              "name": "meta.tag.view.html",
-              "begin": "(</?)(view)\\b",
-              "beginCaptures": {
-                "1": {
-                  "name": "punctuation.definition.tag.begin.html"
-                },
-                "2": {
-                  "name": "entity.name.tag.html"
-                }
-              },
-              "end": "(/?>)",
-              "endCaptures": {
-                "1": {
-                  "name": "punctuation.definition.tag.end.html"
-                }
-              },
-              "patterns": [
-                {
-                  "include": "text.html.basic#attribute"
-                }
-              ]
-            },
             {
               "include": "text.html.basic"
             }
@@ -868,7 +193,7 @@
     },
     "css-def": {
       "name": "meta.def.css.def",
-      "begin": "^((?:(?:internal|shared|verbatim|beside|naming)\\s+)*)(?:(def)(\\[[^\\]]*\\])?\\s+(?=(?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)*css\\s)((?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)+)|(css)(\\[[^\\]]*\\])?\\s+(?=\\S)((?:(?:as\\s+written|regex)\\s+)*))(.*)$",
+      "begin": "^((?:(?:naming)\\s+)*)(css)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -884,30 +209,6 @@
           ]
         },
         "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "5": {
-          "name": "storage.type.def.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#bracket-flags"
-            }
-          ]
-        },
-        "7": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "8": {
           "patterns": [
             {
               "include": "#pattern"
@@ -931,7 +232,7 @@
     },
     "javascript-def": {
       "name": "meta.def.javascript.def",
-      "begin": "^((?:(?:internal|shared|verbatim|beside|naming)\\s+)*)(?:(def)(\\[[^\\]]*\\])?\\s+(?=(?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)*javascript\\s)((?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)+)|(javascript)(\\[[^\\]]*\\])?\\s+(?=\\S)((?:(?:as\\s+written|regex)\\s+)*))(.*)$",
+      "begin": "^((?:(?:naming)\\s+)*)(javascript)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -947,30 +248,6 @@
           ]
         },
         "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "5": {
-          "name": "storage.type.def.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#bracket-flags"
-            }
-          ]
-        },
-        "7": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "8": {
           "patterns": [
             {
               "include": "#pattern"
@@ -994,7 +271,7 @@
     },
     "rust-def": {
       "name": "meta.def.rust.def",
-      "begin": "^((?:(?:internal|shared|verbatim|beside|naming)\\s+)*)(?:(def)(\\[[^\\]]*\\])?\\s+(?=(?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)*rust\\s)((?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)+)|(rust)(\\[[^\\]]*\\])?\\s+(?=\\S)((?:(?:as\\s+written|regex)\\s+)*))(.*)$",
+      "begin": "^((?:(?:naming)\\s+)*)(rust)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -1010,30 +287,6 @@
           ]
         },
         "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "5": {
-          "name": "storage.type.def.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#bracket-flags"
-            }
-          ]
-        },
-        "7": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "8": {
           "patterns": [
             {
               "include": "#pattern"
@@ -1057,7 +310,7 @@
     },
     "js-def": {
       "name": "meta.def.js.def",
-      "begin": "^((?:(?:internal|shared|verbatim|beside|naming)\\s+)*)(?:(def)(\\[[^\\]]*\\])?\\s+(?=(?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)*js\\s)((?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)+)|(js)(\\[[^\\]]*\\])?\\s+(?=\\S)((?:(?:as\\s+written|regex)\\s+)*))(.*)$",
+      "begin": "^((?:(?:naming)\\s+)*)(js)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -1073,30 +326,6 @@
           ]
         },
         "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "5": {
-          "name": "storage.type.def.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#bracket-flags"
-            }
-          ]
-        },
-        "7": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "8": {
           "patterns": [
             {
               "include": "#pattern"
@@ -1120,7 +349,7 @@
     },
     "sql-def": {
       "name": "meta.def.sql.def",
-      "begin": "^((?:(?:internal|shared|verbatim|beside|naming)\\s+)*)(?:(def)(\\[[^\\]]*\\])?\\s+(?=(?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)*sql\\s)((?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)+)|(sql)(\\[[^\\]]*\\])?\\s+(?=\\S)((?:(?:as\\s+written|regex)\\s+)*))(.*)$",
+      "begin": "^((?:(?:naming)\\s+)*)(sql)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -1136,30 +365,6 @@
           ]
         },
         "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "5": {
-          "name": "storage.type.def.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#bracket-flags"
-            }
-          ]
-        },
-        "7": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "8": {
           "patterns": [
             {
               "include": "#pattern"
@@ -1183,7 +388,7 @@
     },
     "markdown-def": {
       "name": "meta.def.markdown.def",
-      "begin": "^((?:(?:internal|shared|verbatim|beside|naming)\\s+)*)(?:(def)(\\[[^\\]]*\\])?\\s+(?=(?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)*markdown\\s)((?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)+)|(markdown)(\\[[^\\]]*\\])?\\s+(?=\\S)((?:(?:as\\s+written|regex)\\s+)*))(.*)$",
+      "begin": "^((?:(?:naming)\\s+)*)(markdown)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -1199,30 +404,6 @@
           ]
         },
         "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "5": {
-          "name": "storage.type.def.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#bracket-flags"
-            }
-          ]
-        },
-        "7": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "8": {
           "patterns": [
             {
               "include": "#pattern"
@@ -1246,7 +427,7 @@
     },
     "json-def": {
       "name": "meta.def.json.def",
-      "begin": "^((?:(?:internal|shared|verbatim|beside|naming)\\s+)*)(?:(def)(\\[[^\\]]*\\])?\\s+(?=(?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)*json\\s)((?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)+)|(json)(\\[[^\\]]*\\])?\\s+(?=\\S)((?:(?:as\\s+written|regex)\\s+)*))(.*)$",
+      "begin": "^((?:(?:naming)\\s+)*)(json)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -1262,30 +443,6 @@
           ]
         },
         "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "5": {
-          "name": "storage.type.def.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#bracket-flags"
-            }
-          ]
-        },
-        "7": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "8": {
           "patterns": [
             {
               "include": "#pattern"
@@ -1309,7 +466,7 @@
     },
     "shell-def": {
       "name": "meta.def.shell.def",
-      "begin": "^((?:(?:internal|shared|verbatim|beside|naming)\\s+)*)(?:(def)(\\[[^\\]]*\\])?\\s+(?=(?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)*shell\\s)((?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)+)|(shell)(\\[[^\\]]*\\])?\\s+(?=\\S)((?:(?:as\\s+written|regex)\\s+)*))(.*)$",
+      "begin": "^((?:(?:naming)\\s+)*)(shell)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -1325,30 +482,6 @@
           ]
         },
         "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "5": {
-          "name": "storage.type.def.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#bracket-flags"
-            }
-          ]
-        },
-        "7": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "8": {
           "patterns": [
             {
               "include": "#pattern"
@@ -1372,7 +505,7 @@
     },
     "bash-def": {
       "name": "meta.def.bash.def",
-      "begin": "^((?:(?:internal|shared|verbatim|beside|naming)\\s+)*)(?:(def)(\\[[^\\]]*\\])?\\s+(?=(?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)*bash\\s)((?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)+)|(bash)(\\[[^\\]]*\\])?\\s+(?=\\S)((?:(?:as\\s+written|regex)\\s+)*))(.*)$",
+      "begin": "^((?:(?:naming)\\s+)*)(bash)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -1388,30 +521,6 @@
           ]
         },
         "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "5": {
-          "name": "storage.type.def.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#bracket-flags"
-            }
-          ]
-        },
-        "7": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "8": {
           "patterns": [
             {
               "include": "#pattern"
@@ -1435,7 +544,7 @@
     },
     "yaml-def": {
       "name": "meta.def.yaml.def",
-      "begin": "^((?:(?:internal|shared|verbatim|beside|naming)\\s+)*)(?:(def)(\\[[^\\]]*\\])?\\s+(?=(?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)*yaml\\s)((?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)+)|(yaml)(\\[[^\\]]*\\])?\\s+(?=\\S)((?:(?:as\\s+written|regex)\\s+)*))(.*)$",
+      "begin": "^((?:(?:naming)\\s+)*)(yaml)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -1451,30 +560,6 @@
           ]
         },
         "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "5": {
-          "name": "storage.type.def.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#bracket-flags"
-            }
-          ]
-        },
-        "7": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "8": {
           "patterns": [
             {
               "include": "#pattern"
@@ -1498,7 +583,7 @@
     },
     "toml-def": {
       "name": "meta.def.toml.def",
-      "begin": "^((?:(?:internal|shared|verbatim|beside|naming)\\s+)*)(?:(def)(\\[[^\\]]*\\])?\\s+(?=(?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)*toml\\s)((?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)+)|(toml)(\\[[^\\]]*\\])?\\s+(?=\\S)((?:(?:as\\s+written|regex)\\s+)*))(.*)$",
+      "begin": "^((?:(?:naming)\\s+)*)(toml)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -1514,30 +599,6 @@
           ]
         },
         "4": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "5": {
-          "name": "storage.type.def.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#bracket-flags"
-            }
-          ]
-        },
-        "7": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        },
-        "8": {
           "patterns": [
             {
               "include": "#pattern"
@@ -1559,526 +620,9 @@
         }
       ]
     },
-    "hook-python-line": {
-      "name": "meta.hook.python.def",
-      "begin": "^(\\s*)(hook)\\s+((?:file|line|define|call|body|scope))\\s+((?:start|end|error))\\s+in\\s+(python)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "keyword.control.def"
-        },
-        "4": {
-          "name": "keyword.control.def"
-        },
-        "5": {
-          "name": "storage.modifier.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.python",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.python"
-            }
-          ]
-        }
-      ]
-    },
-    "hook-html-line": {
-      "name": "meta.hook.html.def",
-      "begin": "^(\\s*)(hook)\\s+((?:file|line|define|call|body|scope))\\s+((?:start|end|error))\\s+in\\s+(html)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "keyword.control.def"
-        },
-        "4": {
-          "name": "keyword.control.def"
-        },
-        "5": {
-          "name": "storage.modifier.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.html",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "name": "meta.tag.view.html",
-              "begin": "(</?)(view)\\b",
-              "beginCaptures": {
-                "1": {
-                  "name": "punctuation.definition.tag.begin.html"
-                },
-                "2": {
-                  "name": "entity.name.tag.html"
-                }
-              },
-              "end": "(/?>)",
-              "endCaptures": {
-                "1": {
-                  "name": "punctuation.definition.tag.end.html"
-                }
-              },
-              "patterns": [
-                {
-                  "include": "text.html.basic#attribute"
-                }
-              ]
-            },
-            {
-              "include": "text.html.basic"
-            }
-          ]
-        }
-      ]
-    },
-    "hook-css-line": {
-      "name": "meta.hook.css.def",
-      "begin": "^(\\s*)(hook)\\s+((?:file|line|define|call|body|scope))\\s+((?:start|end|error))\\s+in\\s+(css)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "keyword.control.def"
-        },
-        "4": {
-          "name": "keyword.control.def"
-        },
-        "5": {
-          "name": "storage.modifier.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.css",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.css"
-            }
-          ]
-        }
-      ]
-    },
-    "hook-javascript-line": {
-      "name": "meta.hook.javascript.def",
-      "begin": "^(\\s*)(hook)\\s+((?:file|line|define|call|body|scope))\\s+((?:start|end|error))\\s+in\\s+(javascript)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "keyword.control.def"
-        },
-        "4": {
-          "name": "keyword.control.def"
-        },
-        "5": {
-          "name": "storage.modifier.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.javascript",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.js"
-            }
-          ]
-        }
-      ]
-    },
-    "hook-rust-line": {
-      "name": "meta.hook.rust.def",
-      "begin": "^(\\s*)(hook)\\s+((?:file|line|define|call|body|scope))\\s+((?:start|end|error))\\s+in\\s+(rust)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "keyword.control.def"
-        },
-        "4": {
-          "name": "keyword.control.def"
-        },
-        "5": {
-          "name": "storage.modifier.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.rust",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.rust"
-            }
-          ]
-        }
-      ]
-    },
-    "hook-js-line": {
-      "name": "meta.hook.js.def",
-      "begin": "^(\\s*)(hook)\\s+((?:file|line|define|call|body|scope))\\s+((?:start|end|error))\\s+in\\s+(js)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "keyword.control.def"
-        },
-        "4": {
-          "name": "keyword.control.def"
-        },
-        "5": {
-          "name": "storage.modifier.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.js",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.js"
-            }
-          ]
-        }
-      ]
-    },
-    "hook-sql-line": {
-      "name": "meta.hook.sql.def",
-      "begin": "^(\\s*)(hook)\\s+((?:file|line|define|call|body|scope))\\s+((?:start|end|error))\\s+in\\s+(sql)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "keyword.control.def"
-        },
-        "4": {
-          "name": "keyword.control.def"
-        },
-        "5": {
-          "name": "storage.modifier.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.sql",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.sql"
-            }
-          ]
-        }
-      ]
-    },
-    "hook-markdown-line": {
-      "name": "meta.hook.markdown.def",
-      "begin": "^(\\s*)(hook)\\s+((?:file|line|define|call|body|scope))\\s+((?:start|end|error))\\s+in\\s+(markdown)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "keyword.control.def"
-        },
-        "4": {
-          "name": "keyword.control.def"
-        },
-        "5": {
-          "name": "storage.modifier.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.markdown",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "text.html.markdown"
-            }
-          ]
-        }
-      ]
-    },
-    "hook-json-line": {
-      "name": "meta.hook.json.def",
-      "begin": "^(\\s*)(hook)\\s+((?:file|line|define|call|body|scope))\\s+((?:start|end|error))\\s+in\\s+(json)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "keyword.control.def"
-        },
-        "4": {
-          "name": "keyword.control.def"
-        },
-        "5": {
-          "name": "storage.modifier.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.json",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.json"
-            }
-          ]
-        }
-      ]
-    },
-    "hook-shell-line": {
-      "name": "meta.hook.shell.def",
-      "begin": "^(\\s*)(hook)\\s+((?:file|line|define|call|body|scope))\\s+((?:start|end|error))\\s+in\\s+(shell)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "keyword.control.def"
-        },
-        "4": {
-          "name": "keyword.control.def"
-        },
-        "5": {
-          "name": "storage.modifier.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.shell",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.shell"
-            }
-          ]
-        }
-      ]
-    },
-    "hook-bash-line": {
-      "name": "meta.hook.bash.def",
-      "begin": "^(\\s*)(hook)\\s+((?:file|line|define|call|body|scope))\\s+((?:start|end|error))\\s+in\\s+(bash)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "keyword.control.def"
-        },
-        "4": {
-          "name": "keyword.control.def"
-        },
-        "5": {
-          "name": "storage.modifier.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.bash",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.shell"
-            }
-          ]
-        }
-      ]
-    },
-    "hook-yaml-line": {
-      "name": "meta.hook.yaml.def",
-      "begin": "^(\\s*)(hook)\\s+((?:file|line|define|call|body|scope))\\s+((?:start|end|error))\\s+in\\s+(yaml)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "keyword.control.def"
-        },
-        "4": {
-          "name": "keyword.control.def"
-        },
-        "5": {
-          "name": "storage.modifier.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.yaml",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.yaml"
-            }
-          ]
-        }
-      ]
-    },
-    "hook-toml-line": {
-      "name": "meta.hook.toml.def",
-      "begin": "^(\\s*)(hook)\\s+((?:file|line|define|call|body|scope))\\s+((?:start|end|error))\\s+in\\s+(toml)(\\[[^\\]]*\\])?\\s*$",
-      "beginCaptures": {
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "keyword.control.def"
-        },
-        "4": {
-          "name": "keyword.control.def"
-        },
-        "5": {
-          "name": "storage.modifier.def"
-        },
-        "6": {
-          "patterns": [
-            {
-              "include": "#flags"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\1\\S|\\S)",
-      "patterns": [
-        {
-          "name": "meta.embedded.block.toml",
-          "begin": "^(?=[ \\t])",
-          "end": "^(?=\\S)",
-          "patterns": [
-            {
-              "include": "source.toml"
-            }
-          ]
-        }
-      ]
-    },
     "machine-def": {
       "name": "meta.machine.def",
-      "begin": "^((?:(?:beside|naming|looser|tighter)\\s+)*)(machine)(\\[(?:[^\\[\\]]|\\[[^\\[\\]]*\\])*\\])?\\s+(.*)$",
+      "begin": "^((?:(?:naming)\\s+)*)(machine)(\\[(?:[^\\[\\]]|\\[[^\\[\\]]*\\])*\\])?\\s+(.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -2192,7 +736,7 @@
       ]
     },
     "def": {
-      "match": "^((?:(?:internal|shared|verbatim|beside|naming)\\s+)*)(def)(\\[[^\\]]*\\])?\\s+((?:(?:as\\s+written|regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml)\\s+)*)(.*)$",
+      "match": "^((?:(?:naming)\\s+)*)(def)(\\[[^\\]]*\\])?\\s+(.*)$",
       "captures": {
         "1": {
           "name": "storage.modifier.def"
@@ -2210,40 +754,17 @@
         "4": {
           "patterns": [
             {
-              "include": "#flags"
-            }
-          ]
-        },
-        "5": {
-          "patterns": [
-            {
               "include": "#pattern"
             }
           ]
         }
       }
     },
-    "flags": {
-      "patterns": [
-        {
-          "name": "storage.modifier.as-written.def",
-          "match": "as\\s+written"
-        },
-        {
-          "name": "storage.modifier.def",
-          "match": "regex|python|html|css|javascript|rust|js|sql|markdown|json|shell|bash|yaml|toml"
-        }
-      ]
-    },
     "bracket-flags": {
       "patterns": [
         {
           "name": "punctuation.section.brackets.def",
           "match": "[\\[\\],]"
-        },
-        {
-          "name": "storage.modifier.as-written.def",
-          "match": "\\b(?:as\\s+)?written\\b"
         },
         {
           "name": "storage.modifier.def",
@@ -2254,13 +775,17 @@
     "language-fields": {
       "patterns": [
         {
-          "match": "^(\\s*)(editor|adapter|replaces|reading)\\b(.*)$",
+          "match": "^(\\s+)(write|because)\\b(.*)$",
           "captures": {
             "2": {
               "name": "storage.type.def.def"
             },
             "3": {
-              "name": "variable.parameter.def"
+              "patterns": [
+                {
+                  "include": "#expression"
+                }
+              ]
             }
           }
         }
@@ -2269,28 +794,8 @@
     "pattern": {
       "patterns": [
         {
-          "match": "(\\()(A\\d+)(:)\\s*(.*)(\\))",
-          "captures": {
-            "1": {
-              "name": "punctuation.definition.parameter.def"
-            },
-            "2": {
-              "name": "variable.parameter.def"
-            },
-            "3": {
-              "name": "punctuation.separator.def"
-            },
-            "4": {
-              "name": "string.regexp.def"
-            },
-            "5": {
-              "name": "punctuation.definition.parameter.def"
-            }
-          }
-        },
-        {
           "name": "variable.parameter.def",
-          "match": "\\bA\\d+\\b"
+          "match": "\\b[A-Z][A-Z0-9_]*\\b"
         },
         {
           "name": "keyword.operator.def",
@@ -2331,37 +836,6 @@
               "name": "variable.other.def"
             }
           }
-        },
-        {
-          "match": "^\\s*(error)\\s+(.*)$",
-          "captures": {
-            "1": {
-              "name": "keyword.control.error.def"
-            },
-            "2": {
-              "name": "invalid.illegal.message.def"
-            }
-          }
-        }
-      ]
-    },
-    "echo": {
-      "name": "meta.echo.def",
-      "begin": "^\\s*(`)",
-      "end": "(`)\\s*$",
-      "beginCaptures": {
-        "1": {
-          "name": "punctuation.definition.echo.def"
-        }
-      },
-      "endCaptures": {
-        "1": {
-          "name": "punctuation.definition.echo.def"
-        }
-      },
-      "patterns": [
-        {
-          "include": "#expression"
         }
       ]
     },
@@ -2384,7 +858,7 @@
         },
         {
           "name": "variable.parameter.def",
-          "match": "\\bA\\d+\\b"
+          "match": "\\b[A-Z][A-Z0-9_]*\\b"
         },
         {
           "name": "keyword.control.question.def",
@@ -2412,7 +886,7 @@
         },
         {
           "name": "keyword.other.def",
-          "match": "\\b(?:is\\s+not|is|are|does|do)\\b"
+          "match": "\\b(?:is\\s+not|is|are)\\b"
         },
         {
           "name": "constant.numeric.def",
@@ -2424,7 +898,7 @@
         },
         {
           "name": "constant.language.def",
-          "match": "\\b(?:True|False|None)\\b"
+          "match": "\\b(?:true|false|nothing)\\b"
         },
         {
           "name": "keyword.operator.def",
@@ -2433,79 +907,6 @@
         {
           "name": "punctuation.section.brackets.def",
           "match": "[\\[\\],]"
-        }
-      ]
-    },
-    "ccode-def": {
-      "name": "meta.ccode.def",
-      "begin": "^((?:(?:beside|naming|looser|tighter)\\s+)*)(ccode)(\\[(?:[^\\[\\]]|\\[[^\\[\\]]*\\])*\\])?\\s+(.*)$",
-      "beginCaptures": {
-        "1": {
-          "name": "storage.modifier.def"
-        },
-        "2": {
-          "name": "storage.type.def.def"
-        },
-        "3": {
-          "name": "keyword.other.def"
-        },
-        "4": {
-          "patterns": [
-            {
-              "include": "#pattern"
-            }
-          ]
-        }
-      },
-      "end": "^(?=\\S)",
-      "patterns": [
-        {
-          "match": "^( {4}|\\t)(given)\\b(.*)$",
-          "captures": {
-            "2": {
-              "name": "keyword.control.def"
-            },
-            "3": {
-              "patterns": [
-                {
-                  "include": "#kinds"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "meta.embedded.block.c",
-          "begin": "^(?= {8}|\\t\\t)",
-          "end": "^(?! {8}|\\t\\t|\\s*$)",
-          "patterns": [
-            {
-              "include": "source.c"
-            }
-          ]
-        },
-        {
-          "match": "^( {4}|\\t)(answers)\\b(.*)$",
-          "captures": {
-            "2": {
-              "name": "keyword.control.def"
-            },
-            "3": {
-              "patterns": [
-                {
-                  "include": "#kinds"
-                },
-                {
-                  "name": "keyword.operator.def",
-                  "match": "[+-]|\\b(?:and|not)\\b"
-                },
-                {
-                  "name": "variable.parameter.def",
-                  "match": "\\b[A-Z][A-Z0-9_]*\\b"
-                }
-              ]
-            }
-          }
         }
       ]
     }

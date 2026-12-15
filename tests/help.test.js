@@ -22,7 +22,7 @@ const index = lib.indexText('/nowhere/a.def', text);
 const at = (line, word, from = 0) => help.explainAt(index, line, index.lines[line].indexOf(word, from), [index]);
 
 test('the lines under cshared are C', () => {
-  assert.ok(index.pythonLines.has(8));
+  assert.ok(index.bodyLines.has(8));
   assert.deepStrictEqual(at(9, 'return'), { c: true });
 });
 test('the parts of a definition line', () => {
@@ -47,7 +47,7 @@ test('entry lines', () => {
 test('a hook in def-lang, and the facts it sets', () => {
   const i = lib.indexText('/nowhere/e.def', 'flag for\n    words for NAMES in ITEMS\n    hook define WORD\n        WORD["one for each"] is "NAMES in ITEMS"\n        WORD["color"] is 2\nstatement cshared\n    hook line LINE\n        LINE["shared c"] is true');
   const on = (line, word) => help.explainAt(i, line, i.lines[line].indexOf(word), [i]);
-  assert.ok(!i.pythonLines.has(3));
+  assert.ok(!i.bodyLines.has(3));
   assert.match(on(2, 'hook').markdown, /hook define WORD\*\*:[\s\S]*def-lang below sets facts/);
   assert.match(on(2, 'WORD').markdown, /the word being made/);
   assert.deepStrictEqual(on(2, 'WORD').dotted, [[16, 20]]);

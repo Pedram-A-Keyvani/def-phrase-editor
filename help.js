@@ -7,8 +7,8 @@ const lib = require('./lib');
 
 const NAME = /[A-Za-z_][A-Za-z_0-9]*|\d+(?:\.\d+)?/g;
 const ARGUMENT = /^(A\d*|[A-Z][A-Z0-9_]+|[B-Z])$/;
-// `beside naming machine[flags] phrase`, `language[flags] phrase`
-const HEADER = /^((?:(?:beside|naming|looser|tighter)\s+)*)(def|machine)(\[(?:[^\[\]]|\[[^\]]*\])*\])?\s+(.+?)\s*$/;
+// `naming machine[flags] phrase`, `def[flags] phrase`
+const HEADER = /^((?:naming\s+)*)(def|machine)(\[(?:[^\[\]]|\[[^\]]*\])*\])?\s+(.+?)\s*$/;
 
 const HOOKS = {
   define: 'runs when a word is made with this entry, before its phrase is read. A language first, then the modifiers in front of it from the left, then a flag.',

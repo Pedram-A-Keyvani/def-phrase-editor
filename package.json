@@ -24,7 +24,6 @@
   "activationEvents": [
     "onLanguage:def-lang",
     "onLanguage:def-package",
-    "onLanguage:html",
     "onCommand:def-lang.run",
     "onCommand:def-lang.writeLine",
     "onCommand:def-lang.checkForUpdates",
@@ -92,7 +91,6 @@
         "scopeName": "source.def",
         "path": "./syntaxes/def.tmLanguage.json",
         "embeddedLanguages": {
-          "meta.embedded.block.python": "python",
           "meta.embedded.block.html": "html",
           "meta.embedded.block.css": "css",
           "meta.embedded.block.javascript": "javascript",
@@ -139,8 +137,7 @@
             "scope": [
               "keyword.control.def",
               "keyword.control.loop.def",
-              "keyword.control.question.def",
-              "keyword.control.error.def"
+              "keyword.control.question.def"
             ],
             "settings": {
               "foreground": "#88A9D8"
@@ -158,8 +155,7 @@
           },
           {
             "scope": [
-              "storage.modifier.def",
-              "storage.modifier.as-written.def"
+              "storage.modifier.def"
             ],
             "settings": {
               "foreground": "#7A8597",
@@ -217,29 +213,10 @@
             "scope": [
               "keyword.operator.def",
               "punctuation.section.brackets.def",
-              "punctuation.definition.echo.def",
-              "punctuation.definition.parameter.def",
               "punctuation.separator.def"
             ],
             "settings": {
               "foreground": "#88A9D8"
-            }
-          },
-          {
-            "scope": [
-              "string.regexp.def"
-            ],
-            "settings": {
-              "foreground": "#C79BD6"
-            }
-          },
-          {
-            "scope": [
-              "invalid.illegal.message.def"
-            ],
-            "settings": {
-              "foreground": "#E39A9A",
-              "fontStyle": "bold"
             }
           }
         ],
@@ -259,8 +236,7 @@
               "scope": [
                 "keyword.control.def",
                 "keyword.control.loop.def",
-                "keyword.control.question.def",
-                "keyword.control.error.def"
+                "keyword.control.question.def"
               ],
               "settings": {
                 "foreground": "#2E5A9C"
@@ -278,8 +254,7 @@
             },
             {
               "scope": [
-                "storage.modifier.def",
-                "storage.modifier.as-written.def"
+                "storage.modifier.def"
               ],
               "settings": {
                 "foreground": "#67707F",
@@ -337,29 +312,10 @@
               "scope": [
                 "keyword.operator.def",
                 "punctuation.section.brackets.def",
-                "punctuation.definition.echo.def",
-                "punctuation.definition.parameter.def",
                 "punctuation.separator.def"
               ],
               "settings": {
                 "foreground": "#2E5A9C"
-              }
-            },
-            {
-              "scope": [
-                "string.regexp.def"
-              ],
-              "settings": {
-                "foreground": "#7A4290"
-              }
-            },
-            {
-              "scope": [
-                "invalid.illegal.message.def"
-              ],
-              "settings": {
-                "foreground": "#A33A3A",
-                "fontStyle": "bold"
               }
             }
           ]
@@ -475,18 +431,6 @@
           "format": "color-hex",
           "description": "Color of comments, in dark themes, as #rrggbb. Clear it to use the default."
         },
-        "def-lang.colors.dark.regex": {
-          "type": "string",
-          "default": "#C79BD6",
-          "format": "color-hex",
-          "description": "Color of regular expressions, in dark themes, as #rrggbb. Clear it to use the default."
-        },
-        "def-lang.colors.dark.error": {
-          "type": "string",
-          "default": "#E39A9A",
-          "format": "color-hex",
-          "description": "Color of error messages, in dark themes, as #rrggbb. Clear it to use the default."
-        },
         "def-lang.colors.dark.underlineWord": {
           "type": "string",
           "default": "#88A9D8",
@@ -552,18 +496,6 @@
           "default": "#6A7380",
           "format": "color-hex",
           "description": "Color of comments, in light themes, as #rrggbb. Clear it to use the default."
-        },
-        "def-lang.colors.light.regex": {
-          "type": "string",
-          "default": "#7A4290",
-          "format": "color-hex",
-          "description": "Color of regular expressions, in light themes, as #rrggbb. Clear it to use the default."
-        },
-        "def-lang.colors.light.error": {
-          "type": "string",
-          "default": "#A33A3A",
-          "format": "color-hex",
-          "description": "Color of error messages, in light themes, as #rrggbb. Clear it to use the default."
         },
         "def-lang.colors.light.underlineWord": {
           "type": "string",

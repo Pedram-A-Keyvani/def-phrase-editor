@@ -5,23 +5,19 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const FLAG = /^(as\s+written|regex)\s+/;
-const MODIFIERS = /^(?:(?:internal|shared|verbatim|beside|naming)\s+)*/; // words in front of a definition
+const MODIFIERS = /^(?:naming\s+)*/; // words in front of a definition, when no file declares its own
 const LANGUAGE_LINE = /^language[ \t]+(\w+(?:[ \t]+\w+)*)[ \t]*$/;
-// Fields of an entry (a `language`, `flag`, `modifier` or `statement`). `does` and
-// `hook` can hold a body in another language, like a def's line can.
-const ENTRY_FIELD = /^(does|hook|words|editor|adapter|reading|replaces)\b/;
+// Lines under an entry: `words`, `write`, `because`, and its hooks, each with a body
+const ENTRY_FIELD = /^(hook|words|write|because)\b/;
 // `hook define`: the C of a hook, below; `hook define WORD`: def-lang below, that sets facts of WORD
-const ON_FIELD = /^hook\s+(define|body|line)(?:\s+([A-Z][A-Za-z0-9_]*))?\s*$/;
-const DOES_FIELD = /^does\s+in\s+(\w+)(?:\[[^\]]*\])?\s*$/;
-const HOOK_FIELD = /^hook\s+(\w+)\s+(\w+)\s+in\s+(\w+)(?:\[[^\]]*\])?\s*$/;
+const ON_FIELD = /^hook\s+(\w+)(?:\s+([A-Z][A-Za-z0-9_]*))?\s*$/;
 const ENTRY_LINE = /^(language|flag|modifier|statement|mistake)[ \t]+(\S.*?)[ \t]*$/; // a statement, flag or mistake may be named by its pattern: `statement prefer FILES`
 
-// The languages declared with `language NAME` in these texts, plus Python (built in).
+// The languages declared with `language NAME` in these texts.
 function languageNames(texts) {
-  const names = new Set(['python']);
+  const names = new Set();
   // the modifiers any file declares go with the names: they stand in front of a language
-  names.modifiers = new Set(['internal', 'shared', 'verbatim', 'beside', 'naming']);
+  names.modifiers = new Set(['naming']);
   for (const text of texts) {
     for (const m of text.matchAll(/^language[ \t]+(\w+(?:[ \t]+\w+)*)[ \t]*$/gm)) names.add(m[1]);
     for (const m of text.matchAll(/^modifier[ \t]+(\w+)[ \t]*$/gm)) names.modifiers.add(m[1]);
@@ -42,10 +38,8 @@ function addFlag(flags, text) {
   }
 }
 
-// `def say A0`, `python[written] A0 is A1`, `html greeting A0`: a definition line
-// starts with its language (def is one), then flags in brackets or as words, then
-// the pattern; modifiers may stand in front. The old reader only found lines
-// starting with the word `def`.
+// `def say A0`, `machine[inside of] A0 squared`, `html greeting`: a definition line starts with
+// its language, then flags in brackets, then the pattern; modifiers may stand in front.
 function parseDefinitionLine(text, languages) {
   const modifiers = languages.modifiers ? new RegExp('^(?:(?:' + [...languages.modifiers].map(escapeRegex).join('|') + ')\\s+)*') : MODIFIERS;
   const line = text.slice(modifiers.exec(text)[0].length);
@@ -83,16 +77,6 @@ function parseDefinitionLine(text, languages) {
     after = end;
   }
   let rest = line.slice(after).trim();
-  let flag;
-  // `def python as written X`: `def` is the language keyword, `python` its body's language
-  if (language === 'def' && (flag = /^(\w+)\s+/.exec(rest)) && known.has(flag[1])) {
-    language = flag[1];
-    rest = rest.slice(flag[0].length).trim();
-  }
-  while ((flag = FLAG.exec(rest))) {
-    addFlag(flags, flag[1]);
-    rest = rest.slice(flag[0].length).trim();
-  }
   // a block place ends the line: `if QUESTION THEN otherwise ELSE` is written `if QUESTION`, and
   // `otherwise` is a line of its own below the lines of THEN
   if (blocks.length) {
@@ -123,34 +107,15 @@ function numbered(pattern, literal = []) {
   }).join(' ');
 }
 
-function closingParen(text, start) {
-  let depth = 1;
-  for (let i = start; i < text.length; i++) {
-    if (text[i] === '\\') { i++; continue; }
-    if (text[i] === '(') depth++;
-    if (text[i] === ')' && --depth === 0) return i;
-  }
-  return -1;
-}
-
-// Same rules as readable_to_regex() in core/definition.py. Fixed words become
+// A pattern as a regular expression: its words in capitals (A0, A1, ...) take anything. Fixed words become
 // named groups k0, k1, ... so we know where each one matched.
 function readableToRegex(text, argumentName) {
-  const restricted = new RegExp('^\\(' + escapeRegex(argumentName) + '\\d+:');
   const argument = new RegExp('^' + escapeRegex(argumentName) + '\\d+$');
   const tokens = []; // [isSymbol, regex, isArgument]
   let keywords = 0;
   let pos = 0;
   while (pos < text.length) {
     if (/\s/.test(text[pos])) { pos++; continue; }
-    const m = restricted.exec(text.slice(pos));
-    if (m) {
-      const end = closingParen(text, pos + m[0].length);
-      if (end < 0) return null;
-      tokens.push([false, '(?:' + text.slice(pos + m[0].length, end).trim() + ')', true]);
-      pos = end + 1;
-      continue;
-    }
     let end = pos;
     while (end < text.length && !/\s/.test(text[end])) end++;
     const word = text.slice(pos, end);
@@ -159,7 +124,7 @@ function readableToRegex(text, argumentName) {
     // "A0": a text stands there (strings are masked as \u0001)
     else if (word.length > 2 && word[0] === '"' && word[word.length - 1] === '"' && argument.test(word.slice(1, -1))) tokens.push([true, '\u0001+', true, 'text']);
     else {
-      // a fixed word only matches a whole word, like the engine reads it: `place` not inside `places`
+      // a fixed word only matches a whole word, like the compiler reads it: `place` not inside `places`
       const letter = /[\p{L}\p{N}_]/u;
       const before = letter.test(word[0]) ? '(?<![\\p{L}\\p{N}_])' : '';
       const after = letter.test(word[word.length - 1]) ? '(?![\\p{L}\\p{N}_])' : '';
@@ -181,16 +146,6 @@ function readableToRegex(text, argumentName) {
     : { source: '(?<![\\p{L}\\p{N}_])(?<k0>' + source + ')(?![\\p{L}\\p{N}_])', keywords: 0 };
 }
 
-// `def regex ...`: every plain group is a fixed word
-function rawRegex(text, argumentName) {
-  let keywords = 0;
-  let source = text
-    .replace(new RegExp('\\(' + escapeRegex(argumentName) + '\\d+:\\s*', 'g'), '(?:')
-    .replace(new RegExp(escapeRegex(argumentName) + '\\d+', 'g'), '[\\s\\S]+')
-    .replace(/(^|[^\\])\((?!\?)/g, (all, before) => before + '(?<k' + keywords++ + '>');
-  return keywords ? { source, keywords } : null;
-}
-
 function compile(made) {
   if (!made) return null;
   try {
@@ -210,10 +165,10 @@ function indexText(file, text, languages = languageNames([text])) {
   const argumentName = 'A'; // a word's places, numbered: A0, A1, ...
   const comment = '//'; // a comment starts with it, on any line, and runs to the end of the line
   const commentLines = new Map(); // comment line -> its marker
-  let inPython = false;
+  let inBody = false;
   let inHtml = null;           // the def or field line of the HTML body being read
   let entryBody = null;        // the entry field whose body is being read
-  const pythonLines = new Set(); // lines in another language: Python or HTML bodies
+  const bodyLines = new Set(); // lines in another language: C or HTML bodies
   const definitionLines = new Set(); // lines that start a definition
   const htmlLines = new Map();   // HTML body line -> its def or field line
   const entryBodies = new Map(); // body line -> its `does`/`hook` field
@@ -225,59 +180,54 @@ function indexText(file, text, languages = languageNames([text])) {
       const text = line.trim();
       if (ENTRY_FIELD.test(text)) {
         // a field starts its own body; a sibling field ends the one before it
-        const does = DOES_FIELD.exec(text);
-        const hook = HOOK_FIELD.exec(text);
         const on = ON_FIELD.exec(text);
-        const language = does ? does[1] : hook ? hook[3] : on ? (on[2] ? 'def' : 'c') : null;
-        inPython = language !== null && language !== 'def';
-        inHtml = language === 'html' ? number : null;
-        entryBody = language === null ? null : {
-          language, pattern: '', argumentName, flags: new Set(),
-          field: text, cycle: hook && hook[1], phase: hook && hook[2],
-        };
+        const language = on ? (on[2] ? 'def' : 'c') : null;
+        inBody = language === 'c';
+        inHtml = null;
+        entryBody = language === null ? null : { language, pattern: '', argumentName, flags: new Set(), field: text };
         group = null;
         return;
       }
-      if (inPython) {
-        pythonLines.add(number);
+      if (inBody) {
+        bodyLines.add(number);
         if (entryBody) entryBodies.set(number, entryBody);
       }
       if (inHtml !== null) htmlLines.set(number, inHtml);
-      // an indented comment is a comment too, except inside a Python/HTML body
-      else if (!inPython && text.startsWith(comment)) commentLines.set(number, comment);
+      // an indented comment is a comment too, except inside a C/HTML body
+      else if (!inBody && text.startsWith(comment)) commentLines.set(number, comment);
       group = null;
       return;
     }
     if (!line.trim()) return;
     if (line.trim().startsWith(comment)) { commentLines.set(number, comment); return; }
-    inPython = false;
+    inBody = false;
     inHtml = null;
     entryBody = null;
     // `cshared`: the lines under it are C that a library's words share
-    if (/^cshared\s*$/.test(line)) { inPython = true; group = null; return; }
+    if (/^cshared\s*$/.test(line)) { inBody = true; group = null; return; }
     let m;
     const parsed = parseDefinitionLine(line, languages);
     if (!parsed) group = null;
     // `use FILE`, or `use NAMES from FILE`: either way FILE runs
     if ((m = /^use\s+(.+?)\s*(?:\/\/.*)?$/.exec(line))) { const from = /\s+from\s+(\S+)$/.exec(m[1]); sequence.push(['import', from ? from[1] : m[1].replace(/^kernel\s+as\s+\w+$/, 'kernel')]); return; }
-    // `language NAME`: its body is the Python that runs that language
-    if ((m = LANGUAGE_LINE.exec(line))) { languageLines.push({ name: m[1], line: number }); entries.push({ kind: 'language', name: m[1], file, line: number }); inPython = true; return; }
+    // `language NAME`: an entry, whose hooks are under it
+    if ((m = LANGUAGE_LINE.exec(line))) { languageLines.push({ name: m[1], line: number }); entries.push({ kind: 'language', name: m[1], file, line: number }); inBody = true; return; }
     // `modifier shared`, `statement comment`, ...: the entries a line can point at
     if ((m = ENTRY_LINE.exec(line))) { entries.push({ kind: m[1], name: m[2], file, line: number }); return; }
     if (parsed) {
       definitionLines.add(number);
       const { language, flags, pattern: rest } = parsed;
-      // a body in another language (Python, HTML, ...): no def-lang phrases or variables in it
-      inPython = language !== 'def';
+      // a body in another language (C, HTML, ...): no def-lang phrases or variables in it
+      inBody = language !== 'def';
       if (group === null) { group = number; sequence.push(['def', group]); }
       if (language === 'html') inHtml = group;
       const family = parsed.family;
       const made = family ? family.items.map(item => family.names.reduce((text, name, n) =>
         text.replace(new RegExp('(?<![\\w])' + name + '(?![\\w])', 'g'), () => item[n] || name), rest))
-        : flags.has('regex') ? rest.split(' or ') : [rest];
-      const texts = flags.has('regex') ? made : made.map(text => numbered(text, parsed.literal));
+        : [rest];
+      const texts = made.map(text => numbered(text, parsed.literal));
       for (const t of texts) {
-        const pattern = compile(flags.has('regex') ? rawRegex(t.trim(), argumentName) : readableToRegex(t.trim(), argumentName));
+        const pattern = compile(readableToRegex(t.trim(), argumentName));
         if (pattern) defs.push({ file, line: number, text: line.trim(), pattern: t.trim(), argumentName, group, flags, language, ...pattern });
       }
       return;
@@ -289,7 +239,7 @@ function indexText(file, text, languages = languageNames([text])) {
       const m = /^\s+words\s+(.+?)\s*$/.exec(lines[n]);
       if (m) { entry.words = m[1]; break; }
     }
-  return { file, defs, entries, lines, pythonLines, definitionLines, htmlLines, languageLines, commentLines, sequence, entryBodies };
+  return { file, defs, entries, lines, bodyLines, definitionLines, htmlLines, languageLines, commentLines, sequence, entryBodies };
 }
 
 // Every match of a def on a line, with greedy and with lazy arguments.
@@ -309,7 +259,7 @@ function maskStrings(line) {
 }
 
 // The defs whose fixed words are under the cursor, best first (most fixed words,
-// like the engine's "a longer phrase wins").
+// like the compiler: "a longer phrase wins").
 function findDefinitions(line, column, indexes) {
   const masked = maskStrings(line);
   if (masked[column] === '\u0001') return [];
@@ -382,7 +332,7 @@ function allPhrases(line, indexes) {
   return taken.sort((a, b) => a.start - b.start);
 }
 
-// The order in which a program makes its defs: follow its `use` lines like the engine
+// The order in which a program makes its defs: follow its `use` lines like the compiler
 // does (a used file runs where the line is written). Earlier defs bind looser.
 function defOrder(startFiles, indexes) {
   const byFile = new Map(indexes.map(index => [index.file, index]));
@@ -401,8 +351,8 @@ function defOrder(startFiles, indexes) {
   return order;
 }
 
-// The files whose defs `file` can use: the files its program uses (from its start file or
-// init.def) and the file itself, like the engine sees them.
+// The files whose defs `file` can use: the files its program uses (from its start file) and
+// the file itself, like the compiler sees them.
 function visibleIndexes(file, indexes) {
   const byFile = new Map(indexes.map(index => [index.file, index]));
   const seen = new Set();
@@ -416,19 +366,10 @@ function visibleIndexes(file, indexes) {
   return indexes.filter(index => seen.has(index.file));
 }
 
-// Where to start reading the order for a file: its package's start file, the
-// project's init.def, then the file itself.
+// Where to start reading the order for a file: its package's start file, then the file itself.
 function orderStarts(file) {
   const home = packageFolder(file);
-  const starts = [home && startOf(home) && path.join(home, startOf(home)), resolveImport('core', file), file].filter(Boolean);
-  // A library topic (`deflang-lib/errors/main.def`) is its own engine program, but
-  // while authoring it the editor should see the collection's words: its sibling
-  // `core` library, which uses every topic. Otherwise the only visible defs are the
-  // topic and the libraries its own libraries.toml lists.
-  if (home && fs.existsSync(path.join(home, 'library.toml'))) {
-    const core = path.join(path.dirname(home), 'core', 'main.def');
-    if (fs.existsSync(core)) starts.push(core);
-  }
+  const starts = [home && startOf(home) && path.join(home, startOf(home)), file].filter(Boolean);
   return [...new Set(starts)];
 }
 
@@ -442,30 +383,21 @@ function looser(a, b, order) {
   return looseness(a, order) < looseness(b, order);
 }
 
-// Whether `def` wraps the text from `start` to `end` on the line, like the engine reads it
-// (core/tree.py, wraps):
-//   - brackets: its fixed words surround that text (`api ... runs x is 1 and sends ...`, `is 5 > 3 ?`);
-//   - a sentence (an `as written` def that starts the line with two or more fixed words)
-//     wraps what follows them, except a closing word at the very end, like `?`.
+// Whether `def` wraps the text from `start` to `end` on the line: its fixed words surround that
+// text (`for each x in xs`, `VALUE if QUESTION otherwise OTHER`).
 function wrapsOnLine(def, start, end, line, inner) {
   if (def.keywords < 2) return false;
   for (const m of matches(maskStrings(line), def)) {
     const spans = Object.values(m.indices.groups || {}).filter(Boolean).sort((a, b) => a[0] - b[0]);
     if (spans.length < 2) continue;
-    const first = spans[0][0];
-    const last = spans[spans.length - 1][1];
     if (spans.some(s => s[1] <= start) && spans.some(s => s[0] >= end)) return true;
-    const sentence = def.flags && def.flags.has('as written') && first === line.search(/\S/);
-    // a closing word at the very end (the `?` of a question) isn't wrapped: it takes the line itself
-    const closing = inner && inner.leadingArgument && end >= line.trimEnd().length;
-    if (sentence && start >= last && !closing) return true;
   }
   return false;
 }
 
 // The use of a def under the cursor: its fixed words and the parts that fill its
 // arguments (with the spaces between them), as [start, end] pairs. An argument at the start or end of the pattern
-// stops at the first phrase that binds looser, like the engine reads the line.
+// stops at the first phrase that binds looser, like the compiler reads the line.
 function structureAt(line, column, indexes, order) {
   const hit = findDefinitions(line, column, indexes)[0];
   if (!hit) return null;
@@ -531,7 +463,7 @@ function variableNames(indexes) {
   ];
   for (const index of indexes) {
     index.lines.forEach((line, n) => {
-      if (index.pythonLines.has(n) || index.commentLines.has(n) || /^\s*def\s/.test(line)) return;
+      if (index.bodyLines.has(n) || index.commentLines.has(n) || /^\s*def\s/.test(line)) return;
       const used = /^use\s+(.+?)\s+from\s+\S+\s*(?:\/\/.*)?$/.exec(line);
       if (used) {
         for (const part of used[1].split(',')) names.add(part.split(/\s+as\s+/).pop().trim());
@@ -589,7 +521,7 @@ function findVariable(word, currentFile, indexes) {
   const ordered = [...indexes].sort((a, b) => rank(a) - rank(b));
   for (const index of ordered) {
     for (let n = 0; n < index.lines.length; n++) {
-      if (index.pythonLines.has(n)) continue;
+      if (index.bodyLines.has(n)) continue;
       const line = maskStrings(index.lines[n]);
       if (patterns.some(p => p.test(line))) return { file: index.file, line: n };
     }
@@ -621,10 +553,10 @@ function uniqueLocations(found) {
 
 const wordPattern = name => new RegExp('(?<![\\p{L}\\p{N}_])' + escapeRegex(name) + '(?![\\p{L}\\p{N}_])', 'gdu');
 
-const isDefLangLine = (index, n) => !index.commentLines.has(n) && !index.pythonLines.has(n) && !index.htmlLines.has(n);
+const isDefLangLine = (index, n) => !index.commentLines.has(n) && !index.bodyLines.has(n) && !index.htmlLines.has(n);
 
 // Two defs can share almost all their words (`take the settings`, `take the settings
-// again`). The engine reads a line by the longest phrase that fits, so a use belongs
+// again`). The compiler reads a line by the longest phrase that fits, so a use belongs
 // to that phrase's def, not to a shorter def whose words it happens to contain.
 const defIdentity = def => def.file + ':' + (def.group ?? def.line);
 
@@ -707,15 +639,13 @@ function referencesForWord(name, indexes) {
   return uniqueLocations(found);
 }
 
-// Where an HTML reference is written, plus the def, variable or route it names.
+// Where an HTML reference is written, plus the def or variable it names.
 function referencesForHtml(reference, currentFile, indexes) {
   const home = packageFolder(currentFile);
   const files = home ? indexes.filter(index => index.file.startsWith(home + path.sep)) : indexes;
   const found = [];
   const patterns = {
     field: /\{(\w+)\}/g,
-    api: /\b(?:api|loads)="([^"]*)"/g,
-    view: /\bhref="(\/[^"]*)"/g,
     def: /(?<![\w-])def="([^"]+)"/g,
   };
   const pattern = patterns[reference.kind];
@@ -740,11 +670,6 @@ function referencesForHtml(reference, currentFile, indexes) {
       const def = findDefinitions(reference.value, 0, indexes)[0];
       if (def) add(def.file, def.line, reference.value);
     }
-    for (const route of apiRoutes(indexes)) if (route.names.includes(reference.value)) add(route.file, route.line, reference.value);
-  } else if (reference.kind === 'api') {
-    for (const route of apiRoutes(indexes)) if (route.path === reference.value) add(route.file, route.line, route.path);
-  } else if (reference.kind === 'view') {
-    for (const view of viewPaths(indexes)) if (view.path === reference.value) add(view.file, view.line, view.path);
   } else if (reference.kind === 'def') {
     const def = findDefinitions(reference.value, 0, indexes)[0];
     if (def) add(def.file, def.line, reference.value);
@@ -752,8 +677,6 @@ function referencesForHtml(reference, currentFile, indexes) {
   return uniqueLocations(found);
 }
 
-// `use def/web`: next to the file, then each folder above it (like the engine:
-// the file's folder, the program's folder, the project folder).
 // What `deflang words FILE --tabs` says FILE can see: file -> the lines (from 0) of its words.
 function parseWords(output) {
   const seen = new Map();
@@ -1027,99 +950,23 @@ function resolveImports(name, fromFile) {
     if (rest === null) continue;
     add(rest ? path.join(pkg.folder, rest + '.def') : null, path.join(pkg.folder, rest));
   }
-  const files = [...new Set(found)];
-  if (files.length) return files;
-  const one = olderImport(name, fromFile);
-  return one ? [one] : [];
+  return [...new Set(found)];
 }
 
 const resolveImport = (name, fromFile) => resolveImports(name, fromFile)[0] || null;
 
-// The older interpreter's libraries, listed in a libraries.toml.
-function olderImport(name, fromFile) {
-  const here = path.dirname(fromFile);
-  const program = programFolder(fromFile);
-  // a library: `core` is its main.def, `web/server` its server.def
-  const [library, ...inside] = name.split('/');
-  const folders = [libraryFolder(program, library)];
-  // a library's file: the libraries its own libraries.toml lists
-  if (fs.existsSync(path.join(here, 'library.toml'))) folders.push(libraryFolder(here, library));
-  for (const folder of folders.filter(Boolean)) {
-    const candidate = path.join(folder, (inside.join('/') || 'main') + '.def');
-    if (fs.existsSync(candidate)) return candidate;
-  }
-  return null;
-}
-
-// The program a file belongs to: the nearest folder above it with a package.txt or a
-// libraries.toml, else the file's own folder (like the engine's program folder).
+// The program a file belongs to: the nearest folder above it with a package.txt, else the
+// file's own folder.
 function programFolder(file) {
   for (let d = path.dirname(file); ; d = path.dirname(d)) {
-    if (fs.existsSync(path.join(d, 'package.txt')) || fs.existsSync(path.join(d, 'libraries.toml'))) return d;
+    if (fs.existsSync(path.join(d, 'package.txt'))) return d;
     if (path.dirname(d) === d) return path.dirname(file);
   }
 }
 
-// A program's libraries.toml: [{ name, from, link }].
-function listedLibraries(owner) {
-  // a program's or a library's libraries.toml: one table each,
-  //   name = { from = "...", link = true }  or  { from = "URL#folder", version = "0.1.0", global = true }
-  let text;
-  try { text = fs.readFileSync(path.join(owner, 'libraries.toml'), 'utf8'); } catch { return []; }
-  const found = [];
-  for (const line of text.split('\n')) {
-    const m = /^\s*([\w-]+)\s*=\s*\{(.*)\}\s*$/.exec(line);
-    if (!m) continue;
-    const from = /\bfrom\s*=\s*"([^"]*)"/.exec(m[2]);
-    if (!from) continue;
-    const version = /\bversion\s*=\s*"([^"]*)"/.exec(m[2]);
-    found.push({ name: m[1], from: from[1], link: /\blink\s*=\s*true\b/.test(m[2]), version: version ? version[1] : null,
-      global: /\bglobal\s*=\s*true\b/.test(m[2]) });
-  }
-  return found;
-}
-
-// Where a program's library is: its installed copy, or the folder it links to.
-function libraryFolder(owner, name) {
-  // like the engine (deflang/libraries.py, folder_of): a copy in libraries/, a global
-  // copy, or a folder (linked, or a library's folder of the same source)
-  const copy = path.join(owner, 'libraries', name);
-  if (fs.existsSync(path.join(copy, 'library.toml'))) return copy;
-  const entry = listedLibraries(owner).find(e => e.name === name);
-  if (!entry) return null;
-  let found;
-  if (entry.global) found = path.join(globalFolder(), name, entry.version || '');
-  else if (isGit(entry.from)) return null; // not installed yet
-  else found = path.resolve(owner, entry.from);
-  if (!fs.existsSync(path.join(found, 'library.toml'))) return null;
-  // the real folder, not a link to it: Ctrl+click opens the file itself
-  try { return fs.realpathSync(found); } catch { return found; }
-}
-
-const isGit = source => source.includes('://') || source.split('#')[0].endsWith('.git');
-
-// Where global libraries are: $DEFLANG_GLOBAL, else `def-lang setup`'s choice, else ~/.def-lang/libraries.
-function globalFolder() {
-  if (process.env.DEFLANG_GLOBAL) return process.env.DEFLANG_GLOBAL.replace(/^~/, require('os').homedir());
-  const home = require('os').homedir();
-  try {
-    const m = /^\s*global_folder\s*=\s*"([^"]*)"/m.exec(fs.readFileSync(path.join(home, '.def-lang', 'settings.toml'), 'utf8'));
-    if (m) return m[1].replace(/^~/, home);
-  } catch {}
-  return path.join(home, '.def-lang', 'libraries');
-}
-
-// The folders of linked libraries, for indexing ones outside the workspace.
-function linkedFolders(owner) {
-  // the folders of the libraries it lists that aren't copies in libraries/: linked,
-  // global, or a library's folder of the same source; to index ones outside the workspace
-  return listedLibraries(owner).map(e => libraryFolder(owner, e.name)).filter(Boolean)
-    .filter(folder => !folder.startsWith(path.join(owner, 'libraries') + path.sep));
-}
-
-// Is `line` a def-lang comment (not a line inside a Python, HTML, ... body)?
+// Is `line` a def-lang comment (not a line inside a C, HTML, ... body)?
 function isComment(index, line) {
-  if (index.pythonLines.has(line)) return false;
+  if (index.bodyLines.has(line)) return false;
   return index.commentLines.has(line);
 }
 
@@ -1132,33 +979,7 @@ function findLanguage(name, indexes) {
   return null;
 }
 
-// ---- HTML views: {name}, api="/api/x", loads="/api/x" and href="/x"
-
-const API_LINE = /^\s*api\s+"([^"]+)"\s+(?:runs\s+.+?\s+and\s+)?sends\s+(.+?)\s*$/;
-
-// Every `api "/x" ... sends a, b` line: { file, line, path, names }.
-function apiRoutes(indexes) {
-  const routes = [];
-  for (const index of indexes) {
-    index.lines.forEach((line, n) => {
-      const m = !index.pythonLines.has(n) && API_LINE.exec(line);
-      if (m) routes.push({ file: index.file, line: n, path: m[1], names: m[2].split(',').map(name => name.trim()) });
-    });
-  }
-  return routes;
-}
-
-// Every <view path="..."> of an HTML def: { file, line (the def line), path }.
-function viewPaths(indexes) {
-  const views = [];
-  for (const index of indexes) {
-    for (const [n, defLine] of index.htmlLines) {
-      const m = /<view\b[^>]*\bpath="([^"]*)"/.exec(index.lines[n]);
-      if (m) views.push({ file: index.file, line: defLine, path: m[1] });
-    }
-  }
-  return views;
-}
+// ---- HTML views: {name}, and def="..." for the def whose result an element gets
 
 // Items of the same package as `file` first.
 function samePackageFirst(items, file) {
@@ -1167,12 +988,10 @@ function samePackageFirst(items, file) {
   return [...items].sort((a, b) => rank(a) - rank(b));
 }
 
-// What is at `column` of an HTML body line: { kind: 'field' | 'api' | 'view' | 'def', value, start, end }.
+// What is at `column` of an HTML body line: { kind: 'field' | 'def', value, start, end }.
 function htmlReferenceAt(line, column) {
   const kinds = [
     [/\{(\w+)\}/g, 'field'],
-    [/\b(?:api|loads)="([^"]*)"/g, 'api'],
-    [/\bhref="(\/[^"]*)"/g, 'view'],
     [/(?<![\w-])def="([^"]+)"/g, 'def'],
   ];
   for (const [regex, kind] of kinds) {
@@ -1187,20 +1006,12 @@ function htmlReferenceAt(line, column) {
 }
 
 // Where an HTML reference leads: [{ file, line, label }], the most useful first.
-// {name}: where the variable gets its value (or the def of that name), and the api that sends it.
+// {name}: where the page gets its value.
 function resolveHtmlReference(reference, file, indexes) {
-  if (reference.kind === 'api') {
-    return samePackageFirst(apiRoutes(indexes).filter(r => r.path === reference.value), file).slice(0, 1)
-      .map(r => ({ file: r.file, line: r.line, label: 'the api' }));
-  }
   if (reference.kind === 'def') {
     // <nav def="site nav">, <script def="web script">: the def whose result the element gets
     const def = findDefinitions(reference.value, 0, indexes)[0];
     return def ? [{ file: def.file, line: def.line, label: 'puts in' }] : [];
-  }
-  if (reference.kind === 'view') {
-    return samePackageFirst(viewPaths(indexes).filter(v => v.path === reference.value), file).slice(0, 1)
-      .map(v => ({ file: v.file, line: v.line, label: 'the view' }));
   }
   // {name} in a block of html: a place the page has the server fill in (`... with "{name}" replaced
   // by X`), or a field the browser fills from the answer (`put ... in data at "name"`)
@@ -1216,7 +1027,7 @@ function resolveHtmlReference(reference, file, indexes) {
   for (const index of near) {
     if (found.length) break;
     index.lines.forEach((line, n) => {
-      if (index.pythonLines.has(n) || index.htmlLines.has(n) || index.commentLines.has(n)) return;
+      if (index.bodyLines.has(n) || index.htmlLines.has(n) || index.commentLines.has(n)) return;
       const by = replaced.exec(line);
       if (by) {
         found.push({ file: index.file, line: n, label: 'is replaced by' });
@@ -1236,14 +1047,6 @@ function packageFolder(file) {
   }
 }
 
-// `template "pages/x.html"`: relative to the program folder (the nearest folder with a package.txt).
-function resolveProgramFile(name, fromFile) {
-  if (path.isAbsolute(name)) return fs.existsSync(name) ? name : null;
-  const dir = packageFolder(fromFile) || path.dirname(fromFile);
-  const candidate = path.join(dir, name);
-  return fs.existsSync(candidate) ? candidate : null;
-}
-
 // Clickable file names on a line: [start, end, target]
 function findLinks(line, fromFile) {
   const links = [];
@@ -1252,17 +1055,11 @@ function findLinks(line, fromFile) {
     const target = resolveImport(m[2], fromFile);
     if (target) links.push([m[1].length, m[1].length + m[2].length, target]);
   }
-  const fileWords = /\b(?:template|assets\s+are\s+in)\s+"([^"]+)"/g;
-  while ((m = fileWords.exec(line))) {
-    const target = resolveProgramFile(m[1], fromFile);
-    const start = m.index + m[0].length - m[1].length - 1;
-    if (target) links.push([start, start + m[1].length, target]);
-  }
   return links;
 }
 
 // A def line is one the reader made into a definition: `def X`, but also
-// `python[written] X`, `html X`, and the other ways a language is written.
+// `machine X`, `html X`, and the other ways a language is written.
 function isDefLine(index, n) {
   return n >= 0 && n < index.lines.length &&
     (/^def\s/.test(index.lines[n]) || index.defs.some(d => d.line === n));
@@ -1349,16 +1146,7 @@ function sourceOf(index, line, limit = 15) {
   return [...lines.slice(start, end + 1), ...body.slice(0, limit), ...(cut ? ['    ...'] : [])].join('\n');
 }
 
-// In an HTML template, the def-lang inside {{ ... }} under the cursor: { text, start } or null.
-function templateExpressionAt(line, column) {
-  for (const m of line.matchAll(/\{\{(.+?)\}\}/g)) {
-    const start = m.index + 2;
-    if (start <= column && column < start + m[1].length) return { text: m[1], start };
-  }
-  return null;
-}
-
-// The word (letters, digits, _) at `column`, or null.
+// The word under the cursor: { text, start } or null.
 function wordAt(text, column) {
   for (const m of text.matchAll(/[\p{L}\p{N}_]+/gu)) {
     if (m.index <= column && column < m.index + m[0].length) return { text: m[0], start: m.index };
@@ -1367,122 +1155,32 @@ function wordAt(text, column) {
 }
 
 // What each def flag means, and the question that tells you when a def needs it.
-const FLAG_HELP = {
-  'as written': '**as written**: the def gets its arguments as they are written, not their values.\n\n' +
-    'Use it when the def needs the *words* of an argument: a name to store under, or code to run later, ' +
-    'many times, or maybe not at all.\n\n' +
-    'For example `x is 5` (x is a name), `repeat 3 times: say "hi"` (runs 3 times), ' +
-    '`"yes" if 1 < 2 otherwise nope` (only one side runs), `api "/x" runs ...` (runs on each request).',
-  'regex': '**regex**: the pattern is a regular expression; alternatives are split by ` or `.',
-};
-
-// The words that are the language's own keys, not library phrases. Hover shows what
-// they do; cycles and phases are meaningful only inside a `hook` field.
+// The words of an entry, not library phrases: hover shows what they do.
 const KEY_HELP = {
-  'language': '**language**: declares how a body written in this language runs. Its `does` is the code that turns a definition\'s body into its value.',
-  'flag': '**flag**: a word in brackets on a def or `does` line, like `def[written]`. Its `does` acts on the definition as it is made.',
-  'modifier': '**modifier**: a word in front of a line. Its hooks act on that one line, so declaring it never installs behavior by itself.',
+  'language': '**language**: a way to start a word, like `def` or `machine`. Its hooks say who reads the body of a word written with it.',
+  'flag': '**flag**: something written in `[...]` after a language, like `def[inside boxes]`. Its hooks act on the word as it is made.',
+  'modifier': '**modifier**: a word written before a language, like `naming` in `naming machine`. Its hooks act on the word that follows it.',
+  'statement': '**statement**: a line of its own kind, which is not a call of a word, like `cshared`. Its `hook line` runs when the line is read.',
   'mistake': '**mistake**: how a library\'s words are often written wrong. When a line written as its `words` cannot be read, the compiler reads its `write` instead, with what the names took, and if that reads says `because`: what is meant, and why.',
+  'words': '**words**: how a statement, flag or mistake is written, when its name is not. Its names in capitals take the words in their places.',
   'write': '**write**: under a mistake, what a line written as its `words` means; its names in capitals get what they took.',
   'because': '**because**: under a mistake, why the line means its `write`: said before it.',
-  'statement': '**statement**: a word that starts a line, like `cshared`. Its `words` say how it is written and its `does` runs where it acts.',
-  'does': '**does**: the entry\'s body, in the language written after `in`. It finds what it acts on in `self["entry"]`.',
-  'words': '**words**: the pattern that says how a flag or statement is written. Its `A0`, `A1`, … get the words in those places.',
-  'hook': '**hook**: declares one phase of a cycle: `hook CYCLE PHASE in LANGUAGE`. Declaring it installs nothing; the entry must be applied to a line.',
-  'editor': '**editor**: tells the editor which language a definition\'s body is written in, for colors and completions.',
-  'adapter': '**adapter**: names the body adapter for this language as a relative module path and class, like `adapter.py:RustBodyAdapter`.',
-  'reading': '**reading**: a statement whose `does` runs while the file is read, before later lines are read (also in check and compile), because it decides how they are read.',
-  'replaces': '**replaces**: says this entry takes the place of one declared in another file. Without it, two declarations of the same name are an error.',
-  'file': '**file** cycle: reading a used file. `start` runs before its lines, `end` after them, `error` if reading fails.',
-  'line': '**line** cycle: one line being read or run. A modifier in front of the line supplies the hook.',
-  'define': '**define** cycle: making a definition or naming a variable. At `end` the new definition is in `self["cycle"]["definition"]`; on a name line the variable is in `self["cycle"]["variable"]`.',
-  'call': '**call** cycle: calling a definition. `start` runs before its body, `end` after it, `error` if it fails. Its hooks live on the definition.',
-  'body': '**body** cycle: a definition\'s body itself, inside its call. `self["cycle"]["body"]` is the lines about to run.',
-  'scope': '**scope** cycle: a statement\'s lines under it and the rest of its `does`, with the files in `self["cycle"]["scope"]`.',
-  'start': '**start** phase: runs before the operation. Put scratch values in `self["cycle"]["state"][owner]` here; a name hook must register the name now, before the line runs.',
-  'end': '**end** phase: runs after the operation succeeds, with the state from `start`. End and error hooks run in reverse order.',
-  'error': '**error** phase: runs if the operation raises. The exception is in `self["cycle"]["error"]`, then it is re-raised.',
-  'self': '**self**: the interpreter a body runs in. `self.run(text)` runs def-lang, `self.say(value)` prints, and `self["…"]` is the tree it reads and changes. In a language\'s `does` body, `self["entry"]` is what the definition acts on: its `template`, `values`, `fill` and `body`.',
+  'hook': '**hook**: what the entry does, and when: `hook define`, `body`, `line`, `read`, `lines`, `done` or `command`. With a NAME in capitals it is def-lang, without one it is C.',
 };
-const HOOK_CYCLES = ['file', 'line', 'define', 'call', 'body', 'scope'];
-const HOOK_PHASES = ['start', 'end', 'error'];
-const HOOK_LINE = new RegExp('^hook\\s+(' + HOOK_CYCLES.join('|') + ')\\s+(' + HOOK_PHASES.join('|') + ')\\s+in\\s+\\w+(\\[[^\\]]*\\])?');
 
-// A language key under the cursor: { key, start, end }, or null. Only where the word
-// is syntax: an entry declaration, one of its fields, or part of a `hook` field.
+// An entry word under the cursor: { key, start, end }, or null. Only where the word is syntax:
+// the kind that declares an entry, or one of the lines under it.
 function keyAt(line, column) {
   const word = wordAt(line, column);
   if (!word) return null;
-  const end = word.start + word.text.length;
   const text = line.trim();
   const offset = line.indexOf(text);
-  const hit = (key, start) => ({ key, start, end: start + key.length });
-  const at = span => word.start >= offset + span && end <= offset + span + word.text.length;
-
+  const hit = key => ({ key, start: offset, end: offset + key.length });
   const declaration = /^(language|flag|modifier|statement|mistake)\s+\S.*$/.exec(text);
-  if (declaration && word.start === offset) return hit(declaration[1], offset);
-
-  const hook = HOOK_LINE.exec(text);
-  if (hook) {
-    if (word.text === 'hook' && at(0)) return hit('hook', offset);
-    if (word.text === hook[1]) return hit(hook[1], offset + text.indexOf(hook[1]));
-    if (word.text === hook[2]) return hit(hook[2], offset + text.indexOf(hook[2], text.indexOf(hook[1]) + hook[1].length));
-    return null;
-  }
-  const field = /^(does|hook|words|editor|adapter|reading|replaces)\b/.exec(text);
-  if (field && word.text === field[1] && at(0)) return hit(field[1], offset);
+  if (declaration && word.start === offset) return hit(declaration[1]);
+  const field = /^(hook|words|write|because)\b/.exec(text);
+  if (offset > 0 && field && word.text === field[1] && word.start === offset) return hit(field[1]);
   return null;
-}
-
-// The flag under the cursor on a def line: { flag, start, end }, or null. `languages`
-// are the language words (python, html, ...), which can stand among the flags.
-function flagAt(line, column, languages = new Set(['python'])) {
-  const m = /^def\s+/.exec(line);
-  if (!m) return null;
-  let at = m[0].length;
-  for (;;) {
-    const word = /^(\w+)\s+/.exec(line.slice(at));
-    if (word && languages.has(word[1])) { at += word[0].length; continue; }
-    const f = FLAG.exec(line.slice(at));
-    if (!f) return null;
-    const end = at + f[1].length;
-    if (at <= column && column < end) return { flag: f[1].split(/\s+/).join(' '), start: at, end };
-    at += f[0].length;
-  }
-}
-
-// The body lines of the def group starting at line `start`.
-function bodyOf(index, start) {
-  let n = start + 1;
-  while (n < index.lines.length && /^def\s/.test(index.lines[n])) n++;
-  const body = [];
-  for (; n < index.lines.length; n++) {
-    const line = index.lines[n];
-    if (line.trim() && !/^\s/.test(line)) break;
-    body.push(line);
-  }
-  return body;
-}
-
-// Flags a def probably needs but doesn't have: [{ line, message }]. A Python body that
-// runs or names an argument itself (self.run(A1), self.variables[A0]) gets values unless the
-// def is `as written`.
-function flagWarnings(index, indexes) {
-  const warnings = [];
-  const groups = new Map();
-  for (const def of index.defs) if (def.group !== undefined && !groups.has(def.group)) groups.set(def.group, def);
-  for (const [start, def] of groups) {
-    const flags = def.flags || new Set();
-    if (def.language === 'python' && !flags.has('as written')) {
-      const body = bodyOf(index, start).join('\n');
-      const m = /self\.run\(\s*(A\d+)\s*\)|self\.variables\[\s*(A\d+)\s*\]|self\.share\(\s*(A\d+)/.exec(body);
-      if (m) {
-        const name = m[1] || m[2] || m[3];
-        warnings.push({ line: start, message: `${name} is already a value here, not its words. If this def needs the words of ${name} (a name, or code to run itself), add "as written".` });
-      }
-    }
-  }
-  return warnings;
 }
 
 // ---- completions (IntelliSense)
@@ -1490,207 +1188,21 @@ function flagWarnings(index, indexes) {
 const STATEMENTS = [
   ['def', 'def ${1:words A0}\n\t$0', 'Makes a definition: its words, then its body indented below.'],
   ['use', 'use ${1}', 'Runs another .def file, or a library, once. `use NAMES from FILE` also gives this file the shared variables NAMES of FILE (`use visits as count from counter`).'],
-  ['shared', 'shared ${1:name}', 'In this file, NAME is the program\'s one shared variable (to the end of the file). The rest of the line runs as usual: `shared visits is 0`.'],
-  ['language', 'language ${1:name}\n\t$0', 'A language: the indented Python below runs the bodies of `def NAME ...`.'],
-  ['error', 'error ${1:message}', 'Stops with this message.'],
-];
-
-// What a Python body can use besides Python itself (README: Python bodies).
-const PYTHON_SELF = [
-  ['run', 'run(${1:text})', 'Runs def-lang text and returns its value.'],
-  ['say', 'say(${1:value})', 'Prints a value.'],
-  ['variables', 'variables', 'The variables of the running code: `self.variables["x"] = 5`.'],
-  ['share', 'share(${1:name}, ${2:value})', 'Makes a shared program variable.'],
-  ['answer', 'answer', "The last question's answer: True, False, or None before any question."],
-  ['lookup', 'lookup(${1:name})', 'A variable\'s value, or an "unknown name" error.'],
-  ['file_path', 'file_path(${1:name})', "A file's path, relative to the program's folder."],
-  ['store', 'store(${1:"name"})', "A dict for a library's own state: the same dict every time for the same name."],
-];
-// The keys a Python body reads with `self["KEY"]` (the kernel's tree).
-const PYTHON_KERNEL = [
-  ['answer', "The last question's answer: True, False, or None."],
-  ['cycle', 'The hook cycle running now: its file, owner, state, and what it acts on.'],
-  ['definitions', 'Every definition the program has made, in the order made.'],
-  ['entry', 'What the entry acts on: its kind, name and fields.'],
-  ['file', 'The file being read or run now.'],
-  ['files', "Each file's comment marker, argument name, indent, variables and shared names."],
-  ['flag', "The kernel's flags, by name."],
-  ['language', "The kernel's languages, by name."],
-  ['mode', "'running', 'checking' or 'reloading'."],
-  ['modifier', "The kernel's modifiers, by name."],
-  ['program', "The program's folder."],
-  ['shared', 'Shared values, keyed by (file, name).'],
-  ['statement', "The kernel's statements, by name."],
-  ['store', "A library's own state, by name: the same dict each time."],
-  ['variables', "This file's variables (or a def's own, while it runs)."],
-];
-const KERNEL_HELP = Object.fromEntries(PYTHON_KERNEL);
-
-// What a language's `does` body acts on: self["entry"][FIELD] (README, Writing an Entry).
-const ENTRY_FIELDS = [
-  ['kind', 'kind', "'language', 'flag', 'modifier' or 'statement'."],
-  ['definition', 'definition', 'The definition the language, flag or modifier acts on.'],
-  ['template', 'template', "The definition's body, without its common indentation; argument places are marked in it."],
-  ['values', 'values', "The arguments, in order: their values, or their words for a definition that keeps them."],
-  ['fill', 'fill(${1:template}, ${2:values})', 'fill(template, values): the template with each argument place filled in with its value, as text.'],
-  ['body', 'body', "The template filled in with the values as text; the definition's value when a language's does ends, unless it gives back another."],
-  ['as written', 'as written', "True when the definition keeps its arguments' words."],
-  ['in place', 'in place', "True when the definition is an entry's does: it runs where the entry acts."],
-  ['name', 'name', 'The name after a modifier.'],
-  ['scope', 'scope', 'A list, empty at first, of the files or folders a statement makes read first for the rest of its does and the lines under it.'],
-];
-// What a hook cycle carries: self["cycle"][FIELD].
-const CYCLE_FIELDS = [
-  ['name', 'name', "The cycle: 'file', 'line', 'define', 'call', 'body' or 'scope'."],
-  ['phase', 'phase', "The phase: 'start', 'body', 'end' or 'error'."],
-  ['text', 'text', 'The text of the line or definition the cycle acts on.'],
-  ['definition', 'definition', 'The definition the cycle acts on, when there is one.'],
-  ['variable', 'variable', "On a define cycle for a name line, the name being defined; a definition line has 'definition' instead."],
-  ['file', 'file', 'The file the cycle runs in.'],
-  ['owner', 'owner', 'The entry whose hook is running: file/name, like local_time/timed.'],
-  ['state', 'state', 'Scratch space for one hook to pass values from start to end: self["cycle"]["state"][owner].'],
-  ['error', 'error', 'The exception in an error phase, then re-raised.'],
-  ['depth', 'depth', 'How many calls of this cycle are open.'],
-];
-
-// Known values in a hook body, and what their fields are. `DEFINITION` is the
-// definition from `self["cycle"]["definition"]`; its modes are what a compiled
-// build keeps, so a library sets those rather than relying on a local function.
-const PYTHON_OBJECTS = {
-  ENTRY: ENTRY_FIELDS,
-  CYCLE: CYCLE_FIELDS,
-  DEFINITION: [
-    ['visibility', 'visibility', "'everywhere' (the default) or 'file'. A compiled build restores `seen_by` from this, so set it as well as `seen_by`."],
-    ['seen_by', 'seen_by', 'A function `file → bool`: whether a line read from `file` may use this definition. File-only visibility is `lambda file: file == DEFINITION.file`; set `visibility` too for compiled builds.'],
-    ['pattern_mode', 'pattern_mode', "'readable' or 'regex'; a compiled build rebuilds `read_pattern` from this."],
-    ['argument_mode', 'argument_mode', "'values', 'written' or 'kept'; a compiled build rebuilds `read_argument` from this."],
-    ['source', 'source', 'The definition pattern as written, e.g. `A0 is A1`.'],
-    ['language', 'language', "The body's language: `def`, `python`, `html`, ..."],
-    ['file', 'file', 'The `.def` file it was written in, or None for a typed-in definition.'],
-    ['flags', 'flags', 'Flags from the definition line, e.g. `{"written": None}`.'],
-    ['body', 'body', 'The body lines, with arguments replaced by slots.'],
-    ['patterns', 'patterns', 'The compiled regexes for its patterns.'],
-    ['hooks', 'hooks', 'Hooks on this definition: cycle, phase, definition and owner.'],
-    ['in_place', 'in_place', 'True for an entry’s `does`: it runs where the entry acts.'],
-    ['python', 'python', 'True when its body language is Python.'],
-    ['reads_values', 'reads_values', 'Whether its arguments are read as expressions, for their values.'],
-    ['read_pattern', 'read_pattern', 'The function that reads a pattern; a compiled build rebuilds it from `pattern_mode`.'],
-    ['read_argument', 'read_argument', 'The function that reads an argument; a compiled build rebuilds it from `argument_mode`.'],
-    ['add_patterns', 'add_patterns(${1:source}, ${2:argument_name})', 'Adds another def line to this definition; stacked lines share one body.'],
-    ['add_line', 'add_line(${1:line})', 'Adds a line to the definition body.'],
-    ['matches', 'matches(${1:text})', 'Matches text against its patterns.'],
-  ],
-};
-
-// The known field under the cursor in `DEFINITION.visibility` or `ENTRY["body"]`, or null.
-function objectFieldAt(line, column) {
-  for (const [name, fields] of Object.entries(PYTHON_OBJECTS)) {
-    for (const [re, quoted] of [
-      [new RegExp('\\b' + escapeRegex(name) + '\\s*\\.\\s*(\\w+)', 'g'), false],
-      [new RegExp('\\b' + escapeRegex(name) + '\\s*\\[\\s*(["\'])([^"\']+)\\1\\s*\\]', 'g'), true],
-    ]) {
-      for (const m of line.matchAll(re)) {
-        const field = m[quoted ? 2 : 1];
-        const start = m.index + m[0].lastIndexOf(field);
-        if (start <= column && column < start + field.length) {
-          return { object: name, field, start, end: start + field.length,
-            label: quoted ? `${name}["${field}"]` : `${name}.${field}`,
-            documentation: (fields.find(f => f[0] === field) || [])[2] };
-        }
-      }
-    }
-  }
-  return null;
-}
-
-// A field under the cursor in `self["entry"]["body"]` or `self["cycle"]["state"]`.
-function selfFieldAt(line, column) {
-  const re = /\bself\s*\[\s*(["'])([^"']+)\1\s*\]\s*\[\s*(["'])([^"']+)\3\s*\]/g;
-  for (const m of line.matchAll(re)) {
-    const object = m[2];
-    const fields = object === 'entry' ? ENTRY_FIELDS : object === 'cycle' ? CYCLE_FIELDS : null;
-    if (!fields) continue;
-    const field = m[4];
-    const second = m[0].indexOf('[', m[0].indexOf(']') + 1);
-    const start = m.index + m[0].indexOf(field, second);
-    if (start <= column && column < start + field.length) {
-      return { object: `self["${object}"]`, field, start, end: start + field.length,
-        label: `self["${object}"]["${field}"]`,
-        documentation: (fields.find(f => f[0] === field) || [])[2] };
-    }
-  }
-  return null;
-}
-
-// The bare `self` under the cursor in a Python body, before or after its keys.
-function pythonSelfAt(line, column) {
-  // `self` inside text is text, not the interpreter.
-  let quote = null;
-  for (let i = 0; i < column; i++) {
-    const ch = line[i];
-    if (quote) {
-      if (ch === '\\') i++;
-      else if (ch === quote) quote = null;
-    } else if (ch === '"' || ch === "'") quote = ch;
-  }
-  if (quote) return null;
-  for (const m of line.matchAll(/\bself\b/g)) {
-    if (m.index <= column && column < m.index + m[0].length) {
-      return { start: m.index, end: m.index + m[0].length };
-    }
-  }
-  return null;
-}
-
-// The kernel key under the cursor in `self["KEY"]`, or null.
-function selfKeyAt(line, column) {
-  for (const m of line.matchAll(/\bself\[\s*(?:(['"])(\w+)\1|(\w+))/g)) {
-    const key = m[2] || m[3];
-    const start = m.index + m[0].indexOf(key);
-    if (start <= column && column < start + key.length) return { key, start, end: start + key.length };
-  }
-  return null;
-}
-
-const PYTHON_HELPERS = [
-  ['self', 'self', 'The interpreter: self.run, self.say, self.variables, ...'],
-  ['number', 'number(${1:value})', 'The value as a number, or an error.'],
-  ['parse_number', 'parse_number(${1:text})', 'The text as a number, or None.'],
-  ['as_text', 'as_text(${1:value})', 'The value as text a person reads (what `say` prints).'],
-  ['as_code', 'as_code(${1:value})', 'The value written as def-lang code, to put in text for self.run.'],
-  ['Code', 'Code(${1:text})', 'Marks text as code, so another language puts it in without escaping it.'],
-  ['DefException', 'DefException(${1:message})', 'Raise it to stop with a def-lang error.'],
-];
-// A language's `does` body works on self["entry"]; these replace the old BODY/VAR/fill
-// names, which the interpreter no longer gives to a body.
-const LANGUAGE_HELPERS = [
-  ['self["entry"]', 'self["entry"]', 'What the definition acts on: its kind, definition, template, values, fill, body and flags.'],
-  ['self["entry"]["definition"]', 'self["entry"]["definition"]', 'The definition whose body is running.'],
-  ['self["entry"]["template"]', 'self["entry"]["template"]', "The definition's body, with argument places marked in it."],
-  ['self["entry"]["values"]', 'self["entry"]["values"]', 'The argument values, in order (or their words for a def that keeps them).'],
-  ['self["entry"]["fill"]', 'self["entry"]["fill"](${1:template}, ${2:values})', 'Fills the argument places in a template with values, as text.'],
-  ['self["entry"]["body"]', 'self["entry"]["body"]', 'The template filled in with the values; the definition’s value unless its does gives another.'],
-  ['self["entry"]["as written"]', 'self["entry"]["as written"]', "True when the definition keeps its arguments' words."],
-  ['self["entry"]["in place"]', 'self["entry"]["in place"]', "True when an entry's does runs where it acts, in the caller's variables."],
+  ['shared', 'shared ${1:name} is ${2:value}', 'A name the words of this file share while the app runs: `shared visits is 0`. Another file takes it with `use visits from FILE`.'],
 ];
 
 const snippetText = text => text.replace(/[$}\\]/g, ch => '\\' + ch);
 
-// A def's pattern as parts: [{ text } | { argument: 'A0' }], with `(A0: regex)` as A0.
+// A def's pattern as parts: [{ text } | { argument: 'A0' }].
 function patternParts(pattern, argumentName = 'A') {
   const parts = [];
-  const argument = new RegExp('\\(\\s*(' + escapeRegex(argumentName) + '\\d+)\\s*:|(' + escapeRegex(argumentName) + '\\d+)', 'g');
+  const argument = new RegExp('(' + escapeRegex(argumentName) + '\\d+)', 'g');
   let at = 0;
   let m;
   while ((m = argument.exec(pattern))) {
     if (m.index > at) parts.push({ text: pattern.slice(at, m.index) });
-    parts.push({ argument: m[1] || m[2] });
+    parts.push({ argument: m[1] });
     at = m.index + m[0].length;
-    if (m[1]) { // skip the regex of a restricted argument, up to its closing bracket
-      let depth = 1;
-      while (at < pattern.length && depth) { if (pattern[at] === '(') depth++; else if (pattern[at] === ')') depth--; at++; }
-    }
-    argument.lastIndex = at;
   }
   if (at < pattern.length) parts.push({ text: pattern.slice(at) });
   return parts;
@@ -1708,7 +1220,7 @@ function defSnippet(def) {
   return { label: def.pattern, insert, filter, leading };
 }
 
-// The .def files and libraries `use ` can name from `file`: ['bmi', 'def/bmi', 'core', 'web/server', ...].
+// The .def files and libraries `use ` can name from `file`: ['bmi', 'components/nav', 'lib/math', ...].
 function importNames(file) {
   const names = new Set();
   const here = path.dirname(file);
@@ -1718,7 +1230,7 @@ function importNames(file) {
     try { entries = fs.readdirSync(folder, { withFileTypes: true }); } catch { return; }
     for (const entry of entries) {
       if (entry.isDirectory()) {
-        if (depth > 0 && !entry.name.startsWith('.') && entry.name !== 'libraries' && entry.name !== 'node_modules') defsIn(path.join(folder, entry.name), depth - 1, prefix + entry.name + '/');
+        if (depth > 0 && !entry.name.startsWith('.') && entry.name !== 'node_modules') defsIn(path.join(folder, entry.name), depth - 1, prefix + entry.name + '/');
       } else if (entry.name.endsWith('.def')) {
         const full = path.join(folder, entry.name);
         if (full !== file && entry.name !== startOf(folder)) names.add(prefix + entry.name.slice(0, -4));
@@ -1727,51 +1239,35 @@ function importNames(file) {
   };
   defsIn(here, 0, '');
   defsIn(program, 3, '');
-  const library = (name, folder) => {
-    names.add(name);
-    let files = [];
-    try { files = fs.readdirSync(folder); } catch { return; }
-    for (const f of files) if (f.endsWith('.def') && f !== startOf(folder)) names.add(name + '/' + f.slice(0, -4));
-  };
-  let copies = [];
-  try { copies = fs.readdirSync(path.join(program, 'libraries')); } catch {}
-  for (const name of copies) if (fs.existsSync(path.join(program, 'libraries', name, 'library.toml'))) library(name, path.join(program, 'libraries', name));
-  for (const entry of listedLibraries(program)) {
-    const folder = libraryFolder(program, entry.name);
-    if (folder) library(entry.name, folder);
-  }
-  // a library's file can use the libraries next to its own
-  if (fs.existsSync(path.join(here, 'library.toml'))) {
-    for (const name of fs.readdirSync(path.dirname(here))) {
-      const folder = path.join(path.dirname(here), name);
-      if (folder !== here && fs.existsSync(path.join(folder, 'library.toml'))) library(name, folder);
-    }
+  // the packages its package needs, by the names its `needs ... as NAME` lines give
+  const owner = packageOf(file, packagesFor(file));
+  for (const [i, pkg] of ((owner && owner.needs) || []).entries()) {
+    names.add(owner.names[i]);
+    defsIn(pkg.folder, 3, owner.names[i] + '/');
   }
   return [...names].sort();
 }
 
-// The def or entry field whose body holds `line` (Python or def-lang), or null.
+// The def or entry field whose body holds `line`, or null.
 function bodyOwner(index, line) {
   if (index.entryBodies && index.entryBodies.has(line)) return index.entryBodies.get(line);
   let n = line;
   while (n > 0 && (/^\s/.test(index.lines[n]) || !index.lines[n].trim())) n--;
   if (n === line) return null;
-  if (/^language\s/.test(index.lines[n])) return { language: true };
   return index.defs.find(d => d.line === n) || null;
 }
 
 // The language of the body that line `n` is in, when it is another language than
-// def-lang (html, css, javascript, python, ...); else null.
+// def-lang (c, html, css, javascript, ...); else null.
 function bodyLanguageAt(index, n) {
-  if (!index.pythonLines.has(n)) return null;
+  if (!index.bodyLines.has(n)) return null;
   const owner = bodyOwner(index, n);
-  if (!owner) return null;
-  return owner.language === true ? 'python' : owner.language || null;
+  return owner && owner.language || null;
 }
 
 // What to suggest at `column` of line `n`: [{ label, kind, insert, filter, detail, documentation, sort }].
-// kind: statement | phrase | follow | variable | flag | language | import | python.
-function completionsAt(index, n, column, indexes, languages = new Set(['python'])) {
+// kind: statement | phrase | follow | variable | import.
+function completionsAt(index, n, column, indexes) {
   const line = index.lines[n] || '';
   const before = line.slice(0, column);
   const items = [];
@@ -1788,84 +1284,16 @@ function completionsAt(index, n, column, indexes, languages = new Set(['python']
   };
   const add = (kind, label, insert, documentation = '', more = {}) => {
     const filter = more.filter || label;
-    const start = more.start ?? (kind === 'python' || (kind === 'variable' && index.pythonLines.has(n)) ? before.search(/\w*$/) : startOf(filter));
+    const start = more.start ?? startOf(filter);
     items.push({ kind, label, insert, filter, start, detail: more.detail || '', documentation, sort: more.sort || '5' });
   };
 
-  // a Python body (or a `language` runner)
-  if (index.pythonLines.has(n)) {
-    const owner = bodyOwner(index, n);
-    // an HTML, CSS, JavaScript ... body: that language's own editor support, not ours
-    if (owner && owner.language !== true && owner.language !== 'python') return [];
-    // fields of a known value in a hook, e.g. `DEFINITION.visibility`
-    const member = /\b(\w+)\s*\.\s*\w*$/.exec(before);
-    const fields = member && PYTHON_OBJECTS[member[1]];
-    if (fields) {
-      const start = before.search(/\w*$/);
-      for (const [label, insert, doc] of fields) add('python', label, insert, doc, { sort: '0', start });
-      return items;
-    }
-    // `self["entry"]["FIELD"]` / `self["cycle"]["FIELD"]`, or `ENTRY["FIELD"]`
-    const nested = /\bself\s*\[\s*(['"])(entry|cycle)\1\s*\]\s*\[\s*(['"]?[^'"\]]*)$/.exec(before);
-    const bracket = nested || /\b(\w+)\s*\[\s*(['"]?[^'"\]]*)$/.exec(before);
-    if (bracket) {
-      const object = nested ? nested[2] : bracket[1];
-      const fields = nested ? (object === 'entry' ? ENTRY_FIELDS : CYCLE_FIELDS)
-        : Object.prototype.hasOwnProperty.call(PYTHON_OBJECTS, object) ? PYTHON_OBJECTS[object] : null;
-      if (fields) {
-        const quote = (nested ? nested[3] : bracket[2]) || '';
-        const after = line.slice(column);
-        const keyStart = column - (/[^'"\]\s]*$/.exec(before)?.[0].length || 0);
-        for (const [label, , doc] of fields) {
-          let insert = quote ? label + quote : `"${label}"`;
-          if (!/^\s*(?:['"])?\s*\]/.test(after)) insert += ']';
-          add('python', label, insert, doc, { sort: '0', start: keyStart });
-        }
-        return items;
-      }
-    }
-    // `self["KEY"]`: the kernel's tree (entry bodies use these more than methods)
-    if (/\bself\[\s*(?:['"]?\w*)$/.test(before)) {
-      const quote = /self\[\s*(['"])/.exec(before)?.[1] || '';
-      const after = line.slice(column);
-      const keyStart = column - (/\w*$/.exec(before)?.[0].length || 0);
-      for (const [label, doc] of PYTHON_KERNEL) {
-        let insert = quote ? label + quote : `"${label}"`;
-        if (!/^\s*(?:['"])?\s*\]/.test(after)) insert += ']';
-        add('python', label, insert, doc, { sort: '0', start: keyStart });
-      }
-      return items;
-    }
-    if (/\bself\.\w*$/.test(before)) {
-      for (const [label, insert, doc] of PYTHON_SELF) add('python', label, insert, doc);
-      return items;
-    }
-    // an open text has no def-lang completions; a finished ["key"] does
-    if ((before.match(/"/g) || []).length % 2 || (before.match(/'/g) || []).length % 2) return [];
-    for (const [label, insert, doc] of PYTHON_HELPERS) add('python', label, insert, doc);
-    if (owner && owner.language === true) for (const [label, insert, doc] of LANGUAGE_HELPERS) add('python', label, insert, doc);
-    else if (owner) for (const p of patternParts(owner.pattern, owner.argumentName)) if (p.argument) add('variable', p.argument, p.argument, 'An argument of this def: its value' + (owner.flags.has('as written') ? ', as written (its words)' : ''), { sort: '0' });
-    return items;
-  }
-  if (index.htmlLines.has(n) || isComment(index, n)) return [];
+  // a body in another language (C, HTML, ...) has that language's own editor support
+  if (index.bodyLines.has(n) || index.htmlLines.has(n) || isComment(index, n)) return [];
   if ((maskStrings(before).match(/"/g) || []).length % 2) return []; // inside text
 
   const text = before.trimStart();
-  let m;
-  if ((m = /^def\s+((?:(?:as\s+written|regex|\w+)\s+)*)\w*$/.exec(text)) && [...m[1].trim().split(/\s+/)].every(w => !w || w === 'as' || w === 'written' || w === 'regex' || languages.has(w))) {
-    const used = m[1];
-    if (!/as\s+written/.test(used)) add('flag', 'as written', 'as written ', FLAG_HELP['as written'], { sort: '0' });
-    if (!/\bregex\b/.test(used)) add('flag', 'regex', 'regex ', FLAG_HELP.regex, { sort: '1' });
-    if (!used.split(/\s+/).some(w => languages.has(w))) for (const name of languages) add('language', name, name + ' ', `The body is written in ${name}.`, { sort: '2' });
-    return items;
-  }
-  if (/^def\s/.test(text)) return [];
-  // the body language of an entry, or of one of its hooks: every declared language
-  if (/^does\s+in\s+\w*$/.test(text) || /^hook\s+(?:\w+\s+){2}in\s+\w*$/.test(text)) {
-    const start = before.length - text.length + text.search(/\w*$/);
-    for (const name of languages) add('language', name, name, `The body is written in ${name}.`, { sort: '2', start });
-    return items;
-  }
+  if (/^def\s/.test(text)) return []; // a new phrase is being written
   if (/^use\s+\S*$/.test(text) || /^use\s+.+\s+from\s+\S*$/.test(text)) {
     for (const name of importNames(index.file)) add('import', name, name, '', { detail: 'use' });
     return items;
@@ -1880,7 +1308,7 @@ function completionsAt(index, n, column, indexes, languages = new Set(['python']
   const seen = new Set();
   for (const other of visible) {
     for (const def of other.defs) {
-      if (def.keywords === 0 || (def.flags && def.flags.has('regex'))) continue;
+      if (def.keywords === 0) continue;
       const snippet = defSnippet(def);
       if (!snippet.filter || seen.has(snippet.label)) continue;
       // `A0 is A1`: only after something is typed
@@ -1913,15 +1341,15 @@ function collapseSpaces(content) {
 }
 
 // The formatted text of a .def file. What it changes, and why it is safe:
-// - tabs at the start of a line become `indent` spaces (a tab is one level, as in the engine);
+// - tabs at the start of a line become `indent` spaces (a tab is one level, as in the compiler);
 // - in a def-lang line, runs of spaces between words become one, outside "text"
-//   (patterns read words split by spaces; def lines keep their spaces: a regex may need them);
-// - a body in another language (Python, HTML, ...) moves as a whole to one level under
-//   its def, keeping its own layout (the engine strips a body's common indentation),
+//   (patterns read words split by spaces; def lines keep their spaces);
+// - a body in another language (HTML, CSS, ...) moves as a whole to one level under
+//   its def, keeping its own layout (the compiler strips a body's common indentation),
 //   or formatted by that language's formatter (formatTextWith);
 // - trailing spaces go, empty lines collapse to one, and the file ends with one newline.
-// A line whose width isn't a whole number of levels is left as it is (the engine says why).
-function formatText(text, languages = new Set(['python'])) {
+// A line whose width isn't a whole number of levels is left as it is (the compiler says why).
+function formatText(text, languages = new Set()) {
   return render(formatParts(text, languages), new Map());
 }
 
@@ -1948,7 +1376,8 @@ function formatParts(text, languages) {
   const indent = 4; // spaces in a level; a tab is one level
   const comment = '//';
   let body = null;
-  let bodyLanguage = null; // after a def or language line: the language of its body, or null (def-lang)
+  let bodyLanguage = null; // after a word in another language (html, css, ...): that language, or null
+  let entry = false; // under an entry: its lines (hooks in C or def-lang) stay as they are
   const lead = line => line.slice(0, line.length - line.trimStart().length);
   const width = line => [...lead(line)].reduce((n, c) => n + (c === '\t' ? indent : 1), 0);
   for (const raw of lines) {
@@ -1962,20 +1391,12 @@ function formatParts(text, languages) {
     if (!line) { parts.push({ line: '' }); continue; }
     const content = line.trim();
     if (indented && bodyLanguage) { body = { body: [line], language: bodyLanguage, indent }; continue; }
+    if (indented && entry) { parts.push({ line }); continue; }
     if (!indented) {
-      bodyLanguage = null;
-      let m;
-      if ((m = /^def\s+(.*)$/.exec(content))) {
-        let rest = m[1], f;
-        for (;;) {
-          if ((f = FLAG.exec(rest))) rest = rest.slice(f[0].length);
-          else if (!bodyLanguage && (f = /^(\w+)\s+/.exec(rest)) && languages.has(f[1])) { bodyLanguage = f[1]; rest = rest.slice(f[0].length); }
-          else break;
-        }
-        parts.push({ line: content });
-        continue;
-      }
-      if (LANGUAGE_LINE.test(content)) { bodyLanguage = 'python'; parts.push({ line: content }); continue; }
+      const parsed = parseDefinitionLine(content, languages);
+      bodyLanguage = parsed && !['def', 'machine'].includes(parsed.language) ? parsed.language : null;
+      entry = ENTRY_LINE.test(content);
+      if (parsed || entry) { parts.push({ line: content }); continue; }
     }
     if (width(line) % indent) { parts.push({ line }); continue; } // not a whole level: as it is
     const shown = content.startsWith(comment) ? content : collapseSpaces(content);
@@ -2022,7 +1443,7 @@ function render(parts, formatted) {
 const COMPILER_HELP = {
   def: 'A word written in def-lang: the lines under it are its body, and the last line that has a value gives the word its value.',
   machine: 'A word with a body in C. Under it, one `given KINDS, gives KIND` line for each kind of value it takes, and under that its C. The first version that fits runs.',
-  naming: 'In front of a `machine`: A0 is the name of a variable. The word gets the name as a text, and the name gets what the word gives (`give weight`).',
+  naming: 'In front of a `machine` or `def`: its first place takes the name of a variable, and the variable gets what the word gives (`NAME is VALUE`).',
   cshared: 'C that the words of this library share: helpers, includes, types.',
   use: '`use FILE`: the lines of this file are read with the words and entries of FILE, not with what FILE uses in turn.',
   given: 'The kinds of value this version of the word takes, one for each argument, in order. The first version whose kinds fit runs.',
@@ -2043,7 +1464,7 @@ const COMPILER_HELP = {
 };
 const KIND_WORDS = new Set(['value', 'int', 'float', 'text', 'list', 'table', 'bool', 'range', 'nothing']);
 // The compiler word under the cursor on a line of a library file, or null:
-// { word, start, end }. Definition words start a line (after beside and naming), `cshared`
+// { word, start, end }. Definition words start a line (after naming), `cshared`
 // is a line of its own, `given` lines and `for NAME in ...` lines are one level in,
 // and the C below them (two levels in) has no compiler words.
 function compilerWordAt(text, character) {
@@ -2065,8 +1486,8 @@ function compilerWordAt(text, character) {
     const oneIn = /^( {4}|\t)$/.test(indent);
     if (indent === '') { // a definition line
       if (w === 'cshared') return text.trim() === 'cshared' ? hit : null;
-      if (['def', 'machine', 'use'].includes(w)) return before.every(x => x === 'beside' || x === 'naming') && (w !== 'use' || before.length === 0) ? hit : null;
-      if (w === 'beside' || w === 'naming') return before.every(x => x === 'beside' || x === 'naming') ? hit : null;
+      if (['def', 'machine', 'use'].includes(w)) return before.every(x => x === 'naming') && (w !== 'use' || before.length === 0) ? hit : null;
+      if (w === 'naming') return before.every(x => x === 'naming') ? hit : null;
       return null;
     }
     if (!oneIn) return null;
@@ -2080,7 +1501,7 @@ function compilerWordAt(text, character) {
 }
 
 // The entry word under the cursor on a line: a modifier or language at the start of a definition
-// (`beside ccode A0 - A1`, `naming machine A0 is A1`), a statement (`cshared`), or a flag one level in
+// (`naming machine NAME is VALUE`), a statement (`cshared`), or a flag one level in
 // (`for OP in > <`), declared by `modifier`, `language`, `statement` or `flag` in a library.
 // { entry, start, end }, the entry being { kind, name, file, line }.
 function entryWordAt(text, column, indexes, files) {
@@ -2291,7 +1712,7 @@ function colorsIn(index, indexes, order) {
     }
   });
   index.lines.forEach((text, line) => {
-    if (isComment(index, line) || index.pythonLines.has(line) || index.htmlLines.has(line) || /^\s*(def|machine)\s/.test(text)) return;
+    if (isComment(index, line) || index.bodyLines.has(line) || index.htmlLines.has(line) || /^\s*(def|machine)\s/.test(text)) return;
     for (const m of text.matchAll(/[\p{L}][\p{L}\p{N}_]*/gu)) {
       if (!COLOR_NAMES[m[0].toLowerCase()] && !entries.some(e => e.name === m[0])) continue;
       if (found.some(f => f.line === line && f.start <= m.index && m.index < f.end)) continue;
@@ -2397,10 +1818,10 @@ module.exports = {
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,
   COMPILER_HELP, compilerWordAt,
-  FLAG_HELP, flagAt, KEY_HELP, keyAt, KERNEL_HELP, selfKeyAt, selfFieldAt, pythonSelfAt, PYTHON_OBJECTS, objectFieldAt, flagWarnings, wrapsOnLine,
+  KEY_HELP, keyAt, wrapsOnLine,
   indexText, findDefinitions, findEntry, findVariable, findLinks, sourceOf, headerOf, descriptionOf, splitDescription, readableToRegex,
-  appFolder, startOf, filesIn, packageWordAt, packageTarget, PACKAGE_HELP, packageWords, packageFolder, programFolder, libraryFolder, linkedFolders, listedLibraries, globalFolder, resolveImport, resolveImports, libraryFiles, packagesFor, packageOf, visibleIndexes, templateExpressionAt, wordAt, phrasesIn, defOrder, orderStarts, structureAt,
+  appFolder, startOf, filesIn, packageWordAt, packageTarget, PACKAGE_HELP, packageWords, packageFolder, programFolder, resolveImport, resolveImports, libraryFiles, packagesFor, packageOf, visibleIndexes, wordAt, phrasesIn, defOrder, orderStarts, structureAt,
   completionsAt, defSnippet, patternParts, importNames, formatText, formatTextWith, bodyLanguageAt,
-  variableNames, variablesIn, languageNames, findLanguage, isComment, apiRoutes, viewPaths, htmlReferenceAt, resolveHtmlReference,
+  variableNames, variablesIn, languageNames, findLanguage, isComment, htmlReferenceAt, resolveHtmlReference,
   referencesForPhrase, referencesForVariable, referencesForWord, referencesForHtml,
 };

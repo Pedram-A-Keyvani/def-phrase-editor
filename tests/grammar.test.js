@@ -14,48 +14,31 @@ const bodyOf = line => bodies.filter(([, begin]) => begin.test(line)).map(([lang
 
 test('a definition line opens a body in its language', () => {
   for (const [line, language] of [
-    ['python count of A0', 'python'],
-    ['python[written] for each A0 in A1 : A2', 'python'],
-    ['python[written, later] cache A0', 'python'],
-    ['python[regex] (A0: \\d+) dollars', 'python'],
-    ['verbatim python set A0 to A1', 'python'],
-    ['internal shared python[written] repeat A0 times : A1', 'python'],
     ['html site page', 'html'],
-    ['css[written] site style', 'css'],
+    ['css[inside page] site style', 'css'],
     ['javascript web script', 'javascript'],
-    ['rust double A0', 'rust'],
-    ['def python count of A0', 'python'],
-    ['def as written python A0 is A1', 'python'],
+    ['naming sql NAME from TABLE', 'sql'],
   ]) assert.deepEqual(bodyOf(line), [language], line);
 });
 
 test('a C word opens C bodies under its given lines, and cshared opens C', () => {
-  const ccode = new RegExp(grammar.repository['ccode-def'].begin);
-  for (const line of ['ccode A0 + A1', 'beside ccode A0 - A1', 'naming ccode give A0', 'ccode a new table'])
-    assert.ok(ccode.test(line), line);
-  for (const line of ['def A0 squared', 'say ccode', '    ccode A0', '// ccode A0 + A1']) assert.ok(!ccode.test(line), line);
+  const machine = new RegExp(grammar.repository['machine-def'].begin);
+  for (const line of ['machine A + B', 'naming machine give NAME', 'machine a new table'])
+    assert.ok(machine.test(line), line);
+  for (const line of ['def NUMBER squared', 'say machine', '    machine A', '// machine A + B']) assert.ok(!machine.test(line), line);
   assert.ok(new RegExp(grammar.repository['cshared-block'].begin).test('cshared'));
-  const given = new RegExp(grammar.repository['ccode-def'].patterns[0].match);
-  assert.ok(given.test('    given int, int, gives bool'));
-  assert.ok(!given.test('        return A0 > A1;'));
-  assert.equal(grammar.repository['ccode-def'].patterns[1].patterns[0].include, 'source.c');
+  const given = new RegExp(grammar.repository['machine-def'].patterns[0].match);
+  assert.ok(given.test('    given int, int gives bool'));
+  assert.ok(!given.test('        return A > B;'));
 });
 
 test('a def-lang line opens no body in another language', () => {
   const def = new RegExp(grammar.repository.def.match);
-  for (const line of ['def say A0', 'def[written] repeat A0 times : A1', 'internal def the secret',
-    'def a page about python', 'say python', 'shared port is 8000', 'use core', '// python is a comment',
-    'pythonic A0', 'language python', '    python A0']) assert.deepEqual(bodyOf(line), [], line);
-  for (const line of ['def say A0', 'def[written] repeat A0 times : A1', 'internal def the secret'])
+  for (const line of ['def say TEXT', 'def[inside boxes] COUNT pairs', 'naming def NAME becomes its name',
+    'def a page about html', 'say html', 'shared port is 8000', 'use lib/math', '// html is a comment',
+    'htmlish TEXT', 'language html', '    html TEXT']) assert.deepEqual(bodyOf(line), [], line);
+  for (const line of ['def say TEXT', 'def[inside boxes] COUNT pairs', 'naming def NAME becomes its name'])
     assert.ok(def.test(line), line);
-});
-
-test('a definition with a modifier in front has a Python body', () => {
-  const text = ['verbatim python set A0 to A1', '    import re', 'say 1'].join('\n');
-  const index = lib.indexText('main.def', text, new Set(['python']));
-  assert.deepEqual([...index.definitionLines], [0]);
-  assert.deepEqual([...index.pythonLines], [1]);
-  assert.equal(index.defs[0].pattern, 'set A0 to A1');
 });
 
 // every definition in another language in the libraries next to this folder
@@ -80,7 +63,7 @@ test('every such line in the libraries is recognized', { skip: !fs.existsSync(LI
 
 test('machine words, with flags in brackets, open C bodies too', () => {
   const machine = new RegExp(grammar.repository['machine-def'].begin);
-  for (const line of ['machine A * B', 'beside machine A = B', 'looser machine A then B', 'machine[for SIGN in [>=, >, <=, <]] A SIGN B'])
+  for (const line of ['machine A * B', 'naming machine NAME is VALUE', 'machine[block BODY] repeat COUNT times BODY', 'machine[for SIGN in [>=, >, <=, <]] A SIGN B'])
     assert.ok(machine.test(line), line);
   assert.equal(grammar.repository['machine-def'].patterns[1].patterns[0].include, 'source.c');
 });
@@ -88,11 +71,12 @@ test('machine words, with flags in brackets, open C bodies too', () => {
 test('a hook with a name is def-lang, one without is C', () => {
   const named = new RegExp(grammar.repository['named-hook-line'].begin);
   const c = new RegExp(grammar.repository['on-line'].begin);
-  for (const line of ['    hook define WORD', '    hook line LINE', '    hook body BODY']) {
+  for (const line of ['    hook define WORD', '    hook line LINE', '    hook body WORD']) {
     assert.ok(named.test(line), line);
     assert.ok(!c.test(line), line);
   }
-  assert.ok(c.test('    hook define') && !named.test('    hook define'));
+  for (const moment of ['define', 'body', 'line', 'read', 'lines', 'done', 'command'])
+    assert.ok(c.test('    hook ' + moment) && !named.test('    hook ' + moment), moment);
   assert.deepEqual(grammar.repository['named-hook-line'].patterns, [{ include: '#expression' }]);
   assert.ok(new RegExp(grammar.repository['words-line'].match).test('    words for NAMES in ITEMS'));
 });

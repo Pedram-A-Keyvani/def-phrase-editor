@@ -122,21 +122,13 @@ async function explain(document, position) {
 
 async function lookup(document, position) {
   const line = document.lineAt(position.line).text;
-  let text = line;
-  let shift = 0;
-  if (document.languageId === 'html') {
-    if (!lib.packageFolder(document.uri.fsPath)) return null;
-    const inside = lib.templateExpressionAt(line, position.character);
-    if (!inside) return null;
-    text = inside.text;
-    shift = inside.start;
-  }
+  const text = line;
   const all = await indexes(document);
   const current = all.find(i => i.file === document.uri.fsPath);
   // comments (descriptions and examples) get no hover, underline or Ctrl+click
   if (current && lib.isComment(current, position.line)) return null;
   if (current && current.htmlLines.has(position.line)) {
-    // in a view's HTML: {name}, api="/api/x", loads="/api/x", href="/x", def="name"
+    // in a view's HTML: {name}, def="name"
     const reference = lib.htmlReferenceAt(line, position.character);
     if (!reference) return null;
     const targets = lib.resolveHtmlReference(reference, document.uri.fsPath, all);
@@ -144,28 +136,18 @@ async function lookup(document, position) {
     const where = new vscode.Range(position.line, reference.start, position.line, reference.end);
     return { all, html: reference, targets, range: where, solid: [where], dotted: [] };
   }
-  if (current && current.pythonLines.has(position.line)) return null;
+  if (current && current.bodyLines.has(position.line)) return null;
 
-  // the language of a def line (def html ...): where that language is declared
-  if (/^def\s/.test(line)) {
-    const word = lib.wordAt(line, position.character);
-    const declared = word && lib.languageNames([...texts.values(), document.getText()]).has(word.text) && lib.findLanguage(word.text, all);
-    if (declared) {
-      const where = new vscode.Range(position.line, word.start, position.line, word.start + word.text.length);
-      return { all, html: { kind: 'language', value: word.text }, targets: [{ ...declared, label: 'the language' }], range: where, solid: [where], dotted: [] };
-    }
-  }
-
-  const range = (start, end) => new vscode.Range(position.line, shift + start, position.line, shift + end);
+  const range = (start, end) => new vscode.Range(position.line, start, position.line, end);
   // only the defs this file sees, as the compiler says
   const visible = await visibleTo(document, all);
   // a word a library declares with `modifier`, `language`, `statement` or `flag`: its declaration
-  const entryWord = document.languageId === 'def-lang' && lib.entryWordAt(text, position.character - shift, visible, lib.filesNamed(document.getText(), document.uri.fsPath));
+  const entryWord = document.languageId === 'def-lang' && lib.entryWordAt(text, position.character, visible, lib.filesNamed(document.getText(), document.uri.fsPath));
   if (entryWord) return { all, hits: [{ ...entryWord.entry }], range: range(entryWord.start, entryWord.end), solid: [range(entryWord.start, entryWord.end)], dotted: [] };
-  const hits = lib.findDefinitions(text, position.character - shift, visible);
+  const hits = lib.findDefinitions(text, position.character, visible);
   if (hits.length) {
     const order = lib.defOrder(lib.orderStarts(document.uri.fsPath), all);
-    const structure = lib.structureAt(text, position.character - shift, visible, order);
+    const structure = lib.structureAt(text, position.character, visible, order);
     const spans = list => list.map(([start, end]) => range(start, end));
     return {
       all, hits, range: range(...hits[0].range),
@@ -174,7 +156,7 @@ async function lookup(document, position) {
     };
   }
 
-  const column = position.character - shift;
+  const column = position.character;
   // a word that is one argument of a phrase (`green` of `MESSAGE in green`): the phrase it fills
   if (hits.length === 0 && document.languageId === 'def-lang') {
     const order = lib.defOrder(lib.orderStarts(document.uri.fsPath), all);
@@ -265,7 +247,6 @@ function where(file, line) {
 
 
 function activate(context) {
-  setTimeout(() => watchFlags(context), 0);
   setTimeout(() => watchProblems(context), 0);
   registerCommands(context);
   registerPackageFiles(context);
@@ -361,7 +342,6 @@ function activate(context) {
   );
   log.appendLine(`def-lang ${context.extension.packageJSON.version} started: Ctrl+click and hover are on`);
   const selector = { language: 'def-lang' };
-  const withTemplates = [selector, { language: 'html' }];
   const watcher = vscode.workspace.createFileSystemWatcher('**/*.def');
   const recolor = new vscode.EventEmitter();
   const forget = () => { cache = null; listings.clear(); recolor.fire(); };
@@ -371,7 +351,7 @@ function activate(context) {
   watcher.onDidDelete(forget);
   context.subscriptions.push(watcher);
 
-  context.subscriptions.push(vscode.languages.registerDefinitionProvider(withTemplates, {
+  context.subscriptions.push(vscode.languages.registerDefinitionProvider(selector, {
     provideDefinition: logged('Ctrl+click', async (document, position) => {
       const said = await explain(document, position);
       if (said && said.target) {
@@ -396,7 +376,7 @@ function activate(context) {
     }),
   }));
 
-  context.subscriptions.push(vscode.languages.registerReferenceProvider(withTemplates, {
+  context.subscriptions.push(vscode.languages.registerReferenceProvider(selector, {
     provideReferences: logged('Find All References', async (document, position) => {
       const found = await lookup(document, position);
       if (!found) return [];
@@ -406,7 +386,7 @@ function activate(context) {
     }),
   }));
 
-  context.subscriptions.push(vscode.languages.registerHoverProvider(withTemplates, {
+  context.subscriptions.push(vscode.languages.registerHoverProvider(selector, {
     provideHover: logged('hover', async (document, position) => {
       clearUnderline();
       const said = await explain(document, position);
@@ -425,8 +405,8 @@ function activate(context) {
       const all = document.languageId === 'def-lang' ? await indexes(document) : [];
       const current = all.find(i => i.file === document.uri.fsPath);
       const ownLine = !current || (!lib.isComment(current, position.line) &&
-        !current.pythonLines.has(position.line) && !current.htmlLines.has(position.line));
-      // a word of the compiler (ccode, beside, cshared, given, int, ...): what it means; the lines
+        !current.bodyLines.has(position.line) && !current.htmlLines.has(position.line));
+      // a word of the compiler (machine, naming, cshared, given, int, ...): what it means; the lines
       // under a ccode count as another language, but its given lines are the compiler's
       if (document.languageId === 'def-lang' && current && ownLine) {
         const entryWord = lib.entryWordAt(document.lineAt(position.line).text, position.character, lib.visibleIndexes(document.uri.fsPath, all), lib.filesNamed(document.getText(), document.uri.fsPath));
@@ -444,31 +424,6 @@ function activate(context) {
       if (document.languageId === 'def-lang' && ownLine) {
         const key = lib.keyAt(document.lineAt(position.line).text, position.character);
         if (key) return marked(lib.KEY_HELP[key.key], key.start, key.end);
-      }
-      // a flag on a def line (as written, regex): what it means and when to use it
-      const flag = document.languageId === 'def-lang' && /^def\s/.test(document.lineAt(position.line).text) &&
-        lib.flagAt(document.lineAt(position.line).text, position.character,
-          lib.languageNames([...texts.values(), document.getText()]));
-      if (flag) return marked(lib.FLAG_HELP[flag.flag], flag.start, flag.end);
-      // self, its keys and their fields in a Python body, including a language's does
-      if (document.languageId === 'def-lang' && current && current.pythonLines.has(position.line)) {
-        const bodyLine = document.lineAt(position.line).text;
-        const selfField = lib.selfFieldAt(bodyLine, position.character);
-        if (selfField && selfField.documentation) return new vscode.Hover(
-          new vscode.MarkdownString(`**${selfField.label}**: ${selfField.documentation}`),
-          new vscode.Range(position.line, selfField.start, position.line, selfField.end));
-        const selfKey = lib.selfKeyAt(bodyLine, position.character);
-        if (selfKey && lib.KERNEL_HELP[selfKey.key]) return new vscode.Hover(
-          new vscode.MarkdownString(`**self["${selfKey.key}"]**: ${lib.KERNEL_HELP[selfKey.key]}`),
-          new vscode.Range(position.line, selfKey.start, position.line, selfKey.end));
-        // a field of a known value (`DEFINITION.visibility`, `ENTRY["body"]`)
-        const member = lib.objectFieldAt(bodyLine, position.character);
-        if (member && member.documentation) return new vscode.Hover(
-          new vscode.MarkdownString(`**${member.label}**: ${member.documentation}`),
-          new vscode.Range(position.line, member.start, position.line, member.end));
-        const atSelf = lib.pythonSelfAt(bodyLine, position.character);
-        if (atSelf) return new vscode.Hover(new vscode.MarkdownString(lib.KEY_HELP.self),
-          new vscode.Range(position.line, atSelf.start, position.line, atSelf.end));
       }
       const found = await lookup(document, position);
       if (!found) return document.languageId === 'def-lang' ? embeddedHover(document, position) : undefined;
@@ -579,7 +534,7 @@ function activate(context) {
   // Color each def phrase as one item ("count the visit"), from the real defs,
   // on top of the grammar's colors.
   // def phrases are "function" (blue), your variables "variable" (yellow), and comment
-  // lines "comment" (the grammar has no comment rule: C and Python bodies have their own)
+  // lines "comment" (the grammar has no comment rule: C and HTML bodies have their own)
   // and the words of a library's statements wherever they stand, `from` in `(1 + 2 from lib/math)` too: "statement"
   const legend = new vscode.SemanticTokensLegend(['function', 'variable', 'comment', 'statement'], []);
   context.subscriptions.push(vscode.languages.registerDocumentSemanticTokensProvider(selector, {
@@ -604,8 +559,8 @@ function activate(context) {
           tokens.push(n, start, line.trimEnd().length - start, 2, 0);
           continue;
         }
-        // def lines and `use` lines are colored by the grammar; Python bodies by Python
-        if (current.pythonLines.has(n) || current.definitionLines.has(n) ||
+        // def lines and `use` lines are colored by the grammar; other bodies by their language
+        if (current.bodyLines.has(n) || current.definitionLines.has(n) ||
             /^\s*(def\s|use\s)/.test(line) || /^\s+on\s+\w+\s+in\s+c\s*$/.test(line)) continue;
         const phrases = lib.phrasesIn(line, visible);
         const said = lib.statementWordsIn(line, visible.flatMap(index => index.entries || []), files).map(w => [w.start, w.end, 3]);
@@ -617,27 +572,23 @@ function activate(context) {
     }),
   }, legend));
 
-  // IntelliSense: def phrases (with tab stops for their arguments), variables,
-  // statements, flags after `def`, names after `use`, and in Python bodies what
-  // `self` and the helpers give (lib.completionsAt)
+  // IntelliSense: def phrases (with tab stops for their arguments), variables, statements and
+  // names after `use` (lib.completionsAt); a body in another language gets that language's own
   const KINDS = {
     statement: vscode.CompletionItemKind.Keyword, phrase: vscode.CompletionItemKind.Function,
     follow: vscode.CompletionItemKind.Operator, variable: vscode.CompletionItemKind.Variable,
-    flag: vscode.CompletionItemKind.Keyword, language: vscode.CompletionItemKind.Module,
-    import: vscode.CompletionItemKind.File, python: vscode.CompletionItemKind.Method,
+    import: vscode.CompletionItemKind.File,
   };
   context.subscriptions.push(vscode.languages.registerCompletionItemProvider(selector, {
     provideCompletionItems: logged('completions', async (document, position, token, completion) => {
       const all = await indexes(document);
       const current = all.find(i => i.file === document.uri.fsPath);
       if (!current) return [];
-      const languages = new Set(['python', ...all.flatMap(i => i.languageLines.map(l => l.name))]);
       const language = lib.bodyLanguageAt(current, position.line);
       // in def-lang, the extra trigger characters (for HTML and CSS) open nothing
       if (!language && completion.triggerCharacter && completion.triggerCharacter !== '.') return [];
-      const theirs = language ? await embeddedCompletions(document, position, language, completion.triggerCharacter) : [];
-      if (language && language !== 'python') return theirs;
-      return theirs.concat(lib.completionsAt(current, position.line, position.character, all, languages).map(found => {
+      if (language) return embeddedCompletions(document, position, language, completion.triggerCharacter);
+      return lib.completionsAt(current, position.line, position.character, all).map(found => {
         const made = new vscode.CompletionItem(found.label, KINDS[found.kind]);
         made.insertText = new vscode.SnippetString(found.insert);
         made.filterText = found.filter;
@@ -646,7 +597,7 @@ function activate(context) {
         if (found.detail) made.detail = found.detail;
         if (found.documentation) made.documentation = new vscode.MarkdownString(found.documentation);
         return made;
-      }));
+      });
     }),
   }, '.', '<', ':', '"', '/'));
 
@@ -703,7 +654,7 @@ function activate(context) {
   context.subscriptions.push(vscode.languages.registerDocumentFormattingEditProvider(selector, {
     provideDocumentFormattingEdits: logged('format', async document => {
       const all = await indexes(document);
-      const languages = new Set(['python', ...all.flatMap(i => i.languageLines.map(l => l.name))]);
+      const languages = lib.languageNames(all.map(i => i.lines.join('\n')));
       const text = document.getText();
       const formatted = vscode.workspace.getConfiguration('def-lang').get('formatBodies', true)
         ? await lib.formatTextWith(text, languages, formatBody)
@@ -727,40 +678,6 @@ function activate(context) {
   }));
 }
 
-// Warnings for flags a def probably needs (lib.flagWarnings), shown under the def line.
-function watchFlags(context) {
-  const diagnostics = vscode.languages.createDiagnosticCollection('def-lang');
-  context.subscriptions.push(diagnostics);
-  const timers = new Map();
-  const check = logged('flag warnings', async document => {
-    if (document.languageId !== 'def-lang') return;
-    const all = await indexes(document);
-    const current = all.find(i => i.file === document.uri.fsPath);
-    if (!current) return;
-    diagnostics.set(document.uri, lib.flagWarnings(current, all).map(w => {
-      const range = new vscode.Range(w.line, 0, w.line, document.lineAt(w.line).text.length);
-      const warning = new vscode.Diagnostic(range, w.message, vscode.DiagnosticSeverity.Warning);
-      warning.source = 'def-lang';
-      return warning;
-    }));
-  });
-  // while typing: once it pauses for half a second
-  const later = document => {
-    clearTimeout(timers.get(document.uri.toString()));
-    timers.set(document.uri.toString(), setTimeout(() => check(document), 500));
-  };
-  context.subscriptions.push(
-    vscode.workspace.onDidOpenTextDocument(check),
-    vscode.workspace.onDidSaveTextDocument(check),
-    vscode.workspace.onDidChangeTextDocument(event => later(event.document)),
-    vscode.workspace.onDidCloseTextDocument(document => diagnostics.delete(document.uri)),
-  );
-  vscode.workspace.textDocuments.forEach(check);
-}
-
-// What the compiler cannot read, as errors in the Problems tab: `deflang problems FILE` after a file
-// is opened or saved (the compiler reads the saved file). It says the first error only, so the next
-// shows once that one is fixed. A missing `use` gets a quick fix that adds the line.
 function watchProblems(context) {
   const diagnostics = vscode.languages.createDiagnosticCollection('def-lang compiler');
   context.subscriptions.push(diagnostics);
@@ -1301,7 +1218,7 @@ async function checkForUpdates(context, asked) {
 // def-lang's language names -> VS Code's language ids (the same as the coloring grammar's)
 const LANGUAGE_IDS = { js: 'javascript', shell: 'shellscript', bash: 'shellscript' };
 // ... and the file extension that gives a body document its language
-const EXTENSIONS = { html: 'html', css: 'css', javascript: 'js', js: 'js', json: 'json', python: 'py', sql: 'sql',
+const EXTENSIONS = { html: 'html', css: 'css', javascript: 'js', js: 'js', json: 'json', sql: 'sql',
   markdown: 'md', yaml: 'yaml', shell: 'sh', bash: 'sh' };
 
 // Bodies being formatted, served read-only at def-lang-body:/N.EXT: a document there is
