@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const lib = require('../lib');
 
-test('a record of `deflang problems`: where, what, and the use lines that fix it', () => {
+test('a record of `def-phrase problems`: where, what, and the use lines that fix it', () => {
   const said = './hello.def\t3\tcannot read this line without `use lib/languages/def`\tuse lib/languages/def\n';
   assert.deepEqual(lib.parseProblems(said), {
     file: './hello.def', line: 2, message: 'cannot read this line without `use lib/languages/def`', fixes: ['use lib/languages/def'],
@@ -18,7 +18,7 @@ test('a record with two fixes, and one with none', () => {
 
 test('nothing said: the program reads', () => {
   assert.equal(lib.parseProblems(''), null);
-  assert.equal(lib.parseProblems('usage: deflang run [PROGRAM]\n'), null);
+  assert.equal(lib.parseProblems('usage: def-phrase run [PROGRAM]\n'), null);
 });
 
 test('a use line goes after the last use', () => {

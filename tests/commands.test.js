@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const Module = require('node:module');
 // packages are looked for here: none is installed
-process.env.DEFLANG_PKG = fs.mkdtempSync(path.join(os.tmpdir(), 'def-lang-pkg-'));
+process.env.DEF_PHRASE_PKG = fs.mkdtempSync(path.join(os.tmpdir(), 'def-lang-pkg-'));
 
 // Anything of VS Code the extension touches and this test does not look at: a function that gives
 // itself, so any chain of calls, properties and `new` works.
@@ -40,7 +40,7 @@ const vscode = new Proxy({
   workspace: new Proxy({
     textDocuments: [],
     workspaceFolders: [],
-    getConfiguration: () => ({ get: key => key === 'deflang' ? seen.setting : undefined, update: async () => {} }),
+    getConfiguration: () => ({ get: key => key === 'def-phrase' ? seen.setting : undefined, update: async () => {} }),
   }, { get: (target, key) => key in target ? target[key] : anything() }),
 }, { get: (target, key) => key in target ? target[key] : anything() });
 const original = Module.prototype.require;
@@ -56,7 +56,7 @@ fs.mkdirSync(path.join(app, 'parts'), { recursive: true });
 fs.writeFileSync(path.join(app, 'package.txt'), 'start game.def\n');
 fs.writeFileSync(path.join(app, 'game.def'), 'say 1\n');
 fs.writeFileSync(path.join(app, 'parts', 'cards.def'), 'def a card\n    1\n');
-const compiler = path.join(home, 'deflang');
+const compiler = path.join(home, 'def-phrase');
 fs.writeFileSync(compiler, '');
 const uri = file => ({ fsPath: file });
 
@@ -111,7 +111,7 @@ test('Not now runs nothing; once installed, it runs with no question', async () 
   seen.answer = 'Not now';
   await seen.commands['def-lang.run'](uri(path.join(app, 'game.def')));
   assert.equal(seen.terminals.length, count);
-  fs.mkdirSync(path.join(process.env.DEFLANG_PKG, 'github.com', 'someone', 'cards@v1.2.0'), { recursive: true });
+  fs.mkdirSync(path.join(process.env.DEF_PHRASE_PKG, 'github.com', 'someone', 'cards@v1.2.0'), { recursive: true });
   await seen.commands['def-lang.run'](uri(path.join(app, 'game.def')));
   assert.equal(seen.asked.length, asked + 1);
   assert.deepEqual(seen.terminals.at(-1).sent, [`"${compiler}" run "${app}"`]);

@@ -131,7 +131,7 @@ test('an answers line says what the compiler works out', () => {
 });
 test('a use of a folder lists its files and their entries', () => {
   const fs = require('fs'), os = require('os'), path = require('path');
-  const top = fs.mkdtempSync(path.join(os.tmpdir(), 'deflang-'));
+  const top = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-'));
   fs.mkdirSync(path.join(top, 'statements'));
   fs.writeFileSync(path.join(top, 'statements', 'prefer.def'),
     '// How an entry and its hooks are written: see ENTRIES.md.\n\n// `prefer A`: the lines after it take A\'s word. More here.\nstatement prefer\n    words prefer FILES\n');

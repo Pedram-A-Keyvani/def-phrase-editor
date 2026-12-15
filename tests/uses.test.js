@@ -1,5 +1,5 @@
 // A file that needs several `use` lines: one quick fix adds them all. node --test tests/uses.test.js
-// The compiler is a stand-in that says what `deflang problems` says of such a file.
+// The compiler is a stand-in that says what `def-phrase problems` says of such a file.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -14,7 +14,7 @@ test('the compiler names three `use` lines: one quick fix adds the three, after 
   const file = path.join(folder, 'a.def');
   const text = 'use lib/console\nuse lib/forms\n\nbooks is []\nadd "Dune" to books\n';
   fs.writeFileSync(file, text);
-  const compiler = path.join(folder, 'deflang');
+  const compiler = path.join(folder, 'def-phrase');
   fs.writeFileSync(compiler, '#!/bin/sh\nprintf \'a.def\\t5\\tcannot read this line without `use lib/lists`; the file also needs `use lib/comparison` and `use lib/text`\\tuse lib/lists|use lib/comparison|use lib/text\\n\'\nexit 1\n');
   fs.chmodSync(compiler, 0o755);
 
@@ -39,7 +39,7 @@ test('the compiler names three `use` lines: one quick fix adds the three, after 
     }),
     workspace: deep({
       isTrusted: true, textDocuments: [document], workspaceFolders: [],
-      getConfiguration: () => ({ get: (key, fallback) => key === 'deflang' ? compiler : fallback }),
+      getConfiguration: () => ({ get: (key, fallback) => key === 'def-phrase' ? compiler : fallback }),
       onDidOpenTextDocument: run => { opened = run; return anything(); },
     }),
     window: deep({ createOutputChannel: () => ({ appendLine: () => {} }), visibleTextEditors: [] }),

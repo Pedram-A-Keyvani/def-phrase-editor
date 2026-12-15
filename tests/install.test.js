@@ -8,17 +8,17 @@ const os = require('node:os');
 const path = require('node:path');
 const Module = require('node:module');
 
-test('Install the packages runs `deflang install` for the app, then asks the compiler again', async () => {
+test('Install the packages runs `def-phrase install` for the app, then asks the compiler again', async () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-lang-install-'));
   fs.writeFileSync(path.join(app, 'package.txt'), 'start a.def\nneeds github.com/someone/lib v1.0.0 as lib\n');
   const file = path.join(app, 'a.def');
   fs.writeFileSync(file, '// A list.\nuse lib/console\n');
   const asked = path.join(app, 'asked.txt');
-  const compiler = path.join(app, 'deflang');
+  const compiler = path.join(app, 'def-phrase');
   // `problems` says the package is missing until `install` has run
   fs.writeFileSync(compiler, `#!/bin/sh\necho "$*" >> "${asked}"\n`
     + `if [ "$1" = install ]; then touch "${app}/installed"; exit 0; fi\n`
-    + `if [ "$1" = problems ] && [ ! -f "${app}/installed" ]; then printf '\\t0\\tgithub.com/someone/lib v1.0.0 is not installed: run \`deflang install ${app}\` to fetch it\\t\\n'; exit 1; fi\n`);
+    + `if [ "$1" = problems ] && [ ! -f "${app}/installed" ]; then printf '\\t0\\tgithub.com/someone/lib v1.0.0 is not installed: run \`def-phrase install ${app}\` to fetch it\\t\\n'; exit 1; fi\n`);
   fs.chmodSync(compiler, 0o755);
 
   const document = { uri: { fsPath: file, toString: () => file, scheme: 'file' }, languageId: 'def-lang', isDirty: false, getText: () => '// A list.\nuse lib/console\n', lineAt: () => ({ text: '// A list.' }), lineCount: 2 };
@@ -41,7 +41,7 @@ test('Install the packages runs `deflang install` for the app, then asks the com
     commands: deep({ registerCommand: (name, run) => { commands[name] = run; return anything(); } }),
     workspace: deep({
       isTrusted: true, textDocuments: [document], workspaceFolders: [],
-      getConfiguration: () => ({ get: (key, fallback) => key === 'deflang' ? compiler : fallback }),
+      getConfiguration: () => ({ get: (key, fallback) => key === 'def-phrase' ? compiler : fallback }),
       onDidOpenTextDocument: run => { opened = run; return anything(); },
     }),
     window: deep({

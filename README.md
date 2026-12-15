@@ -1,12 +1,12 @@
 # def-lang for VS Code
 
 def-lang in VS Code, for `.def` programs and libraries. It works with the compiler,
-[deflang-c](https://github.com/Pedram-A-Keyvani/deflang-c).
+[def-phrase](https://github.com/Pedram-A-Keyvani/def-phrase).
 
 ## Install
 
 Download the latest `.vsix` from
-[Releases](https://github.com/Pedram-A-Keyvani/deflang-editor/releases), or build one
+[Releases](https://github.com/Pedram-A-Keyvani/def-phrase-editor/releases), or build one
 ([below](#build-a-vsix)). Install it from a terminal:
 
 ```console
@@ -23,11 +23,11 @@ A newer `.vsix` installs over the old one the same way.
 You need git and Python 3, nothing else: no Node.js, npm or `vsce`.
 
 ```console
-git clone https://github.com/Pedram-A-Keyvani/deflang-editor
+git clone https://github.com/Pedram-A-Keyvani/def-phrase-editor
 ```
 
 ```console
-cd deflang-editor
+cd def-phrase-editor
 ```
 
 ```console
@@ -57,29 +57,29 @@ or in VS Code: Extensions view → def-lang → **Uninstall**.
 
 ## Before you start
 
-The extension needs the compiler. Install it with `make -C deflang-c install`, as
-[its README](https://github.com/Pedram-A-Keyvani/deflang-c#install) says. If it can't find
-`deflang`, it says so once at the start (**How to install it**, **I have it: choose the file…**,
+The extension needs the compiler. Install it with `make -C def-phrase install`, as
+[its README](https://github.com/Pedram-A-Keyvani/def-phrase#install) says. If it can't find
+`def-phrase`, it says so once at the start (**How to install it**, **I have it: choose the file…**,
 **Not now**, **Don't ask again**, which lasts until the next version). It never downloads
-anything. To use another compiler, set `def-lang.deflang` to its full path.
+anything. To use another compiler, set `def-lang.def-phrase` to its full path.
 
 ## With the compiler
 
 ### Commands
 
 - **Run this program** (the ▶ button on a `.def` file): runs the app (the file its `package.txt` says it `start`s in) with
-  `deflang run` in a terminal. If the app needs packages that are not installed yet, it offers
-  **Install and run**: `deflang install`, then `deflang run`.
-- **New app…**: `deflang new`, in a folder you choose.
-- **Add package…**: `deflang add`, for the app of the open file. Write the address, and
+  `def-phrase run` in a terminal. If the app needs packages that are not installed yet, it offers
+  **Install and run**: `def-phrase install`, then `def-phrase run`.
+- **New app…**: `def-phrase new`, in a folder you choose.
+- **Add package…**: `def-phrase add`, for the app of the open file. Write the address, and
   `@VERSION` for another than the newest.
-- **Install packages**: `deflang install`, for the packages the app lists. When a file says a package is not
+- **Install packages**: `def-phrase install`, for the packages the app lists. When a file says a package is not
   installed (a new app, or one moved to another version), the quick fix **Install the packages** does
   this and checks the open files again.
 - **Write a line from words…** (and **Write this line another way…**, the quick fix on a line that does
-  not read): say in plain words what the line should do, a sentence or a paragraph. `deflang find`
+  not read): say in plain words what the line should do, a sentence or a paragraph. `def-phrase find`
   writes it as the phrases say it, and when GitHub Copilot is signed in, its model is told every phrase
-  (`deflang index`) and the file, and writes it as meant. Each answer is tried with the compiler first: a
+  (`def-phrase index`) and the file, and writes it as meant. Each answer is tried with the compiler first: a
   line that does not read goes back to the model with the error, up to three times. You pick from the
   lines, marked as reading or not, and the one you pick takes the place of the line, with the `use` lines
   it needs. Nothing leaves VS Code but what Copilot is sent, and only when it is signed in.
@@ -90,7 +90,7 @@ anything. To use another compiler, set `def-lang.deflang` to its full path.
 When a line has two words or more, the completion list starts with the line as the phrases would write
 it: `say the sum of the numbers` lists `say sum of numbers`, and `add 3 to the list and then say the sum of it`
 lists both steps together, then each. Taking one writes it in place of the line and adds the `use` lines
-it needs (the list says which). It asks `deflang find` with the line, so it needs the compiler and a
+it needs (the list says which). It asks `def-phrase find` with the line, so it needs the compiler and a
 trusted workspace; setting `def-lang.suggestLines` turns it off.
 
 ### Reading
@@ -123,11 +123,11 @@ trusted workspace; setting `def-lang.suggestLines` turns it off.
   `answers` lines (`answers int or float`, `answers +`, read through `[for SIGN in ...]`), and the
   names in C bodies, such as `dl_compare` or the macro `dl_overflows`.
 - **Underlines** show a pattern: its own words solid, what fills it dotted.
-- **Only what the file sees**: the extension asks `deflang words` which words the file's lines
-  are read with, and `deflang read` how they are grouped. This needs a saved file in a trusted
+- **Only what the file sees**: the extension asks `def-phrase words` which words the file's lines
+  are read with, and `def-phrase read` how they are grouped. This needs a saved file in a trusted
   workspace, because asking loads the file and runs its libraries' hooks.
 - **Errors in the Problems tab**: after a file is opened or saved, the extension asks
-  `deflang problems` and shows the error that stops the program on its line, with the compiler's own
+  `def-phrase problems` and shows the error that stops the program on its line, with the compiler's own
   words. For a missing `use` (`cannot read this line without \`use lib/languages/def\``) a quick fix
   (`Ctrl+.`) adds the line. The compiler says one error at a time, so the next shows once that one is
   fixed. This needs a saved file in a trusted workspace, and a compiler that has `problems`.
@@ -165,7 +165,7 @@ trusted workspace; setting `def-lang.suggestLines` turns it off.
 
 | Setting | Is |
 |---|---|
-| `def-lang.deflang` | the compiler: its full path; empty: `deflang-c/deflang` beside the file (for working on the compiler), else `deflang` on your PATH |
+| `def-lang.def-phrase` | the compiler: its full path; empty: `def-phrase/def-phrase` beside the file (for working on the compiler), else `def-phrase` on your PATH |
 | `def-lang.checkForUpdates` | look for a newer def-lang on GitHub once a day (on by default) |
 | `def-lang.formatBodies` | Format Document formats bodies in other languages too (on by default) |
 | `def-lang: Pick colors…` | opens a panel with a color picker for every color, dark and light, and a Reset button each |

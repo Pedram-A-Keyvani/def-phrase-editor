@@ -16,7 +16,7 @@ const HOOKS = {
   line: 'runs when a line that is this statement is read. Only a statement has it.',
 };
 // What a def-lang hook can say of the word it makes (`hook define WORD`) or of a statement's line
-// (`hook line LINE`): `WORD["FACT"] is VALUE`, as ENTRIES.md of deflang-lib has it.
+// (`hook line LINE`): `WORD["FACT"] is VALUE`, as ENTRIES.md of def-phrase-lib has it.
 const FACTS = {
   naming: 'true: the word takes a name, not a value, in its first place (`give weight`), and sets it.',
   block: 'places that take the lines indented under the line, which the word\'s C puts where they run: `add "NAMES" to WORD["block"]`.',
@@ -183,17 +183,17 @@ function cDeclaration(lines, name, from = 0, to = lines.length) {
   return null;
 }
 
-// The runtime's and the kernel's headers, from the deflang-c folder near the file.
+// The runtime's and the kernel's headers, from the def-phrase folder near the file.
 function headersFor(file, folders = []) {
   const roots = [...folders];
   for (const start of [file, ...lib.compilerLibraryFolders(file)]) {
     for (let d = path.dirname(start); ; d = path.dirname(d)) {
-      roots.push(path.join(d, 'deflang-c'));
+      roots.push(path.join(d, 'def-phrase'));
       if (path.dirname(d) === d) break;
     }
   }
   const root = roots.find(r => fs.existsSync(path.join(r, 'runtime', 'dl.h')));
-  return root ? { runtime: path.join(root, 'runtime', 'dl.h'), kernel: path.join(root, 'src', 'deflang.h') } : {};
+  return root ? { runtime: path.join(root, 'runtime', 'dl.h'), kernel: path.join(root, 'src', 'def-phrase.h') } : {};
 }
 const linesOf = file => { try { return fs.readFileSync(file, 'utf8').split(/\r?\n/); } catch { return []; } };
 

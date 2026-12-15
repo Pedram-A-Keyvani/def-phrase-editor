@@ -677,7 +677,7 @@ function referencesForHtml(reference, currentFile, indexes) {
   return uniqueLocations(found);
 }
 
-// What `deflang words FILE --tabs` says FILE can see: file -> the lines (from 0) of its words.
+// What `def-phrase words FILE --tabs` says FILE can see: file -> the lines (from 0) of its words.
 function parseWords(output) {
   const seen = new Map();
   for (const row of output.split('\n')) {
@@ -689,7 +689,7 @@ function parseWords(output) {
   return seen;
 }
 
-// What `deflang read` says: line (from 0) -> { text, grouped, words: [{ own, parts, phrase }] },
+// What `def-phrase read` says: line (from 0) -> { text, grouped, words: [{ own, parts, phrase }] },
 // the words outermost first, their spans as columns of `text`.
 function parseReading(output) {
   const lines = new Map();
@@ -706,7 +706,7 @@ function parseReading(output) {
   return lines;
 }
 
-// What `deflang problems FILE` says: the error that stops the program, or null when it reads.
+// What `def-phrase problems FILE` says: the error that stops the program, or null when it reads.
 // { file, line (from 0; -1 when the error is not in a line), message, fixes: [`use` lines that would fix it] }
 function parseProblems(output) {
   const row = output.split('\n').find(r => r.split('\t').length >= 4);
@@ -754,27 +754,27 @@ function keepSeen(all, visible, seen) {
   return out;
 }
 
-// The C compiler for a file: the one the setting names, else deflang-c/deflang beside the
+// The C compiler for a file: the one the setting names, else def-phrase/def-phrase beside the
 // file's folder or a folder above it.
 function compilerFor(file, setting) {
   if (setting) return fs.existsSync(setting) ? setting : null;
   for (let d = path.dirname(file); ; d = path.dirname(d)) {
-    const candidate = path.join(d, 'deflang-c', 'deflang');
+    const candidate = path.join(d, 'def-phrase', 'def-phrase');
     if (fs.existsSync(candidate)) return candidate;
     if (path.dirname(d) === d) break;
   }
-  // the one on the PATH (`make -C deflang-c install` links it there)
+  // the one on the PATH (`make -C def-phrase install` links it there)
   for (const folder of (process.env.PATH || '').split(path.delimiter)) {
-    const candidate = path.join(folder, 'deflang');
+    const candidate = path.join(folder, 'def-phrase');
     if (folder && fs.existsSync(candidate)) return candidate;
   }
   return null;
 }
 
-// ---- packages, as the compiler reads them (see the README of deflang-c): an app's package.txt
+// ---- packages, as the compiler reads them (see the README of def-phrase): an app's package.txt
 // and package.sum say which packages it is built with, and each package's own package.txt which
-// of those it may use. A package is kept in ~/.deflang/pkg/ADDRESS@VERSION, or `replace`d by a folder.
-const packageCache = () => process.env.DEFLANG_PKG || path.join(os.homedir(), '.deflang', 'pkg');
+// of those it may use. A package is kept in ~/.def-phrase/pkg/ADDRESS@VERSION, or `replace`d by a folder.
+const packageCache = () => process.env.DEF_PHRASE_PKG || path.join(os.homedir(), '.def-phrase', 'pkg');
 
 // The file a package starts in: its package.txt's `start FILE` line, or null (a library).
 function startOf(folder) {
@@ -833,7 +833,7 @@ function packagesFor(file) {
 }
 
 // The packages an app needs that are not installed, as "ADDRESS VERSION": those its package.txt
-// needs (unless replaced by a folder) and those its package.sum lists. `deflang install` fetches them.
+// needs (unless replaced by a folder) and those its package.sum lists. `def-phrase install` fetches them.
 function missingPackages(app) {
   const lines = readLines(path.join(app, 'package.txt')) || [];
   const replaced = new Set(lines.filter(p => p[0] === 'replace' && p[2] === '=>').map(p => p[1]));
@@ -850,8 +850,8 @@ function missingPackages(app) {
 
 // ---- package.txt: its lines are `start FILE`, `needs ADDRESS VERSION as NAME` and `replace ADDRESS => FOLDER`
 const PACKAGE_HELP = {
-  start: '**start FILE**: the file the app begins in. `deflang run` (with no program) runs it, and it can have any name. A package without a `start` line is a library: it has words but no program.',
-  needs: '**needs ADDRESS VERSION as NAME**: this package uses another one. ADDRESS is where git finds it, VERSION a tag like `v1.2.0`, and NAME what this package calls it: `use NAME/FILE` brings in a file of it. `deflang add` writes this line.',
+  start: '**start FILE**: the file the app begins in. `def-phrase run` (with no program) runs it, and it can have any name. A package without a `start` line is a library: it has words but no program.',
+  needs: '**needs ADDRESS VERSION as NAME**: this package uses another one. ADDRESS is where git finds it, VERSION a tag like `v1.2.0`, and NAME what this package calls it: `use NAME/FILE` brings in a file of it. `def-phrase add` writes this line.',
   as: '**as NAME**: what this package calls the one it needs. A name is used once, and `kernel` is taken.',
   replace: '**replace ADDRESS => FOLDER**: an app uses the folder instead of the fetched package, to work on it. It is ignored in a package that another one uses, and the folder is written from this one.',
   '=>': '**=>**: the folder after it stands in for the package before it.',
@@ -1726,9 +1726,9 @@ function colorsIn(index, indexes, order) {
   return found;
 }
 
-// ---- writing a line from words: `deflang find`, and a language model that is told the phrases
+// ---- writing a line from words: `def-phrase find`, and a language model that is told the phrases
 
-// What `deflang find WORDS FILE` writes under `write:`: [{ text, uses: [`use` lines] }], a line each,
+// What `def-phrase find WORDS FILE` writes under `write:`: [{ text, uses: [`use` lines] }], a line each,
 // the lines of a question indented under it.
 function parseFind(output) {
   const lines = [];

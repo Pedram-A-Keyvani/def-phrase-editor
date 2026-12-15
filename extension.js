@@ -18,7 +18,7 @@ function askCompiler(document, args, parse) {
   if (!vscode.workspace.isTrusted || document.languageId !== 'def-lang' || document.isDirty) return Promise.resolve(null);
   const key = args.join(' ') + '\n' + file;
   if (!listings.has(key)) {
-    const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('deflang') || '').trim());
+    const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('def-phrase') || '').trim());
     listings.set(key, !compiler ? Promise.resolve(null) : new Promise(done => {
       require('child_process').execFile(compiler, [args[0], file, ...args.slice(1)], { timeout: 20000, maxBuffer: 4e6 }, (error, output, errors) => {
         if (error) log.appendLine(`${args[0]} of ${file}: ${errors || error}`);
@@ -601,7 +601,7 @@ function activate(context) {
     }),
   }, '.', '<', ':', '"', '/'));
 
-  // The line being typed, as the phrases would write it: `deflang find` is given the line, and what it
+  // The line being typed, as the phrases would write it: `def-phrase find` is given the line, and what it
   // writes is listed first (setting "def-lang.suggestLines"). Taking one writes the line, and adds the
   // `use` lines it needs. A space asks too, so the list follows the words as they are typed.
   const found = new Map(); // file + line text -> what the finder wrote
@@ -616,7 +616,7 @@ function activate(context) {
       const current = all.find(i => i.file === document.uri.fsPath);
       if (current && (lib.bodyLanguageAt(current, position.line) || lib.isComment(current, position.line))) return [];
       const file = document.uri.fsPath;
-      const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('deflang') || '').trim());
+      const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('def-phrase') || '').trim());
       if (!compiler) return [];
       await new Promise(done => setTimeout(done, 150)); // a key typed meanwhile asks again
       if (token.isCancellationRequested) return [];
@@ -686,7 +686,7 @@ function watchProblems(context) {
   const check = logged('compiler problems', async document => {
     const file = document.uri.fsPath;
     if (document.languageId !== 'def-lang' || document.uri.scheme !== 'file' || document.isDirty || !vscode.workspace.isTrusted) return;
-    const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('deflang') || '').trim());
+    const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('def-phrase') || '').trim());
     if (!compiler) return;
     const problem = await new Promise(done => {
       // exit 1 is "there is an error", with the record on stdout; any other failure says nothing
@@ -737,7 +737,7 @@ function watchProblems(context) {
           }
         }
         for (const diagnostic of actions.diagnostics) { // a package not fetched yet: install, then check again
-          const missing = diagnostic.source === 'def-lang' && /is not installed: run `deflang install ([^`]+)`/.exec(diagnostic.message);
+          const missing = diagnostic.source === 'def-lang' && /is not installed: run `def-phrase install ([^`]+)`/.exec(diagnostic.message);
           if (!missing) continue;
           const install = new vscode.CodeAction('Install the packages', vscode.CodeActionKind.QuickFix);
           install.diagnostics = [diagnostic];
@@ -758,8 +758,8 @@ function watchProblems(context) {
     vscode.commands.registerCommand('def-lang.installAndCheck', command('install packages', async (uri, folder) => {
       const document = vscode.workspace.textDocuments.find(d => d.uri.toString() === uri);
       const file = document ? document.uri.fsPath : folder;
-      const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('deflang') || '').trim());
-      if (!compiler) return vscode.window.showErrorMessage('def-lang: the deflang compiler was not found. Set `def-lang.deflang` to it, or put it on your PATH.');
+      const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('def-phrase') || '').trim());
+      if (!compiler) return vscode.window.showErrorMessage('def-lang: the def-phrase compiler was not found. Set `def-lang.def-phrase` to it, or put it on your PATH.');
       const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-lang: installing the packages of ${pathNode.basename(folder)}` },
         () => run(compiler, ['install', folder], folder));
       if (done.error) {
@@ -776,7 +776,7 @@ function watchProblems(context) {
   vscode.workspace.textDocuments.forEach(later);
 }
 
-// ---- running programs and managing an app's packages, with your deflang compiler
+// ---- running programs and managing an app's packages, with your def-phrase compiler
 
 const childProcess = require('child_process');
 const fsNode = require('fs');
@@ -804,11 +804,11 @@ function command(name, run) {
   };
 }
 
-// The compiler: the def-lang.deflang setting, else the one built beside the file (deflang-c, for
+// The compiler: the def-lang.def-phrase setting, else the one built beside the file (def-phrase, for
 // working on it), else the one on the PATH.
-function deflangCommand(file) {
-  const found = lib.compilerFor(file || currentFile(), (vscode.workspace.getConfiguration('def-lang').get('deflang') || '').trim());
-  return found ? quote(found) : 'deflang';
+function compilerCommand(file) {
+  const found = lib.compilerFor(file || currentFile(), (vscode.workspace.getConfiguration('def-lang').get('def-phrase') || '').trim());
+  return found ? quote(found) : 'def-phrase';
 }
 const currentFile = () => {
   const editor = vscode.window.activeTextEditor;
@@ -817,16 +817,16 @@ const currentFile = () => {
 
 // Whether the compiler can be run; at the first .def file of a start, once, says how to get it.
 async function needCompiler(context) {
-  const found = lib.compilerFor(currentFile(), (vscode.workspace.getConfiguration('def-lang').get('deflang') || '').trim());
+  const found = lib.compilerFor(currentFile(), (vscode.workspace.getConfiguration('def-lang').get('def-phrase') || '').trim());
   if (found) return;
   const version = context.extension.packageJSON.version;
   if (context.globalState.get('def-lang.dontAskSetUp') === version) return;
   const how = 'How to install it', choose = 'I have it: choose the file…', never = "Don't ask again";
-  const choice = await vscode.window.showInformationMessage('def-lang: to run programs and read them the way the compiler does, the extension needs the deflang compiler.', how, choose, 'Not now', never);
-  if (choice === how) vscode.env.openExternal(vscode.Uri.parse('https://github.com/Pedram-A-Keyvani/deflang-c#install'));
+  const choice = await vscode.window.showInformationMessage('def-lang: to run programs and read them the way the compiler does, the extension needs the def-phrase compiler.', how, choose, 'Not now', never);
+  if (choice === how) vscode.env.openExternal(vscode.Uri.parse('https://github.com/Pedram-A-Keyvani/def-phrase#install'));
   else if (choice === choose) {
-    const picked = await vscode.window.showOpenDialog({ canSelectFiles: true, canSelectFolders: false, openLabel: 'This is deflang' });
-    if (picked && picked.length) await vscode.workspace.getConfiguration('def-lang').update('deflang', picked[0].fsPath, vscode.ConfigurationTarget.Global);
+    const picked = await vscode.window.showOpenDialog({ canSelectFiles: true, canSelectFolders: false, openLabel: 'This is def-phrase' });
+    if (picked && picked.length) await vscode.workspace.getConfiguration('def-lang').update('def-phrase', picked[0].fsPath, vscode.ConfigurationTarget.Global);
   } else if (choice === never) context.globalState.update('def-lang.dontAskSetUp', version);
 }
 
@@ -853,7 +853,7 @@ function registerPackageFiles(context) {
         const target = lib.packageTarget(file, word);
         const as = word.line[0] === 'needs' ? word.line[4] : null;
         text.appendMarkdown(`**${word.value}**: ${as ? `called \`${as}\` here (\`use ${as}/FILE\`), ` : ''}${word.line[0] === 'needs' ? `version ${word.line[2]}` : 'replaced by a folder'}\n\n`);
-        text.appendMarkdown(target && fsNode.existsSync(target) ? `Kept in \`${target}\`.` : 'Not installed: run `deflang install`.');
+        text.appendMarkdown(target && fsNode.existsSync(target) ? `Kept in \`${target}\`.` : 'Not installed: run `def-phrase install`.');
       } else if (word.kind === 'name') {
         text.appendMarkdown(`**${word.value}**: what this package calls \`${word.line[1]}\`. \`use ${word.value}/FILE\` brings in a file of it, and \`use ${word.value}\` all the files at its top.`);
       } else if (word.kind === 'version') {
@@ -901,19 +901,19 @@ function registerCommands(context) {
     // a file of an app runs the app (its package.txt's start file); a library's file is not a program
     const folder = lib.appFolder(file);
     const target = lib.startOf(folder) ? folder : file;
-    if (!lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('deflang') || '').trim())) {
+    if (!lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('def-phrase') || '').trim())) {
       const how = 'How to install it';
-      if (await vscode.window.showErrorMessage('def-lang: the deflang compiler was not found, so the program cannot run. Set `def-lang.deflang` to it, or put it on your PATH.', how) === how)
-        vscode.env.openExternal(vscode.Uri.parse('https://github.com/Pedram-A-Keyvani/deflang-c#install'));
+      if (await vscode.window.showErrorMessage('def-lang: the def-phrase compiler was not found, so the program cannot run. Set `def-lang.def-phrase` to it, or put it on your PATH.', how) === how)
+        vscode.env.openExternal(vscode.Uri.parse('https://github.com/Pedram-A-Keyvani/def-phrase#install'));
       return;
     }
-    // `deflang run` never fetches: packages the app needs and does not have yet are installed first
+    // `def-phrase run` never fetches: packages the app needs and does not have yet are installed first
     const missing = lib.missingPackages(folder);
     const install = 'Install and run';
     if (missing.length && await vscode.window.showInformationMessage(`def-lang: this app needs ${missing.join(', ')}, which is not installed yet.`, install, 'Not now') !== install) return;
     const shell = terminal(context, 'def-lang: ' + pathNode.basename(target), folder);
-    if (missing.length) shell.sendText(`${deflangCommand(file)} install ${quote(folder)}`);
-    shell.sendText(`${deflangCommand(file)} run ${quote(target)}`);
+    if (missing.length) shell.sendText(`${compilerCommand(file)} install ${quote(folder)}`);
+    shell.sendText(`${compilerCommand(file)} run ${quote(target)}`);
   })));
   context.subscriptions.push(vscode.commands.registerCommand('def-lang.checkForUpdates', logged('check for updates', () => checkForUpdates(context, true))));
 
@@ -927,14 +927,14 @@ function registerCommands(context) {
     if (!parent || !parent.length) return;
     const name = await vscode.window.showInputBox({ prompt: 'The name of the app', placeHolder: 'my-app', validateInput: v => /^[A-Za-z0-9][\w.-]*$/.test(v) ? null : 'letters, digits, - _ and .' });
     if (!name) return;
-    terminal(context, 'def-lang new', parent[0].fsPath).sendText(`${deflangCommand()} new ${quote(name)}`);
+    terminal(context, 'def-lang new', parent[0].fsPath).sendText(`${compilerCommand()} new ${quote(name)}`);
   })));
   context.subscriptions.push(vscode.commands.registerCommand('def-lang.addPackage', command('add package', async () => {
     const app = appOfFile();
     if (!app) return vscode.window.showInformationMessage('Open a .def file of the app first.');
     const what = await vscode.window.showInputBox({ prompt: `Add a package to ${pathNode.basename(app)}: its address, and @VERSION for another than the newest`, placeHolder: 'github.com/someone/shapes@v1.2.0' });
     if (!what) return;
-    terminal(context, 'def-lang add', app).sendText(`${deflangCommand()} add ${quote(app)} ${quote(what)}`);
+    terminal(context, 'def-lang add', app).sendText(`${compilerCommand()} add ${quote(app)} ${quote(what)}`);
   })));
   // a window with a color picker for every color, in dark and light themes, and a reset button each
   let colorPanel;
@@ -1012,7 +1012,7 @@ vscode.postMessage({});
   context.subscriptions.push(vscode.commands.registerCommand('def-lang.installPackages', command('install packages', async () => {
     const app = appOfFile();
     if (!app) return vscode.window.showInformationMessage('Open a .def file of the app first.');
-    terminal(context, 'def-lang install', app).sendText(`${deflangCommand()} install ${quote(app)}`);
+    terminal(context, 'def-lang install', app).sendText(`${compilerCommand()} install ${quote(app)}`);
   })));
   context.subscriptions.push(vscode.commands.registerCommand('def-lang.writeLine', command('write a line', writeLine)));
 }
@@ -1058,8 +1058,8 @@ async function writeLine(args) {
   if (!document || document.languageId !== 'def-lang') return vscode.window.showInformationMessage('Open a .def file first.');
   if (!vscode.workspace.isTrusted) return vscode.window.showInformationMessage('def-lang: writing a line runs the compiler, which needs a trusted workspace.');
   const file = document.uri.fsPath;
-  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('deflang') || '').trim());
-  if (!compiler) return vscode.window.showErrorMessage('def-lang: the deflang compiler was not found. Set `def-lang.deflang` to it, or put it on your PATH.');
+  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('def-phrase') || '').trim());
+  if (!compiler) return vscode.window.showErrorMessage('def-lang: the def-phrase compiler was not found. Set `def-lang.def-phrase` to it, or put it on your PATH.');
   // the lines to replace: the quick fix's, the selection's, else the cursor's (none when it is empty)
   let from, to;
   if (args && Number.isInteger(args.line)) from = args.line, to = args.line + 1;
@@ -1111,7 +1111,7 @@ async function writeLine(args) {
     }
     return out;
   });
-  if (!options || !options.length) return vscode.window.showInformationMessage(`def-lang: no line was found for "${request}". \`deflang find\` with other words may find it.`);
+  if (!options || !options.length) return vscode.window.showInformationMessage(`def-lang: no line was found for "${request}". \`def-phrase find\` with other words may find it.`);
   const picked = await vscode.window.showQuickPick(options.map(o => ({
     label: (o.error ? '$(warning) ' : '$(check) ') + o.lines.filter(l => !/^use\s/.test(l)).map(l => l.trim()).join('  ⏎  '),
     description: `${o.by}${o.uses.length || o.lines.some(l => /^use\s/.test(l)) ? ' · adds ' + [...o.uses, ...o.lines.filter(l => /^use\s/.test(l))].join(', ') : ''}`,
@@ -1131,7 +1131,7 @@ module.exports = { activate, deactivate };
 // ---- updates: VS Code only updates extensions from the Marketplace, so this one looks
 // at its own GitHub releases: at most once a day (or when asked), and only GitHub sees it
 
-const RELEASES = 'https://api.github.com/repos/Pedram-A-Keyvani/deflang-editor/releases/latest';
+const RELEASES = 'https://api.github.com/repos/Pedram-A-Keyvani/def-phrase-editor/releases/latest';
 const DAY = 24 * 60 * 60 * 1000;
 
 // GET a URL, following redirects (a release's file is served from another host): a Buffer.

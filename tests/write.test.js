@@ -1,6 +1,6 @@
 // Writing a line from words: node --test tests/write.test.js
 // The parts are tried alone; the command is tried with the compiler and library beside this folder
-// (deflang-c and deflang-lib, as when working on them) and a stand-in for Copilot's model.
+// (def-phrase and def-phrase-lib, as when working on them) and a stand-in for Copilot's model.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -10,7 +10,7 @@ const path = require('node:path');
 const Module = require('node:module');
 const lib = require('../lib');
 
-test('the lines `deflang find` writes, with the `use` lines each needs', () => {
+test('the lines `def-phrase find` writes, with the `use` lines each needs', () => {
   const output = 'write:\n'
     + '    it > 10?                                 use lib/comparison\n'
     + '        say "too big"                        \n'
@@ -50,13 +50,13 @@ test('the model is told the phrases, the file with the place marked, the finder\
 });
 
 // ---- the command
-const compiler = path.join(__dirname, '..', '..', 'deflang-c', 'deflang');
-const library = path.join(__dirname, '..', '..', 'deflang-lib');
+const compiler = path.join(__dirname, '..', '..', 'def-phrase', 'def-phrase');
+const library = path.join(__dirname, '..', '..', 'def-phrase-lib');
 const ready = fs.existsSync(compiler) && fs.existsSync(library);
 
-test('Write a line from words offers the lines that read, the model\'s first, and writes the one picked', { skip: !ready && 'no deflang-c and deflang-lib beside this folder' }, async () => {
+test('Write a line from words offers the lines that read, the model\'s first, and writes the one picked', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-lang-write-'));
-  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/deflang-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/deflang-lib => ${library}\n`);
+  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
   const file = path.join(app, 'a.def');
   fs.writeFileSync(file, 'use lib/languages/def\nuse lib/console\nuse lib/forms\n\nnumbers is [1, 2, 3]\nsay the sum of the numbers\n');
   const lines = fs.readFileSync(file, 'utf8').split('\n');
@@ -91,7 +91,7 @@ test('Write a line from words offers the lines that read, the model\'s first, an
     },
     workspace: {
       isTrusted: true,
-      getConfiguration: () => ({ get: key => key === 'deflang' ? compiler : undefined }),
+      getConfiguration: () => ({ get: key => key === 'def-phrase' ? compiler : undefined }),
       applyEdit: async edit => { edits.push(edit); return true; },
     },
     WorkspaceEdit: class { replace(uri, range, text) { this.text = text; } },
@@ -139,9 +139,9 @@ test('while typing: the steps together first, then each; a question keeps its li
   assert.deepEqual(lib.lineCompletions([{ text: 'say sum of xs', uses: [] }], 'say sum of xs'), []);
 });
 
-test('while typing, the line is listed as the phrases write it, with the `use` lines it needs', { skip: !ready && 'no deflang-c and deflang-lib beside this folder' }, async () => {
+test('while typing, the line is listed as the phrases write it, with the `use` lines it needs', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-lang-typing-'));
-  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/deflang-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/deflang-lib => ${library}\n`);
+  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
   const file = path.join(app, 'a.def');
   const text = 'use lib/languages/def\nuse lib/console\nuse lib/forms\n\nnumbers is [1, 2, 3]\n    say the sum of the numbers\n';
   fs.writeFileSync(file, text);
@@ -166,7 +166,7 @@ test('while typing, the line is listed as the phrases write it, with the `use` l
     languages: deep({ registerCompletionItemProvider: (selector, provider, ...characters) => { providers.push({ provider, characters }); return anything(); } }),
     workspace: deep({
       isTrusted: true, textDocuments: [document], workspaceFolders: [],
-      getConfiguration: () => ({ get: (key, fallback) => key === 'deflang' ? compiler : fallback }),
+      getConfiguration: () => ({ get: (key, fallback) => key === 'def-phrase' ? compiler : fallback }),
       findFiles: async () => [],
     }),
     window: deep({ createOutputChannel: () => ({ appendLine: () => {} }), visibleTextEditors: [] }),
