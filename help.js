@@ -16,7 +16,7 @@ const HOOKS = {
   line: 'runs when a line that is this statement is read. Only a statement has it.',
 };
 // What a def-lang hook can say of the word it makes (`hook define WORD`) or of a statement's line
-// (`hook line LINE`): `WORD["FACT"] is VALUE`, as ENTRIES.md of def-phrase-lib has it.
+// (`hook line LINE`): `WORD["FACT"] is VALUE`, as def-phrase's KERNEL.md has it.
 const FACTS = {
   naming: 'true: the word takes a name, not a value, in its first place (`give weight`), and sets it.',
   block: 'places that take the lines indented under the line, which the word\'s C puts where they run: `add "NAMES" to WORD["block"]`.',

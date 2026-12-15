@@ -34,11 +34,11 @@ cd def-phrase-editor
 python3 build_vsix.py
 ```
 
-It writes `def-lang-VERSION.vsix` in the same folder, with the version from `package.json`
-(`def-lang-0.74.0.vsix`), and says which file it wrote. Install it as above. To build a newer
-one later, run `git pull` first, then `python3 build_vsix.py` again.
+It writes `def-lang-VERSION.vsix` in the same folder, with the version from `package.json`,
+and says which file it wrote. Install it as above. To build a newer one later, run `git pull`
+first, then `python3 build_vsix.py` again.
 
-To change the extension itself, see [CONTRIBUTING.md](CONTRIBUTING.md).
+To change the extension itself, see [Working on the extension](#working-on-the-extension).
 
 ## Updates
 
@@ -142,12 +142,12 @@ trusted workspace; setting `def-lang.suggestLines` turns it off.
   (`... with "{style}" replaced by site style`) and to what that names. A field the browser fills
   from the answer (`{visits}`) leads to the `put ... in data at "visits"` that sends it. When
   nothing does either, the hover says so.
-- **Colors**, including the C of `machine`, `cshared` and `on … in c` bodies, and bodies in
-  another language (HTML, CSS, JavaScript, …).
+- **Colors**, including the C of `machine` and `cshared` bodies, and bodies in another language
+  (HTML, CSS, JavaScript, …).
 - **Hover and Ctrl+click** (or F12) on a phrase go to its definition and show its
   description: the comment lines right above it. They also work on variables, on the file after
   `use`, on entry names (`shared` in `shared port is 8000`), on flags, on a language name, and on
-  the language's own keys: entry kinds, fields (`words`, `on … in c`), and `self`.
+  the language's own keys: entry kinds, the lines under an entry (`words`, `hook`), and `self`.
 - **Find All References** (Shift+F12) on a phrase, variable or entry name lists every use of it
   in the workspace's `.def` files and the packages it lists, including the definition itself.
   The longest phrase that fits decides which def a use belongs to, as the compiler does.
@@ -166,10 +166,46 @@ trusted workspace; setting `def-lang.suggestLines` turns it off.
 | Setting | Is |
 |---|---|
 | `def-lang.def-phrase` | the compiler: its full path; empty: `def-phrase/def-phrase` beside the file (for working on the compiler), else `def-phrase` on your PATH |
+| `def-lang.suggestLines` | while a line is typed, list it as the phrases would write it (on by default) |
 | `def-lang.checkForUpdates` | look for a newer def-lang on GitHub once a day (on by default) |
 | `def-lang.formatBodies` | Format Document formats bodies in other languages too (on by default) |
 | `def-lang: Pick colors…` | opens a panel with a color picker for every color, dark and light, and a Reset button each |
-| `def-lang.colors.dark.NAME`, `def-lang.colors.light.NAME` | the colors, one setting per item for dark and light themes (`keyword`, `word`, `flag`, `operator`, `phrase`, `variable`, `string`, `number`, `comment`, `regex`, `error`, `underlineWord`, `underlineArgument`), `#rrggbb`; the underlines also take a theme color id like `charts.blue`. Clear one to get the default back |
+| `def-lang.colors.dark.NAME`, `def-lang.colors.light.NAME` | the colors, one setting per item for dark and light themes (`keyword`, `word`, `flag`, `operator`, `phrase`, `variable`, `string`, `number`, `comment`, `underlineWord`, `underlineArgument`), `#rrggbb`; the underlines also take a theme color id like `charts.blue`. Clear one to get the default back |
 
 The colors work with light and dark themes. Your own
 `editor.tokenColorCustomizations` replace them.
+
+## Working on the extension
+
+Python 3 builds the `.vsix`; Node.js runs the tests. The extension runs the compiler that
+`def-lang.def-phrase` names, or the one on your PATH.
+
+| File | Is |
+|---|---|
+| `extension.js` | connects everything to VS Code: commands, hover, Ctrl+click, Find All References, colors, IntelliSense, errors |
+| `lib.js` | reads `.def` files: definitions, phrases, variables, libraries, references (no VS Code in it) |
+| `help.js` | the hover help for library files: keys, facts and the names in C bodies |
+| `tests/` | Node tests for the reference finder, the grammar, hover help, and the commands (with a stand-in for VS Code) |
+| `make_grammar.py` | writes `syntaxes/def.tmLanguage.json`, the coloring grammar; to color another language's bodies, add it to `LANGUAGES` |
+| `make_palette.py` | checks the colors' contrast (4.5 or more; 3 for flags and comments) and writes them into `package.json` |
+| `palette.json` | the colors, for light and dark themes |
+| `syntaxes/toml.tmLanguage.json`, `toml-language-configuration.json` | coloring, comments, brackets and quotes for `.toml` files |
+| `build_vsix.py` | packs the extension into `def-lang-VERSION.vsix`, without Node |
+
+Run these from this folder. Regenerate the grammar or the palette only after editing its source:
+
+```console
+python3 make_grammar.py
+```
+
+```console
+python3 make_palette.py
+```
+
+Run the tests:
+
+```console
+node --test tests/*.test.js
+```
+
+Then build and install the `.vsix` as above, and reload VS Code: **Developer: Reload Window**.

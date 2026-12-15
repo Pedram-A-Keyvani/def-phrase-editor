@@ -134,13 +134,13 @@ test('a use of a folder lists its files and their entries', () => {
   const top = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-'));
   fs.mkdirSync(path.join(top, 'statements'));
   fs.writeFileSync(path.join(top, 'statements', 'prefer.def'),
-    '// How an entry and its hooks are written: see ENTRIES.md.\n\n// `prefer A`: the lines after it take A\'s word. More here.\nstatement prefer\n    words prefer FILES\n');
+    '// How an entry and its hooks are written: see def-phrase\'s KERNEL.md.\n\n// `prefer A`: the lines after it take A\'s word. More here.\nstatement prefer\n    words prefer FILES\n');
   fs.writeFileSync(path.join(top, 'statements', 'shared.def'), '// A shared name.\nstatement shared\n    words shared NAME\n');
   const file = path.join(top, 'app.def');
   const here = lib.indexText(file, 'use statements\n');
   const said = help.explainAt(here, 0, 6, [here]).markdown;
   assert.match(said, /the folder statements, 2 files/);
   assert.match(said, /prefer\.def\n {4}`statement prefer`: `prefer A`: the lines after it take A's word\./);
-  assert.doesNotMatch(said, /ENTRIES\.md|More here/);
+  assert.doesNotMatch(said, /KERNEL\.md|More here/);
   assert.match(said, /shared\.def\n {4}`statement shared`: A shared name\./);
 });
