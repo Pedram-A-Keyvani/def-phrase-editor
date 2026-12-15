@@ -10,7 +10,7 @@ const lib = require('../lib.js');
 const Module = require('node:module');
 
 test('the compiler names three `use` lines: one quick fix adds the three, after the file\'s own', async () => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'def-lang-uses-'));
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-uses-'));
   const file = path.join(folder, 'a.def');
   const text = 'use lib/console\nuse lib/forms\n\nbooks is []\nadd "Dune" to books\n';
   fs.writeFileSync(file, text);
@@ -18,7 +18,7 @@ test('the compiler names three `use` lines: one quick fix adds the three, after 
   fs.writeFileSync(compiler, '#!/bin/sh\nprintf \'a.def\\t5\\tcannot read this line without `use lib/lists`; the file also needs `use lib/comparison` and `use lib/text`\\tuse lib/lists|use lib/comparison|use lib/text\\n\'\nexit 1\n');
   fs.chmodSync(compiler, 0o755);
 
-  const document = { uri: { fsPath: file, toString: () => file, scheme: 'file' }, languageId: 'def-lang', isDirty: false, getText: () => text, lineAt: n => ({ text: text.split('\n')[n] }), lineCount: 6 };
+  const document = { uri: { fsPath: file, toString: () => file, scheme: 'file' }, languageId: 'def-phrase', isDirty: false, getText: () => text, lineAt: n => ({ text: text.split('\n')[n] }), lineCount: 6 };
   class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
   class Position { constructor(line, character) { this.line = line; this.character = character; } }
   class Diagnostic { constructor(range, message) { this.range = range; this.message = message; } }
@@ -39,7 +39,7 @@ test('the compiler names three `use` lines: one quick fix adds the three, after 
     }),
     workspace: deep({
       isTrusted: true, textDocuments: [document], workspaceFolders: [],
-      getConfiguration: () => ({ get: (key, fallback) => key === 'def-phrase' ? compiler : fallback }),
+      getConfiguration: () => ({ get: (key, fallback) => key === 'compiler' ? compiler : fallback }),
       onDidOpenTextDocument: run => { opened = run; return anything(); },
     }),
     window: deep({ createOutputChannel: () => ({ appendLine: () => {} }), visibleTextEditors: [] }),

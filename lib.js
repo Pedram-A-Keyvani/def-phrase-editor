@@ -9,7 +9,7 @@ const MODIFIERS = /^(?:naming\s+)*/; // words in front of a definition, when no 
 const LANGUAGE_LINE = /^language[ \t]+(\w+(?:[ \t]+\w+)*)[ \t]*$/;
 // Lines under an entry: `words`, `write`, `because`, and its hooks, each with a body
 const ENTRY_FIELD = /^(hook|words|write|because)\b/;
-// `hook define`: the C of a hook, below; `hook define WORD`: def-lang below, that sets facts of WORD
+// `hook define`: the C of a hook, below; `hook define WORD`: def-phrase below, that sets facts of WORD
 const ON_FIELD = /^hook\s+(\w+)(?:\s+([A-Z][A-Za-z0-9_]*))?\s*$/;
 const ENTRY_LINE = /^(language|flag|modifier|statement|mistake)[ \t]+(\S.*?)[ \t]*$/; // a statement, flag or mistake may be named by its pattern: `statement prefer FILES`
 
@@ -217,7 +217,7 @@ function indexText(file, text, languages = languageNames([text])) {
     if (parsed) {
       definitionLines.add(number);
       const { language, flags, pattern: rest } = parsed;
-      // a body in another language (C, HTML, ...): no def-lang phrases or variables in it
+      // a body in another language (C, HTML, ...): no def-phrase phrases or variables in it
       inBody = language !== 'def';
       if (group === null) { group = number; sequence.push(['def', group]); }
       if (language === 'html') inHtml = group;
@@ -553,21 +553,21 @@ function uniqueLocations(found) {
 
 const wordPattern = name => new RegExp('(?<![\\p{L}\\p{N}_])' + escapeRegex(name) + '(?![\\p{L}\\p{N}_])', 'gdu');
 
-const isDefLangLine = (index, n) => !index.commentLines.has(n) && !index.bodyLines.has(n) && !index.htmlLines.has(n);
+const isDefPhraseLine = (index, n) => !index.commentLines.has(n) && !index.bodyLines.has(n) && !index.htmlLines.has(n);
 
 // Two defs can share almost all their words (`take the settings`, `take the settings
 // again`). The compiler reads a line by the longest phrase that fits, so a use belongs
 // to that phrase's def, not to a shorter def whose words it happens to contain.
 const defIdentity = def => def.file + ':' + (def.group ?? def.line);
 
-// Every use of a def: its fixed words on any def-lang line, in any file. Greedy and
+// Every use of a def: its fixed words on any def-phrase line, in any file. Greedy and
 // lazy arguments can find the same use twice, hence uniqueLocations().
 function referencesForPhrase(def, indexes) {
   const found = [];
   const phraseCache = new Map();
   for (const index of indexes) {
     index.lines.forEach((line, n) => {
-      if (!isDefLangLine(index, n)) return;
+      if (!isDefPhraseLine(index, n)) return;
       const masked = maskStrings(line);
       const key = index.file + ':' + n;
       if (!phraseCache.has(key)) phraseCache.set(key, allPhrases(masked, indexes));
@@ -609,7 +609,7 @@ function referencesForVariable(name, currentFile, indexes) {
   const phraseCache = new Map();
   for (const index of indexes) {
     index.lines.forEach((line, n) => {
-      if (!isDefLangLine(index, n)) return;
+      if (!isDefPhraseLine(index, n)) return;
       const key = index.file + ':' + n;
       if (!phraseCache.has(key)) phraseCache.set(key, phrasesIn(line, indexes).map(([start, end]) => [start, end]));
       const phrases = phraseCache.get(key);
@@ -630,7 +630,7 @@ function referencesForWord(name, indexes) {
   const found = [];
   for (const index of indexes) {
     index.lines.forEach((line, n) => {
-      if (!isDefLangLine(index, n)) return;
+      if (!isDefPhraseLine(index, n)) return;
       for (const m of maskStrings(line).matchAll(wordPattern(name))) {
         found.push({ file: index.file, line: n, start: m.index, end: m.index + m[0].length });
       }
@@ -964,7 +964,7 @@ function programFolder(file) {
   }
 }
 
-// Is `line` a def-lang comment (not a line inside a C, HTML, ... body)?
+// Is `line` a def-phrase comment (not a line inside a C, HTML, ... body)?
 function isComment(index, line) {
   if (index.bodyLines.has(line)) return false;
   return index.commentLines.has(line);
@@ -1165,7 +1165,7 @@ const KEY_HELP = {
   'words': '**words**: how a statement, flag or mistake is written, when its name is not. Its names in capitals take the words in their places.',
   'write': '**write**: under a mistake, what a line written as its `words` means; its names in capitals get what they took.',
   'because': '**because**: under a mistake, why the line means its `write`: said before it.',
-  'hook': '**hook**: what the entry does, and when: `hook define`, `body`, `line`, `read`, `lines`, `done` or `command`. With a NAME in capitals it is def-lang, without one it is C.',
+  'hook': '**hook**: what the entry does, and when: `hook define`, `body`, `line`, `read`, `lines`, `done` or `command`. With a NAME in capitals it is def-phrase, without one it is C.',
 };
 
 // An entry word under the cursor: { key, start, end }, or null. Only where the word is syntax:
@@ -1258,7 +1258,7 @@ function bodyOwner(index, line) {
 }
 
 // The language of the body that line `n` is in, when it is another language than
-// def-lang (c, html, css, javascript, ...); else null.
+// def-phrase (c, html, css, javascript, ...); else null.
 function bodyLanguageAt(index, n) {
   if (!index.bodyLines.has(n)) return null;
   const owner = bodyOwner(index, n);
@@ -1342,7 +1342,7 @@ function collapseSpaces(content) {
 
 // The formatted text of a .def file. What it changes, and why it is safe:
 // - tabs at the start of a line become `indent` spaces (a tab is one level, as in the compiler);
-// - in a def-lang line, runs of spaces between words become one, outside "text"
+// - in a def-phrase line, runs of spaces between words become one, outside "text"
 //   (patterns read words split by spaces; def lines keep their spaces);
 // - a body in another language (HTML, CSS, ...) moves as a whole to one level under
 //   its def, keeping its own layout (the compiler strips a body's common indentation),
@@ -1377,7 +1377,7 @@ function formatParts(text, languages) {
   const comment = '//';
   let body = null;
   let bodyLanguage = null; // after a word in another language (html, css, ...): that language, or null
-  let entry = false; // under an entry: its lines (hooks in C or def-lang) stay as they are
+  let entry = false; // under an entry: its lines (hooks in C or def-phrase) stay as they are
   const lead = line => line.slice(0, line.length - line.trimStart().length);
   const width = line => [...lead(line)].reduce((n, c) => n + (c === '\t' ? indent : 1), 0);
   for (const raw of lines) {
@@ -1441,7 +1441,7 @@ function render(parts, formatted) {
 
 // The words the compiler reads itself in a library file: what each one means.
 const COMPILER_HELP = {
-  def: 'A word written in def-lang: the lines under it are its body, and the last line that has a value gives the word its value.',
+  def: 'A word written in def-phrase: the lines under it are its body, and the last line that has a value gives the word its value.',
   machine: 'A word with a body in C. Under it, one `given KINDS, gives KIND` line for each kind of value it takes, and under that its C. The first version that fits runs.',
   naming: 'In front of a `machine` or `def`: its first place takes the name of a variable, and the variable gets what the word gives (`NAME is VALUE`).',
   cshared: 'C that the words of this library share: helpers, includes, types.',
@@ -1744,7 +1744,7 @@ function parseFind(output) {
   return lines;
 }
 
-// The def-lang lines of a model's answer: the first fenced block, else every line of it.
+// The def-phrase lines of a model's answer: the first fenced block, else every line of it.
 function linesFromReply(reply) {
   const fenced = /```[\w-]*\n([\s\S]*?)```/.exec(reply);
   const lines = (fenced ? fenced[1] : reply).replace(/\s+$/, '').split('\n');
@@ -1794,11 +1794,11 @@ function lineCompletions(found, typed) {
   return out;
 }
 
-// What a model is asked: how def-lang is written, every phrase there is, the file, what the finder
+// What a model is asked: how def-phrase is written, every phrase there is, the file, what the finder
 // wrote, and what to write. TRIED: earlier answers and what the compiler said of each.
 function writePrompt({ request, file, text, line, index, found, tried = [] }) {
   const out = [
-    'You write lines of def-lang, a language whose words are phrases of plain English. It is not in your training data: use only the phrases listed below, written exactly as listed (a place in CAPITALS takes a value), and nothing from other languages.',
+    'You write lines of def-phrase, a language whose words are phrases of plain English. It is not in your training data: use only the phrases listed below, written exactly as listed (a place in CAPITALS takes a value), and nothing from other languages.',
     'Rules: a file starts with its `use` lines, and a phrase needs the `use` line it is listed under. Text is in double quotes. A question is a line ending in `?` with its lines indented four spaces under it. Parenthesize a phrase inside another when unsure how it groups: a phrase that starts with a word takes all that follows. Comments start with //.',
     'Answer with only the lines to write at the place marked in the file, in one ```def block, with any `use` lines they need first in the block. No explanation.',
     '', '# Phrases', index.trim(), '',

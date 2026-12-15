@@ -3,7 +3,7 @@ import json
 import re
 from pathlib import Path
 
-# Languages the editor can color. def-lang itself learns languages from
+# Languages the editor can color. def-phrase itself learns languages from
 # `language NAME` lines, so any other declared language works too; its body just
 # isn't colored until it is added here.
 LANGUAGES = {  # flag word -> (VS Code grammar scope, VS Code language id)
@@ -69,7 +69,7 @@ ON_RULE = {
                   "patterns": [{"include": "source.c"}]}],
 }
 
-# hook MOMENT NAME: def-lang below that sets facts of NAME, like `WORD["naming"] is true`
+# hook MOMENT NAME: def-phrase below that sets facts of NAME, like `WORD["naming"] is true`
 NAMED_HOOK_RULE = {
     "name": "meta.hook.named.def",
     "begin": rf"^(\s+)(hook)\s+({HOOKS})\s+([A-Z][A-Za-z0-9_]*)\s*$",
@@ -95,7 +95,7 @@ WORDS_RULE = {
 
 grammar = {
     "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
-    "name": "def-lang",
+    "name": "def-phrase",
     "scopeName": "source.def",
     "patterns": [
         # no comment rule: comments are colored by the extension, which knows which lines are
@@ -174,7 +174,7 @@ grammar = {
             ]
         },
 
-        # def ... : the indented body below is def-lang (handled by the top-level patterns)
+        # def ... : the indented body below is def-phrase (handled by the top-level patterns)
         "def": {
             "match": rf"^((?:{MODIFIER}\s+)*)(def)(\[[^\]]*\])?\s+(.*)$",
             "captures": {

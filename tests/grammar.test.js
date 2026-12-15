@@ -32,7 +32,7 @@ test('a C word opens C bodies under its given lines, and cshared opens C', () =>
   assert.ok(!given.test('        return A > B;'));
 });
 
-test('a def-lang line opens no body in another language', () => {
+test('a def-phrase line opens no body in another language', () => {
   const def = new RegExp(grammar.repository.def.match);
   for (const line of ['def say TEXT', 'def[inside boxes] COUNT pairs', 'naming def NAME becomes its name',
     'def a page about html', 'say html', 'shared port is 8000', 'use lib/math', '// html is a comment',
@@ -68,7 +68,7 @@ test('machine words, with flags in brackets, open C bodies too', () => {
   assert.equal(grammar.repository['machine-def'].patterns[1].patterns[0].include, 'source.c');
 });
 
-test('a hook with a name is def-lang, one without is C', () => {
+test('a hook with a name is def-phrase, one without is C', () => {
   const named = new RegExp(grammar.repository['named-hook-line'].begin);
   const c = new RegExp(grammar.repository['on-line'].begin);
   for (const line of ['    hook define WORD', '    hook line LINE', '    hook body WORD']) {

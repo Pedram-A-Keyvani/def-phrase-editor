@@ -1,8 +1,8 @@
-"""Writes the def-lang color palette into package.json. Edit this file, then run:
+"""Writes the def-phrase color palette into package.json. Edit this file, then run:
     python3 make_palette.py
 
 Palette: https://coolors.co/palette/8ecae6-219ebc-023047-ffb703-fb8500
-The Fjord palette: steel blue for def-lang's own words (def, import, is, ...),
+The Fjord palette: steel blue for def-phrase's own words (def, import, is, ...),
 gold for variables (A0 and your own), near-default text for def phrases, sage for
 quoted text, lilac for numbers. On white, the light colors of the palette are too faint to read, so the
 light set uses navy and darker shades of the same colors. Every text color is
@@ -63,10 +63,10 @@ for _mode in PALETTES:
     PALETTES[_mode]["underlineWord"] = UNDERLINE["word"][_mode]
     PALETTES[_mode]["underlineArgument"] = UNDERLINE["argument"][_mode]
 
-# the settings def-lang.colors.dark.NAME and def-lang.colors.light.NAME, one per color
+# the settings def-phrase.colors.dark.NAME and def-phrase.colors.light.NAME, one per color
 LABELS = {
     "keyword": "def, use and other words that start or shape a line",
-    "word": "def-lang's own small words inside a line (is, and, of, ...)",
+    "word": "def-phrase's own small words inside a line (is, and, of, ...)",
     "flag": "flags and modifiers (italic)",
     "operator": "operators, brackets and separators",
     "phrase": "def phrases, like count the visit",
@@ -133,18 +133,18 @@ if __name__ == "__main__":
         "[*Light*]": {"textMateRules": rules(PALETTES["light"])},
     }
     defaults["editor.semanticTokenColorCustomizations"] = {
-        "rules": {"function:def-lang": PALETTES["dark"]["phrase"], "variable:def-lang": PALETTES["dark"]["variable"]},
-        "[*Light*]": {"rules": {"function:def-lang": PALETTES["light"]["phrase"],
-                                "variable:def-lang": PALETTES["light"]["variable"]}},
+        "rules": {"function:def-phrase": PALETTES["dark"]["phrase"], "variable:def-phrase": PALETTES["dark"]["variable"]},
+        "[*Light*]": {"rules": {"function:def-phrase": PALETTES["light"]["phrase"],
+                                "variable:def-phrase": PALETTES["light"]["variable"]}},
     }
-    package["contributes"].pop("defLangUnderline", None)
+    package["contributes"].pop("defPhraseUnderline", None)
     props = package["contributes"]["configuration"]["properties"]
-    for key in [k for k in props if k.startswith("def-lang.underline.") or k.startswith("def-lang.colors.")]:
+    for key in [k for k in props if k.startswith("def-phrase.underline.") or k.startswith("def-phrase.colors.")]:
         del props[key]
     for mode in ("dark", "light"):
         for name, color in PALETTES[mode].items():
             extra = " A theme color id (like charts.blue) works too." if name.startswith("underline") else ""
-            props[f"def-lang.colors.{mode}.{name}"] = {
+            props[f"def-phrase.colors.{mode}.{name}"] = {
                 "type": "string",
                 "default": color,
                 "format": "color-hex",

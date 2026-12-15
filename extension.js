@@ -8,17 +8,17 @@ const help = require('./help');
 
 let cache = null; // file path -> index of every .def file in the workspace
 let texts = null; // file path -> text, to learn the languages (`language NAME`) first
-let log = null;   // the "def-lang" panel in View > Output
+let log = null;   // the "def-phrase" panel in View > Output
 const listings = new Map(); // file -> what the compiler said it sees
 
 // Asks the compiler about a saved file. Asking loads the file, which runs the C of its
 // libraries' hooks, so only in a trusted workspace. null: nothing to go by.
 function askCompiler(document, args, parse) {
   const file = document.uri.fsPath;
-  if (!vscode.workspace.isTrusted || document.languageId !== 'def-lang' || document.isDirty) return Promise.resolve(null);
+  if (!vscode.workspace.isTrusted || document.languageId !== 'def-phrase' || document.isDirty) return Promise.resolve(null);
   const key = args.join(' ') + '\n' + file;
   if (!listings.has(key)) {
-    const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('def-phrase') || '').trim());
+    const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
     listings.set(key, !compiler ? Promise.resolve(null) : new Promise(done => {
       require('child_process').execFile(compiler, [args[0], file, ...args.slice(1)], { timeout: 20000, maxBuffer: 4e6 }, (error, output, errors) => {
         if (error) log.appendLine(`${args[0]} of ${file}: ${errors || error}`);
@@ -44,7 +44,7 @@ async function visibleTo(document, all) {
 // Hover marks its text with a faint background that is hard to see in dark themes,
 // so the hovered use of a def is underlined, spaces included: its fixed words in
 // one color, the parts that fill its arguments in another (settings
-// "def-lang.colors.dark.underlineWord" and "def-lang.colors.dark.underlineArgument", and the light ones).
+// "def-phrase.colors.dark.underlineWord" and "def-phrase.colors.dark.underlineArgument", and the light ones).
 let underline = null;
 let dotted = null; // the argument line
 let underlined = null; // the editor that has the underline now
@@ -67,7 +67,7 @@ function clearUnderline() {
 }
 
 async function indexes(document) {
-  const open = document.languageId === 'def-lang' ? document.getText() : '';
+  const open = document.languageId === 'def-phrase' ? document.getText() : '';
   if (!cache) {
     texts = new Map();
     for (const uri of await vscode.workspace.findFiles('**/*.def', '**/node_modules/**', 5000)) {
@@ -100,12 +100,12 @@ async function indexes(document) {
 
 // What is under the mouse: a phrase with its defs, or a variable with its first value.
 // In a .def file that is the whole line; in an HTML template of a package, the
-// def-lang inside {{ ... }}.
+// def-phrase inside {{ ... }}.
 // Underlines the pattern the cursor is in, when its line is one; else what was looked up.
 async function underlineAt(document, position, solid, dotted) {
   const read = await readingAt(document, position);
   const current = cache && cache.get(document.uri.fsPath);
-  const shape = document.languageId === 'def-lang' && current && help.shapeAt(current, position.line, position.character);
+  const shape = document.languageId === 'def-phrase' && current && help.shapeAt(current, position.line, position.character);
   const spans = list => list.map(([start, end]) => new vscode.Range(position.line, start, position.line, end));
   const found = shape || (read && read.solid.length ? read : null); // how the compiler reads it
   showUnderline(document, found ? spans(found.solid) : solid, found ? spans(found.dotted) : dotted);
@@ -113,7 +113,7 @@ async function underlineAt(document, position, solid, dotted) {
 
 // What help.js says about the place under the cursor, with the indexes it read; or null.
 async function explain(document, position) {
-  if (document.languageId !== 'def-lang') return null;
+  if (document.languageId !== 'def-phrase') return null;
   const all = await indexes(document);
   const current = all.find(i => i.file === document.uri.fsPath);
   const found = current && help.explainAt(current, position.line, position.character, all, help.headersFor(current.file));
@@ -142,7 +142,7 @@ async function lookup(document, position) {
   // only the defs this file sees, as the compiler says
   const visible = await visibleTo(document, all);
   // a word a library declares with `modifier`, `language`, `statement` or `flag`: its declaration
-  const entryWord = document.languageId === 'def-lang' && lib.entryWordAt(text, position.character, visible, lib.filesNamed(document.getText(), document.uri.fsPath));
+  const entryWord = document.languageId === 'def-phrase' && lib.entryWordAt(text, position.character, visible, lib.filesNamed(document.getText(), document.uri.fsPath));
   if (entryWord) return { all, hits: [{ ...entryWord.entry }], range: range(entryWord.start, entryWord.end), solid: [range(entryWord.start, entryWord.end)], dotted: [] };
   const hits = lib.findDefinitions(text, position.character, visible);
   if (hits.length) {
@@ -158,7 +158,7 @@ async function lookup(document, position) {
 
   const column = position.character;
   // a word that is one argument of a phrase (`green` of `MESSAGE in green`): the phrase it fills
-  if (hits.length === 0 && document.languageId === 'def-lang') {
+  if (hits.length === 0 && document.languageId === 'def-phrase') {
     const order = lib.defOrder(lib.orderStarts(document.uri.fsPath), all);
     const argument = lib.argumentAt(text, column, visible, order);
     if (argument && (argument.written || !lib.findVariable(argument.word, document.uri.fsPath, visible))) {
@@ -175,7 +175,7 @@ async function lookup(document, position) {
   // point at the `modifier shared` / `statement comment` that declares it
   const atStart = !text.slice(0, word.start).trim();
   const declaration = /^(language|flag|modifier|statement)\s+\w+$/.test(text);
-  if (document.languageId === 'def-lang' && (atStart || declaration)) {
+  if (document.languageId === 'def-phrase' && (atStart || declaration)) {
     const entries = lib.findEntry(word.text, document.uri.fsPath, visible);
     if (entries.length) return { all, hits: entries, range: wordRange, solid: [wordRange], dotted: [] };
   }
@@ -203,7 +203,7 @@ function referencesOf(found, file) {
 // the colors' defaults (palette.json, from make_palette.py) and the user's settings over them
 const palette = require('./palette.json');
 const colorOf = (mode, name) => {
-  const value = vscode.workspace.getConfiguration('def-lang.colors').get(`${mode}.${name}`);
+  const value = vscode.workspace.getConfiguration('def-phrase.colors').get(`${mode}.${name}`);
   return value || palette.colors[mode][name];
 };
 
@@ -217,15 +217,15 @@ function logged(name, provide) {
 // def line(s) (the body is a Ctrl+click away), and a link to it.
 // A definition where it is used: its phrase, what it does, how the line groups, and where it is.
 function describeUse(text, index, line, card, grouped) {
-  text.appendCodeblock(card.title, 'def-lang');
+  text.appendCodeblock(card.title, 'def-phrase');
   describeComment(text, index, line);
-  if (grouped) text.appendCodeblock(grouped, 'def-lang');
+  if (grouped) text.appendCodeblock(grouped, 'def-phrase');
   text.appendMarkdown(where(index.file, line));
 }
 
 function describe(text, index, line) {
   describeComment(text, index, line);
-  text.appendCodeblock(lib.headerOf(index, line), 'def-lang');
+  text.appendCodeblock(lib.headerOf(index, line), 'def-phrase');
   text.appendMarkdown(where(index.file, line));
 }
 
@@ -234,7 +234,7 @@ function describeComment(text, index, line) {
   // each comment line is its own line in the hover
   if (description.text) text.appendMarkdown(description.text.split('\n').join('  \n') + '\n\n');
   for (const example of description.examples) {
-    text.appendCodeblock(example.result ? `${example.input}\n→ ${example.result}` : example.input, 'def-lang');
+    text.appendCodeblock(example.result ? `${example.input}\n→ ${example.result}` : example.input, 'def-phrase');
   }
 }
 
@@ -251,18 +251,18 @@ function activate(context) {
   registerCommands(context);
   registerPackageFiles(context);
   serveBodies(context);
-  log = vscode.window.createOutputChannel('def-lang');
+  log = vscode.window.createOutputChannel('def-phrase');
   context.subscriptions.push(log);
   let compilerCheckScheduled = false;
   const checkCompiler = document => {
-    if (compilerCheckScheduled || document.languageId !== 'def-lang') return;
+    if (compilerCheckScheduled || document.languageId !== 'def-phrase') return;
     compilerCheckScheduled = true;
     setTimeout(() => needCompiler(context), 2000);
     setTimeout(() => startChecks(context), 5000);
   };
   vscode.workspace.textDocuments.forEach(checkCompiler);
   context.subscriptions.push(vscode.workspace.onDidOpenTextDocument(checkCompiler));
-  // the colors: settings def-lang.colors.dark.NAME and def-lang.colors.light.NAME, whose
+  // the colors: settings def-phrase.colors.dark.NAME and def-phrase.colors.light.NAME, whose
   // defaults are the palette (palette.json, from make_palette.py)
   const line = part => {
     const name = part === 'word' ? 'underlineWord' : 'underlineArgument';
@@ -295,7 +295,7 @@ function activate(context) {
     const light = '[*Light*]';
     for (const [holder, mode] of [[semantic, 'dark'], [semantic[light] = semantic[light] || {}, 'light']]) {
       holder.rules = holder.rules || {};
-      for (const [key, name] of [['function:def-lang', 'phrase'], ['variable:def-lang', 'variable']]) {
+      for (const [key, name] of [['function:def-phrase', 'phrase'], ['variable:def-phrase', 'variable']]) {
         if (changed) holder.rules[key] = colorOf(mode, name); else delete holder.rules[key];
       }
     }
@@ -330,7 +330,7 @@ function activate(context) {
   };
   makeLines();
   context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
-    if (event.affectsConfiguration('def-lang.colors')) { makeLines(); applyColors().catch(error => log.appendLine(`colors: ${error.message}`)); }
+    if (event.affectsConfiguration('def-phrase.colors')) { makeLines(); applyColors().catch(error => log.appendLine(`colors: ${error.message}`)); }
   }));
   applyColors().catch(error => log.appendLine(`colors: ${error.message}`));
   context.subscriptions.push({ dispose: () => { underline.dispose(); dotted.dispose(); } });
@@ -340,8 +340,8 @@ function activate(context) {
     vscode.window.onDidChangeTextEditorVisibleRanges(clearUnderline),
     vscode.workspace.onDidChangeTextDocument(clearUnderline),
   );
-  log.appendLine(`def-lang ${context.extension.packageJSON.version} started: Ctrl+click and hover are on`);
-  const selector = { language: 'def-lang' };
+  log.appendLine(`def-phrase ${context.extension.packageJSON.version} started: Ctrl+click and hover are on`);
+  const selector = { language: 'def-phrase' };
   const watcher = vscode.workspace.createFileSystemWatcher('**/*.def');
   const recolor = new vscode.EventEmitter();
   const forget = () => { cache = null; listings.clear(); recolor.fire(); };
@@ -402,13 +402,13 @@ function activate(context) {
         underlineAt(document, position, [range]);
         return new vscode.Hover(new vscode.MarkdownString(markdown), range);
       };
-      const all = document.languageId === 'def-lang' ? await indexes(document) : [];
+      const all = document.languageId === 'def-phrase' ? await indexes(document) : [];
       const current = all.find(i => i.file === document.uri.fsPath);
       const ownLine = !current || (!lib.isComment(current, position.line) &&
         !current.bodyLines.has(position.line) && !current.htmlLines.has(position.line));
       // a word of the compiler (machine, naming, cshared, given, int, ...): what it means; the lines
       // under a ccode count as another language, but its given lines are the compiler's
-      if (document.languageId === 'def-lang' && current && ownLine) {
+      if (document.languageId === 'def-phrase' && current && ownLine) {
         const entryWord = lib.entryWordAt(document.lineAt(position.line).text, position.character, lib.visibleIndexes(document.uri.fsPath, all), lib.filesNamed(document.getText(), document.uri.fsPath));
         if (entryWord) {
           const owner = all.find(i => i.file === entryWord.entry.file);
@@ -416,17 +416,17 @@ function activate(context) {
           return marked(`**${entryWord.entry.name}** (${entryWord.entry.kind}): ${help || 'declared in ' + path.basename(entryWord.entry.file)}`, entryWord.start, entryWord.end);
         }
       }
-      if (document.languageId === 'def-lang' && (!current || (!lib.isComment(current, position.line) && !current.htmlLines.has(position.line)))) {
+      if (document.languageId === 'def-phrase' && (!current || (!lib.isComment(current, position.line) && !current.htmlLines.has(position.line)))) {
         const word = lib.compilerWordAt(document.lineAt(position.line).text, position.character);
         if (word) return marked(`**${word.word}**: ${lib.COMPILER_HELP[word.word]}`, word.start, word.end);
       }
       // a language key (an entry kind, a field, or a cycle/phase in a hook): its own help
-      if (document.languageId === 'def-lang' && ownLine) {
+      if (document.languageId === 'def-phrase' && ownLine) {
         const key = lib.keyAt(document.lineAt(position.line).text, position.character);
         if (key) return marked(lib.KEY_HELP[key.key], key.start, key.end);
       }
       const found = await lookup(document, position);
-      if (!found) return document.languageId === 'def-lang' ? embeddedHover(document, position) : undefined;
+      if (!found) return document.languageId === 'def-phrase' ? embeddedHover(document, position) : undefined;
       const text = new vscode.MarkdownString();
       if (found.html) {
         // a def (a script, a view, a language, a {name} that is a def) is shown with its
@@ -444,7 +444,7 @@ function activate(context) {
           if (found.html.kind === 'field') text.appendMarkdown(`${i ? '\n\n' : ''}It ${target.label}:\n\n`);
           if (isDef(target)) describe(text, index, target.line);
           else {
-            text.appendCodeblock(index.lines[target.line].trim(), 'def-lang');
+            text.appendCodeblock(index.lines[target.line].trim(), 'def-phrase');
             text.appendMarkdown(where(target.file, target.line));
           }
         });
@@ -474,7 +474,7 @@ function activate(context) {
       } else {
         const index = found.all.find(x => x.file === found.found.file);
         text.appendMarkdown(`**${found.name}** gets its first value here:\n\n`);
-        text.appendCodeblock(index.lines[found.found.line].trim(), 'def-lang');
+        text.appendCodeblock(index.lines[found.found.line].trim(), 'def-phrase');
         text.appendMarkdown(where(found.found.file, found.found.line));
       }
       await underlineAt(document, position, found.solid, found.dotted);
@@ -509,7 +509,7 @@ function activate(context) {
   });
   context.subscriptions.push(shownBox);
   const showNamedColors = logged('named color boxes', async editor => {
-    if (!editor || editor.document.languageId !== 'def-lang') return;
+    if (!editor || editor.document.languageId !== 'def-phrase') return;
     const named = (await colorsOf(editor.document)).filter(found => !found.hex);
     editor.setDecorations(shownBox, named.map(found => {
       const hover = new vscode.MarkdownString(`**${found.name}** is the color ${found.color}` +
@@ -585,7 +585,7 @@ function activate(context) {
       const current = all.find(i => i.file === document.uri.fsPath);
       if (!current) return [];
       const language = lib.bodyLanguageAt(current, position.line);
-      // in def-lang, the extra trigger characters (for HTML and CSS) open nothing
+      // in def-phrase, the extra trigger characters (for HTML and CSS) open nothing
       if (!language && completion.triggerCharacter && completion.triggerCharacter !== '.') return [];
       if (language) return embeddedCompletions(document, position, language, completion.triggerCharacter);
       return lib.completionsAt(current, position.line, position.character, all).map(found => {
@@ -602,12 +602,12 @@ function activate(context) {
   }, '.', '<', ':', '"', '/'));
 
   // The line being typed, as the phrases would write it: `def-phrase find` is given the line, and what it
-  // writes is listed first (setting "def-lang.suggestLines"). Taking one writes the line, and adds the
+  // writes is listed first (setting "def-phrase.suggestLines"). Taking one writes the line, and adds the
   // `use` lines it needs. A space asks too, so the list follows the words as they are typed.
   const found = new Map(); // file + line text -> what the finder wrote
   context.subscriptions.push(vscode.languages.registerCompletionItemProvider(selector, {
     provideCompletionItems: logged('line suggestions', async (document, position, token) => {
-      if (!vscode.workspace.isTrusted || !vscode.workspace.getConfiguration('def-lang').get('suggestLines', true)) return [];
+      if (!vscode.workspace.isTrusted || !vscode.workspace.getConfiguration('def-phrase').get('suggestLines', true)) return [];
       const text = document.lineAt(position.line).text;
       const typed = text.slice(0, position.character).trim();
       // two words at least, and not a comment, a header, a `use` line or a body in another language
@@ -616,7 +616,7 @@ function activate(context) {
       const current = all.find(i => i.file === document.uri.fsPath);
       if (current && (lib.bodyLanguageAt(current, position.line) || lib.isComment(current, position.line))) return [];
       const file = document.uri.fsPath;
-      const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('def-phrase') || '').trim());
+      const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
       if (!compiler) return [];
       await new Promise(done => setTimeout(done, 150)); // a key typed meanwhile asks again
       if (token.isCancellationRequested) return [];
@@ -637,8 +637,8 @@ function activate(context) {
         item.sortText = '\u0000' + String(n).padStart(3, '0');
         item.preselect = n === 0;
         const adds = suggestion.uses.filter(use => !document.getText().split('\n').some(l => l.trim() === use));
-        item.detail = 'def-lang: as the phrases write it' + (adds.length ? ' · adds ' + adds.join(', ') : '');
-        item.documentation = new vscode.MarkdownString().appendCodeblock([...adds, ...(adds.length ? [''] : []), ...suggestion.lines].join('\n'), 'def-lang');
+        item.detail = 'def-phrase: as the phrases write it' + (adds.length ? ' · adds ' + adds.join(', ') : '');
+        item.documentation = new vscode.MarkdownString().appendCodeblock([...adds, ...(adds.length ? [''] : []), ...suggestion.lines].join('\n'), 'def-phrase');
         if (adds.length) { // one insert, where the first goes: the edits are placed in the file as it is
           const at = lib.useInsertion(document.getText(), adds[0]);
           item.additionalTextEdits = [vscode.TextEdit.insert(new vscode.Position(at.line, 0), adds.join('\n') + at.text.slice(adds[0].length))];
@@ -650,13 +650,13 @@ function activate(context) {
 
   // Format Document (Shift+Alt+F, or on save with editor.formatOnSave): layout only
   // (lib.formatText), and each body in another language by VS Code's formatter for that
-  // language (def-lang.formatBodies). The languages come from every file, like the colors.
+  // language (def-phrase.formatBodies). The languages come from every file, like the colors.
   context.subscriptions.push(vscode.languages.registerDocumentFormattingEditProvider(selector, {
     provideDocumentFormattingEdits: logged('format', async document => {
       const all = await indexes(document);
       const languages = lib.languageNames(all.map(i => i.lines.join('\n')));
       const text = document.getText();
-      const formatted = vscode.workspace.getConfiguration('def-lang').get('formatBodies', true)
+      const formatted = vscode.workspace.getConfiguration('def-phrase').get('formatBodies', true)
         ? await lib.formatTextWith(text, languages, formatBody)
         : lib.formatText(text, languages);
       if (formatted === text) return [];
@@ -679,14 +679,14 @@ function activate(context) {
 }
 
 function watchProblems(context) {
-  const diagnostics = vscode.languages.createDiagnosticCollection('def-lang compiler');
+  const diagnostics = vscode.languages.createDiagnosticCollection('def-phrase compiler');
   context.subscriptions.push(diagnostics);
   const fixesOf = new Map(); // uri + line + message -> the `use` lines that fix it
   const keyOf = (uri, line, message) => `${uri}\n${line}\n${message}`;
   const check = logged('compiler problems', async document => {
     const file = document.uri.fsPath;
-    if (document.languageId !== 'def-lang' || document.uri.scheme !== 'file' || document.isDirty || !vscode.workspace.isTrusted) return;
-    const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('def-phrase') || '').trim());
+    if (document.languageId !== 'def-phrase' || document.uri.scheme !== 'file' || document.isDirty || !vscode.workspace.isTrusted) return;
+    const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
     if (!compiler) return;
     const problem = await new Promise(done => {
       // exit 1 is "there is an error", with the record on stdout; any other failure says nothing
@@ -702,7 +702,7 @@ function watchProblems(context) {
     const message = here ? problem.message : `${problem.file}, line ${problem.line + 1}: ${problem.message}`;
     const range = new vscode.Range(line, 0, line, document.lineAt(line).text.length);
     const error = new vscode.Diagnostic(range, message, vscode.DiagnosticSeverity.Error);
-    error.source = 'def-lang';
+    error.source = 'def-phrase';
     diagnostics.set(document.uri, [error]);
     if (here) fixesOf.set(keyOf(document.uri, line, message), problem.fixes); else fixesOf.delete(keyOf(document.uri, line, message));
   });
@@ -712,7 +712,7 @@ function watchProblems(context) {
     timers.set(document.uri.toString(), setTimeout(() => check(document), 300));
   };
   context.subscriptions.push(
-    vscode.languages.registerCodeActionsProvider({ language: 'def-lang' }, {
+    vscode.languages.registerCodeActionsProvider({ language: 'def-phrase' }, {
       provideCodeActions(document, range, actions) {
         const out = [];
         for (const diagnostic of actions.diagnostics) {
@@ -737,34 +737,34 @@ function watchProblems(context) {
           }
         }
         for (const diagnostic of actions.diagnostics) { // a package not fetched yet: install, then check again
-          const missing = diagnostic.source === 'def-lang' && /is not installed: run `def-phrase install ([^`]+)`/.exec(diagnostic.message);
+          const missing = diagnostic.source === 'def-phrase' && /is not installed: run `def-phrase install ([^`]+)`/.exec(diagnostic.message);
           if (!missing) continue;
           const install = new vscode.CodeAction('Install the packages', vscode.CodeActionKind.QuickFix);
           install.diagnostics = [diagnostic];
           install.isPreferred = true;
-          install.command = { command: 'def-lang.installAndCheck', title: 'Install the packages', arguments: [document.uri.toString(), missing[1]] };
+          install.command = { command: 'def-phrase.installAndCheck', title: 'Install the packages', arguments: [document.uri.toString(), missing[1]] };
           out.push(install);
         }
         for (const diagnostic of actions.diagnostics) {
-          if (diagnostic.source !== 'def-lang' || /is not installed/.test(diagnostic.message)) continue;
+          if (diagnostic.source !== 'def-phrase' || /is not installed/.test(diagnostic.message)) continue;
           const write = new vscode.CodeAction('Write this line another way…', vscode.CodeActionKind.QuickFix);
           write.diagnostics = [diagnostic];
-          write.command = { command: 'def-lang.writeLine', title: 'Write this line another way…', arguments: [{ uri: document.uri.toString(), line: diagnostic.range.start.line }] };
+          write.command = { command: 'def-phrase.writeLine', title: 'Write this line another way…', arguments: [{ uri: document.uri.toString(), line: diagnostic.range.start.line }] };
           out.push(write);
         }
         return out;
       },
     }, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
-    vscode.commands.registerCommand('def-lang.installAndCheck', command('install packages', async (uri, folder) => {
+    vscode.commands.registerCommand('def-phrase.installAndCheck', command('install packages', async (uri, folder) => {
       const document = vscode.workspace.textDocuments.find(d => d.uri.toString() === uri);
       const file = document ? document.uri.fsPath : folder;
-      const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('def-phrase') || '').trim());
-      if (!compiler) return vscode.window.showErrorMessage('def-lang: the def-phrase compiler was not found. Set `def-lang.def-phrase` to it, or put it on your PATH.');
-      const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-lang: installing the packages of ${pathNode.basename(folder)}` },
+      const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+      if (!compiler) return vscode.window.showErrorMessage('def-phrase: the def-phrase compiler was not found. Set `def-phrase.compiler` to it, or put it on your PATH.');
+      const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-phrase: installing the packages of ${pathNode.basename(folder)}` },
         () => run(compiler, ['install', folder], folder));
       if (done.error) {
         log.appendLine(`install of ${folder}: ${done.errors || done.error}`);
-        return vscode.window.showErrorMessage(`def-lang: install failed: ${(done.errors || String(done.error)).trim().split('\n').pop()}`);
+        return vscode.window.showErrorMessage(`def-phrase: install failed: ${(done.errors || String(done.error)).trim().split('\n').pop()}`);
       }
       listings.clear(); // what files see may have changed
       for (const open of vscode.workspace.textDocuments) check(open);
@@ -793,21 +793,21 @@ function terminal(context, name, cwd) {
   return made;
 }
 
-// A command: what goes wrong is shown, and written to the def-lang output.
+// A command: what goes wrong is shown, and written to the def-phrase output.
 function command(name, run) {
   return async (...args) => {
     try { return await run(...args); } catch (error) {
       log.appendLine(`${name} failed: ${error && error.stack || error}`);
-      vscode.window.showErrorMessage(`def-lang: ${name} failed: ${error && error.message || error}`);
+      vscode.window.showErrorMessage(`def-phrase: ${name} failed: ${error && error.message || error}`);
       return undefined;
     }
   };
 }
 
-// The compiler: the def-lang.def-phrase setting, else the one built beside the file (def-phrase, for
+// The compiler: the def-phrase.compiler setting, else the one built beside the file (def-phrase, for
 // working on it), else the one on the PATH.
 function compilerCommand(file) {
-  const found = lib.compilerFor(file || currentFile(), (vscode.workspace.getConfiguration('def-lang').get('def-phrase') || '').trim());
+  const found = lib.compilerFor(file || currentFile(), (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
   return found ? quote(found) : 'def-phrase';
 }
 const currentFile = () => {
@@ -817,17 +817,17 @@ const currentFile = () => {
 
 // Whether the compiler can be run; at the first .def file of a start, once, says how to get it.
 async function needCompiler(context) {
-  const found = lib.compilerFor(currentFile(), (vscode.workspace.getConfiguration('def-lang').get('def-phrase') || '').trim());
+  const found = lib.compilerFor(currentFile(), (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
   if (found) return;
   const version = context.extension.packageJSON.version;
-  if (context.globalState.get('def-lang.dontAskSetUp') === version) return;
+  if (context.globalState.get('def-phrase.dontAskSetUp') === version) return;
   const how = 'How to install it', choose = 'I have it: choose the file…', never = "Don't ask again";
-  const choice = await vscode.window.showInformationMessage('def-lang: to run programs and read them the way the compiler does, the extension needs the def-phrase compiler.', how, choose, 'Not now', never);
+  const choice = await vscode.window.showInformationMessage('def-phrase: to run programs and read them the way the compiler does, the extension needs the def-phrase compiler.', how, choose, 'Not now', never);
   if (choice === how) vscode.env.openExternal(vscode.Uri.parse('https://github.com/Pedram-A-Keyvani/def-phrase#install'));
   else if (choice === choose) {
     const picked = await vscode.window.showOpenDialog({ canSelectFiles: true, canSelectFolders: false, openLabel: 'This is def-phrase' });
-    if (picked && picked.length) await vscode.workspace.getConfiguration('def-lang').update('def-phrase', picked[0].fsPath, vscode.ConfigurationTarget.Global);
-  } else if (choice === never) context.globalState.update('def-lang.dontAskSetUp', version);
+    if (picked && picked.length) await vscode.workspace.getConfiguration('def-phrase').update('compiler', picked[0].fsPath, vscode.ConfigurationTarget.Global);
+  } else if (choice === never) context.globalState.update('def-phrase.dontAskSetUp', version);
 }
 
 // package.txt and package.sum: hover says what a line means and where its package is; Ctrl+click
@@ -893,7 +893,7 @@ function registerPackageFiles(context) {
 
 function registerCommands(context) {
   const fileOf = uri => (uri && uri.fsPath) || (vscode.window.activeTextEditor && vscode.window.activeTextEditor.document.uri.fsPath);
-  context.subscriptions.push(vscode.commands.registerCommand('def-lang.run', command('run', async uri => {
+  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.run', command('run', async uri => {
     const file = fileOf(uri);
     if (!file || !file.endsWith('.def')) return vscode.window.showInformationMessage('Open a .def file to run it.');
     const document = vscode.workspace.textDocuments.find(d => d.uri.fsPath === file);
@@ -901,48 +901,48 @@ function registerCommands(context) {
     // a file of an app runs the app (its package.txt's start file); a library's file is not a program
     const folder = lib.appFolder(file);
     const target = lib.startOf(folder) ? folder : file;
-    if (!lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('def-phrase') || '').trim())) {
+    if (!lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim())) {
       const how = 'How to install it';
-      if (await vscode.window.showErrorMessage('def-lang: the def-phrase compiler was not found, so the program cannot run. Set `def-lang.def-phrase` to it, or put it on your PATH.', how) === how)
+      if (await vscode.window.showErrorMessage('def-phrase: the def-phrase compiler was not found, so the program cannot run. Set `def-phrase.compiler` to it, or put it on your PATH.', how) === how)
         vscode.env.openExternal(vscode.Uri.parse('https://github.com/Pedram-A-Keyvani/def-phrase#install'));
       return;
     }
     // `def-phrase run` never fetches: packages the app needs and does not have yet are installed first
     const missing = lib.missingPackages(folder);
     const install = 'Install and run';
-    if (missing.length && await vscode.window.showInformationMessage(`def-lang: this app needs ${missing.join(', ')}, which is not installed yet.`, install, 'Not now') !== install) return;
-    const shell = terminal(context, 'def-lang: ' + pathNode.basename(target), folder);
+    if (missing.length && await vscode.window.showInformationMessage(`def-phrase: this app needs ${missing.join(', ')}, which is not installed yet.`, install, 'Not now') !== install) return;
+    const shell = terminal(context, 'def-phrase: ' + pathNode.basename(target), folder);
     if (missing.length) shell.sendText(`${compilerCommand(file)} install ${quote(folder)}`);
     shell.sendText(`${compilerCommand(file)} run ${quote(target)}`);
   })));
-  context.subscriptions.push(vscode.commands.registerCommand('def-lang.checkForUpdates', logged('check for updates', () => checkForUpdates(context, true))));
+  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.checkForUpdates', logged('check for updates', () => checkForUpdates(context, true))));
 
   // an app's packages: the commands of the compiler, in a terminal where their answers show
   const appOfFile = () => {
     const file = fileOf();
     return file && file.endsWith('.def') ? lib.appFolder(file) : null;
   };
-  context.subscriptions.push(vscode.commands.registerCommand('def-lang.newApp', command('new app', async () => {
+  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.newApp', command('new app', async () => {
     const parent = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, openLabel: 'Make the app in here' });
     if (!parent || !parent.length) return;
     const name = await vscode.window.showInputBox({ prompt: 'The name of the app', placeHolder: 'my-app', validateInput: v => /^[A-Za-z0-9][\w.-]*$/.test(v) ? null : 'letters, digits, - _ and .' });
     if (!name) return;
-    terminal(context, 'def-lang new', parent[0].fsPath).sendText(`${compilerCommand()} new ${quote(name)}`);
+    terminal(context, 'def-phrase new', parent[0].fsPath).sendText(`${compilerCommand()} new ${quote(name)}`);
   })));
-  context.subscriptions.push(vscode.commands.registerCommand('def-lang.addPackage', command('add package', async () => {
+  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.addPackage', command('add package', async () => {
     const app = appOfFile();
     if (!app) return vscode.window.showInformationMessage('Open a .def file of the app first.');
     const what = await vscode.window.showInputBox({ prompt: `Add a package to ${pathNode.basename(app)}: its address, and @VERSION for another than the newest`, placeHolder: 'github.com/someone/shapes@v1.2.0' });
     if (!what) return;
-    terminal(context, 'def-lang add', app).sendText(`${compilerCommand()} add ${quote(app)} ${quote(what)}`);
+    terminal(context, 'def-phrase add', app).sendText(`${compilerCommand()} add ${quote(app)} ${quote(what)}`);
   })));
   // a window with a color picker for every color, in dark and light themes, and a reset button each
   let colorPanel;
-  context.subscriptions.push(vscode.commands.registerCommand('def-lang.pickColors', logged('pick colors', async () => {
+  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.pickColors', logged('pick colors', async () => {
     if (colorPanel) return colorPanel.reveal();
-    colorPanel = vscode.window.createWebviewPanel('defLangColors', 'def-lang colors', vscode.ViewColumn.Beside, { enableScripts: true });
+    colorPanel = vscode.window.createWebviewPanel('defPhraseColors', 'def-phrase colors', vscode.ViewColumn.Beside, { enableScripts: true });
     colorPanel.onDidDispose(() => { colorPanel = undefined; });
-    const config = () => vscode.workspace.getConfiguration('def-lang.colors');
+    const config = () => vscode.workspace.getConfiguration('def-phrase.colors');
     const state = () => Object.keys(palette.colors.dark).map(name => ({
       name, label: palette.labels[name],
       dark: colorOf('dark', name), light: colorOf('light', name),
@@ -972,7 +972,7 @@ button { background: var(--vscode-button-secondaryBackground); color: var(--vsco
 button:disabled { opacity: .35; cursor: default; }
 code { font-family: var(--vscode-editor-font-family); }
 </style></head><body>
-<h2>def-lang colors</h2>
+<h2>def-phrase colors</h2>
 <p><button id="all">Reset all</button></p>
 <table id="t"></table>
 <script nonce="${nonce}">
@@ -1000,21 +1000,21 @@ vscode.postMessage({});
 </script></body></html>`;
     send();
   })));
-  context.subscriptions.push(vscode.commands.registerCommand('def-lang.resetColors', logged('reset colors', async () => {
-    const config = vscode.workspace.getConfiguration('def-lang.colors');
+  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.resetColors', logged('reset colors', async () => {
+    const config = vscode.workspace.getConfiguration('def-phrase.colors');
     for (const mode of ['dark', 'light']) {
       for (const name of Object.keys(palette.colors[mode])) {
         await config.update(`${mode}.${name}`, undefined, vscode.ConfigurationTarget.Global);
       }
     }
-    vscode.window.showInformationMessage('def-lang: the colors are back to the defaults.');
+    vscode.window.showInformationMessage('def-phrase: the colors are back to the defaults.');
   })));
-  context.subscriptions.push(vscode.commands.registerCommand('def-lang.installPackages', command('install packages', async () => {
+  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.installPackages', command('install packages', async () => {
     const app = appOfFile();
     if (!app) return vscode.window.showInformationMessage('Open a .def file of the app first.');
-    terminal(context, 'def-lang install', app).sendText(`${compilerCommand()} install ${quote(app)}`);
+    terminal(context, 'def-phrase install', app).sendText(`${compilerCommand()} install ${quote(app)}`);
   })));
-  context.subscriptions.push(vscode.commands.registerCommand('def-lang.writeLine', command('write a line', writeLine)));
+  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writeLine', command('write a line', writeLine)));
 }
 
 // ---- writing a line from words: the compiler's finder writes it as the phrases say it, and a
@@ -1055,11 +1055,11 @@ async function askModel(model, prompt, token) {
 async function writeLine(args) {
   const editor = vscode.window.activeTextEditor;
   const document = args && args.uri ? await vscode.workspace.openTextDocument(vscode.Uri.parse(args.uri)) : editor && editor.document;
-  if (!document || document.languageId !== 'def-lang') return vscode.window.showInformationMessage('Open a .def file first.');
-  if (!vscode.workspace.isTrusted) return vscode.window.showInformationMessage('def-lang: writing a line runs the compiler, which needs a trusted workspace.');
+  if (!document || document.languageId !== 'def-phrase') return vscode.window.showInformationMessage('Open a .def file first.');
+  if (!vscode.workspace.isTrusted) return vscode.window.showInformationMessage('def-phrase: writing a line runs the compiler, which needs a trusted workspace.');
   const file = document.uri.fsPath;
-  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-lang').get('def-phrase') || '').trim());
-  if (!compiler) return vscode.window.showErrorMessage('def-lang: the def-phrase compiler was not found. Set `def-lang.def-phrase` to it, or put it on your PATH.');
+  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+  if (!compiler) return vscode.window.showErrorMessage('def-phrase: the def-phrase compiler was not found. Set `def-phrase.compiler` to it, or put it on your PATH.');
   // the lines to replace: the quick fix's, the selection's, else the cursor's (none when it is empty)
   let from, to;
   if (args && Number.isInteger(args.line)) from = args.line, to = args.line + 1;
@@ -1078,7 +1078,7 @@ async function writeLine(args) {
   if (document.isDirty) await document.save();
   if (!written.trim()) to = from; // an empty line: the lines go before it
   const folder = pathNode.dirname(file);
-  const options = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'def-lang: writing the line', cancellable: true }, async (progress, token) => {
+  const options = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'def-phrase: writing the line', cancellable: true }, async (progress, token) => {
     const out = [];
     progress.report({ message: 'the phrase finder' });
     const found = lib.parseFind((await run(compiler, ['find', request, file], folder)).output || '');
@@ -1111,7 +1111,7 @@ async function writeLine(args) {
     }
     return out;
   });
-  if (!options || !options.length) return vscode.window.showInformationMessage(`def-lang: no line was found for "${request}". \`def-phrase find\` with other words may find it.`);
+  if (!options || !options.length) return vscode.window.showInformationMessage(`def-phrase: no line was found for "${request}". \`def-phrase find\` with other words may find it.`);
   const picked = await vscode.window.showQuickPick(options.map(o => ({
     label: (o.error ? '$(warning) ' : '$(check) ') + o.lines.filter(l => !/^use\s/.test(l)).map(l => l.trim()).join('  ⏎  '),
     description: `${o.by}${o.uses.length || o.lines.some(l => /^use\s/.test(l)) ? ' · adds ' + [...o.uses, ...o.lines.filter(l => /^use\s/.test(l))].join(', ') : ''}`,
@@ -1138,7 +1138,7 @@ const DAY = 24 * 60 * 60 * 1000;
 function download(url, redirects = 5) {
   const https = require('https');
   return new Promise((resolve, reject) => {
-    const request = https.get(url, { headers: { 'User-Agent': 'def-lang-vscode', Accept: 'application/vnd.github+json, application/octet-stream' }, timeout: 15000 }, response => {
+    const request = https.get(url, { headers: { 'User-Agent': 'def-phrase-vscode', Accept: 'application/vnd.github+json, application/octet-stream' }, timeout: 15000 }, response => {
       if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location && redirects > 0) {
         response.resume();
         return resolve(download(new URL(response.headers.location, url).toString(), redirects - 1));
@@ -1168,62 +1168,62 @@ function isNewer(a, b) {
 // the extension was installed or updated (a version that hasn't run here before).
 async function startChecks(context) {
   const mine = context.extension.packageJSON.version;
-  const newHere = context.globalState.get('def-lang.lastVersion') !== mine;
-  context.globalState.update('def-lang.lastVersion', mine);
-  if (!vscode.workspace.getConfiguration('def-lang').get('checkForUpdates', true)) return;
-  if (!newHere && Date.now() - context.globalState.get('def-lang.lastUpdateCheck', 0) < DAY) return;
-  context.globalState.update('def-lang.lastUpdateCheck', Date.now());
+  const newHere = context.globalState.get('def-phrase.lastVersion') !== mine;
+  context.globalState.update('def-phrase.lastVersion', mine);
+  if (!vscode.workspace.getConfiguration('def-phrase').get('checkForUpdates', true)) return;
+  if (!newHere && Date.now() - context.globalState.get('def-phrase.lastUpdateCheck', 0) < DAY) return;
+  context.globalState.update('def-phrase.lastUpdateCheck', Date.now());
   await checkForUpdates(context, false);
 }
 
 async function checkForUpdates(context, asked) {
-  const settings = vscode.workspace.getConfiguration('def-lang');
-  context.globalState.update('def-lang.lastUpdateCheck', Date.now());
+  const settings = vscode.workspace.getConfiguration('def-phrase');
+  context.globalState.update('def-phrase.lastUpdateCheck', Date.now());
   const mine = context.extension.packageJSON.version;
   let release;
   try {
     release = JSON.parse((await download(RELEASES)).toString('utf8'));
   } catch (error) {
     log.appendLine(`no update check: ${error.message}`);
-    if (asked) vscode.window.showWarningMessage(`def-lang couldn't look for updates: ${error.message}.`);
+    if (asked) vscode.window.showWarningMessage(`def-phrase couldn't look for updates: ${error.message}.`);
     return;
   }
   const latest = String(release.tag_name || '').replace(/^v/, '');
   const asset = (release.assets || []).find(a => a.name.endsWith('.vsix'));
   if (!latest || !asset || !isNewer(latest, mine)) {
-    if (asked) vscode.window.showInformationMessage(`def-lang ${mine} is the latest.`);
+    if (asked) vscode.window.showInformationMessage(`def-phrase ${mine} is the latest.`);
     return;
   }
   const update = 'Update', never = "Don't ask again";
-  const choice = await vscode.window.showInformationMessage(`def-lang ${latest} is out (you have ${mine}).`, update, 'Not now', never);
+  const choice = await vscode.window.showInformationMessage(`def-phrase ${latest} is out (you have ${mine}).`, update, 'Not now', never);
   if (choice === never) return settings.update('checkForUpdates', false, vscode.ConfigurationTarget.Global);
   if (choice !== update) return;
   try {
     const file = pathNode.join(require('os').tmpdir(), asset.name);
-    await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Updating def-lang to ${latest}` }, async () => {
+    await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Updating def-phrase to ${latest}` }, async () => {
       fsNode.writeFileSync(file, await download(asset.browser_download_url));
       await vscode.commands.executeCommand('workbench.extensions.installExtension', vscode.Uri.file(file));
     });
     const reload = 'Reload Window';
-    if (await vscode.window.showInformationMessage(`def-lang ${latest} is installed: reload the window to use it.`, reload) === reload) {
+    if (await vscode.window.showInformationMessage(`def-phrase ${latest} is installed: reload the window to use it.`, reload) === reload) {
       vscode.commands.executeCommand('workbench.action.reloadWindow');
     }
   } catch (error) {
-    vscode.window.showErrorMessage(`def-lang wasn't updated: ${error.message}`);
+    vscode.window.showErrorMessage(`def-phrase wasn't updated: ${error.message}`);
   }
 }
 
 // ---- formatting a body in another language with VS Code's own formatter for it
 
-// def-lang's language names -> VS Code's language ids (the same as the coloring grammar's)
+// def-phrase's language names -> VS Code's language ids (the same as the coloring grammar's)
 const LANGUAGE_IDS = { js: 'javascript', shell: 'shellscript', bash: 'shellscript' };
 // ... and the file extension that gives a body document its language
 const EXTENSIONS = { html: 'html', css: 'css', javascript: 'js', js: 'js', json: 'json', sql: 'sql',
   markdown: 'md', yaml: 'yaml', shell: 'sh', bash: 'sh' };
 
-// Bodies being formatted, served read-only at def-lang-body:/N.EXT: a document there is
+// Bodies being formatted, served read-only at def-phrase-body:/N.EXT: a document there is
 // never an editor tab, can't be saved, and VS Code drops it when it's done.
-const BODY_SCHEME = 'def-lang-body';
+const BODY_SCHEME = 'def-phrase-body';
 const bodies = new Map();
 let bodyCount = 0;
 
@@ -1256,7 +1256,7 @@ async function formatBody(language, text, indent) {
 }
 
 // ---- hover and IntelliSense inside a body in another language: VS Code's own, for that
-// language. The body is served as a document at def-lang-body: (never shown, read-only):
+// language. The body is served as a document at def-phrase-body: (never shown, read-only):
 // the whole file with everything outside the body as spaces, so every position is the
 // same, and that language's providers are asked there.
 

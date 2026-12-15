@@ -1,9 +1,9 @@
 {
-  "name": "def-lang",
-  "displayName": "def-lang",
-  "description": "The def-lang language: edit .def programs and TOML configuration, with IntelliSense for library and settings files",
-  "version": "0.91.0",
-  "publisher": "def-lang",
+  "name": "def-phrase",
+  "displayName": "def-phrase",
+  "description": "The def-phrase language: edit .def programs and TOML configuration, with IntelliSense for library and settings files",
+  "version": "0.92.0",
+  "publisher": "def-phrase",
   "license": "MIT",
   "engines": {
     "vscode": "^1.60.0"
@@ -22,16 +22,16 @@
     }
   },
   "activationEvents": [
-    "onLanguage:def-lang",
+    "onLanguage:def-phrase",
     "onLanguage:def-package",
-    "onCommand:def-lang.run",
-    "onCommand:def-lang.writeLine",
-    "onCommand:def-lang.checkForUpdates",
-    "onCommand:def-lang.newApp",
-    "onCommand:def-lang.addPackage",
-    "onCommand:def-lang.installPackages",
-    "onCommand:def-lang.resetColors",
-    "onCommand:def-lang.pickColors"
+    "onCommand:def-phrase.run",
+    "onCommand:def-phrase.writeLine",
+    "onCommand:def-phrase.checkForUpdates",
+    "onCommand:def-phrase.newApp",
+    "onCommand:def-phrase.addPackage",
+    "onCommand:def-phrase.installPackages",
+    "onCommand:def-phrase.resetColors",
+    "onCommand:def-phrase.pickColors"
   ],
   "contributes": {
     "semanticTokenTypes": [
@@ -43,7 +43,7 @@
     ],
     "semanticTokenScopes": [
       {
-        "language": "def-lang",
+        "language": "def-phrase",
         "scopes": {
           "statement": [
             "keyword.other.prefer.def"
@@ -53,9 +53,9 @@
     ],
     "languages": [
       {
-        "id": "def-lang",
+        "id": "def-phrase",
         "aliases": [
-          "def-lang",
+          "def-phrase",
           "def"
         ],
         "extensions": [
@@ -76,7 +76,7 @@
       {
         "id": "def-package",
         "aliases": [
-          "def-lang package"
+          "def-phrase package"
         ],
         "filenames": [
           "package.txt",
@@ -87,7 +87,7 @@
     ],
     "grammars": [
       {
-        "language": "def-lang",
+        "language": "def-phrase",
         "scopeName": "source.def",
         "path": "./syntaxes/def.tmLanguage.json",
         "embeddedLanguages": {
@@ -118,7 +118,7 @@
       }
     ],
     "configurationDefaults": {
-      "[def-lang]": {
+      "[def-phrase]": {
         "editor.semanticHighlighting.enabled": true
       },
       "editor.tokenColorCustomizations": {
@@ -323,19 +323,19 @@
       },
       "editor.semanticTokenColorCustomizations": {
         "rules": {
-          "function:def-lang": "#DCE1E8",
-          "variable:def-lang": "#E8C27A"
+          "function:def-phrase": "#DCE1E8",
+          "variable:def-phrase": "#E8C27A"
         },
         "[*Light*]": {
           "rules": {
-            "function:def-lang": "#2E3440",
-            "variable:def-lang": "#8A6210"
+            "function:def-phrase": "#2E3440",
+            "variable:def-phrase": "#8A6210"
           }
         }
       },
       "cSpell.languageSettings": [
         {
-          "languageId": "def-lang",
+          "languageId": "def-phrase",
           "dictionaries": [
             "cpp",
             "softwareTerms",
@@ -348,162 +348,162 @@
             "machine",
             "cshared",
             "def-phrase",
-            "def-lang",
+            "def-phrase",
             "ctzll"
           ]
         }
       ]
     },
     "configuration": {
-      "title": "def-lang",
+      "title": "def-phrase",
       "properties": {
-        "def-lang.def-phrase": {
+        "def-phrase.compiler": {
           "type": "string",
           "default": "",
           "description": "The def-phrase compiler: its full path. It runs programs and tells the editor how it reads a file (only in a trusted workspace). Empty: the def-phrase/def-phrase beside the file's folder or one above it (for working on the compiler), else the one on your PATH (`make -C def-phrase install`)."
         },
-        "def-lang.checkForUpdates": {
+        "def-phrase.checkForUpdates": {
           "type": "boolean",
           "default": true,
-          "description": "Once a day, and after the extension is installed or updated: offer a newer def-lang extension from GitHub. Only GitHub sees the request."
+          "description": "Once a day, and after the extension is installed or updated: offer a newer def-phrase extension from GitHub. Only GitHub sees the request."
         },
-        "def-lang.suggestLines": {
+        "def-phrase.suggestLines": {
           "type": "boolean",
           "default": true,
           "description": "While a line is typed, list it as the phrases would write it (`def-phrase find`), with the `use` lines it needs. Runs the compiler, so only in a trusted workspace."
         },
-        "def-lang.formatBodies": {
+        "def-phrase.formatBodies": {
           "type": "boolean",
           "default": true,
           "description": "Format Document also formats each body in another language (HTML, CSS, JavaScript, ...) with VS Code's formatter for it. Off: bodies keep their own layout, only moved to one level under their def."
         },
-        "def-lang.colors.dark.keyword": {
+        "def-phrase.colors.dark.keyword": {
           "type": "string",
           "default": "#88A9D8",
           "format": "color-hex",
           "description": "Color of def, use and other words that start or shape a line, in dark themes, as #rrggbb. Clear it to use the default."
         },
-        "def-lang.colors.dark.word": {
+        "def-phrase.colors.dark.word": {
           "type": "string",
           "default": "#88A9D8",
           "format": "color-hex",
-          "description": "Color of def-lang's own small words inside a line (is, and, of, ...), in dark themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of def-phrase's own small words inside a line (is, and, of, ...), in dark themes, as #rrggbb. Clear it to use the default."
         },
-        "def-lang.colors.dark.flag": {
+        "def-phrase.colors.dark.flag": {
           "type": "string",
           "default": "#7A8597",
           "format": "color-hex",
           "description": "Color of flags and modifiers (italic), in dark themes, as #rrggbb. Clear it to use the default."
         },
-        "def-lang.colors.dark.operator": {
+        "def-phrase.colors.dark.operator": {
           "type": "string",
           "default": "#88A9D8",
           "format": "color-hex",
           "description": "Color of operators, brackets and separators, in dark themes, as #rrggbb. Clear it to use the default."
         },
-        "def-lang.colors.dark.phrase": {
+        "def-phrase.colors.dark.phrase": {
           "type": "string",
           "default": "#DCE1E8",
           "format": "color-hex",
           "description": "Color of def phrases, like count the visit, in dark themes, as #rrggbb. Clear it to use the default."
         },
-        "def-lang.colors.dark.variable": {
+        "def-phrase.colors.dark.variable": {
           "type": "string",
           "default": "#E8C27A",
           "format": "color-hex",
           "description": "Color of variables (A0 and your own), in dark themes, as #rrggbb. Clear it to use the default."
         },
-        "def-lang.colors.dark.string": {
+        "def-phrase.colors.dark.string": {
           "type": "string",
           "default": "#9CCB9B",
           "format": "color-hex",
           "description": "Color of quoted text and library names, in dark themes, as #rrggbb. Clear it to use the default."
         },
-        "def-lang.colors.dark.number": {
+        "def-phrase.colors.dark.number": {
           "type": "string",
           "default": "#C79BD6",
           "format": "color-hex",
           "description": "Color of numbers and constant words, in dark themes, as #rrggbb. Clear it to use the default."
         },
-        "def-lang.colors.dark.comment": {
+        "def-phrase.colors.dark.comment": {
           "type": "string",
           "default": "#6E7787",
           "format": "color-hex",
           "description": "Color of comments, in dark themes, as #rrggbb. Clear it to use the default."
         },
-        "def-lang.colors.dark.underlineWord": {
+        "def-phrase.colors.dark.underlineWord": {
           "type": "string",
           "default": "#88A9D8",
           "format": "color-hex",
           "description": "Color of the hover underline under a def's fixed words, in dark themes, as #rrggbb. A theme color id (like charts.blue) works too. Clear it to use the default."
         },
-        "def-lang.colors.dark.underlineArgument": {
+        "def-phrase.colors.dark.underlineArgument": {
           "type": "string",
           "default": "#E8C27A",
           "format": "color-hex",
           "description": "Color of the hover underline (dashes) under the parts that fill a def's arguments, in dark themes, as #rrggbb. A theme color id (like charts.blue) works too. Clear it to use the default."
         },
-        "def-lang.colors.light.keyword": {
+        "def-phrase.colors.light.keyword": {
           "type": "string",
           "default": "#2E5A9C",
           "format": "color-hex",
           "description": "Color of def, use and other words that start or shape a line, in light themes, as #rrggbb. Clear it to use the default."
         },
-        "def-lang.colors.light.word": {
+        "def-phrase.colors.light.word": {
           "type": "string",
           "default": "#2E5A9C",
           "format": "color-hex",
-          "description": "Color of def-lang's own small words inside a line (is, and, of, ...), in light themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of def-phrase's own small words inside a line (is, and, of, ...), in light themes, as #rrggbb. Clear it to use the default."
         },
-        "def-lang.colors.light.flag": {
+        "def-phrase.colors.light.flag": {
           "type": "string",
           "default": "#67707F",
           "format": "color-hex",
           "description": "Color of flags and modifiers (italic), in light themes, as #rrggbb. Clear it to use the default."
         },
-        "def-lang.colors.light.operator": {
+        "def-phrase.colors.light.operator": {
           "type": "string",
           "default": "#2E5A9C",
           "format": "color-hex",
           "description": "Color of operators, brackets and separators, in light themes, as #rrggbb. Clear it to use the default."
         },
-        "def-lang.colors.light.phrase": {
+        "def-phrase.colors.light.phrase": {
           "type": "string",
           "default": "#2E3440",
           "format": "color-hex",
           "description": "Color of def phrases, like count the visit, in light themes, as #rrggbb. Clear it to use the default."
         },
-        "def-lang.colors.light.variable": {
+        "def-phrase.colors.light.variable": {
           "type": "string",
           "default": "#8A6210",
           "format": "color-hex",
           "description": "Color of variables (A0 and your own), in light themes, as #rrggbb. Clear it to use the default."
         },
-        "def-lang.colors.light.string": {
+        "def-phrase.colors.light.string": {
           "type": "string",
           "default": "#3E7A3D",
           "format": "color-hex",
           "description": "Color of quoted text and library names, in light themes, as #rrggbb. Clear it to use the default."
         },
-        "def-lang.colors.light.number": {
+        "def-phrase.colors.light.number": {
           "type": "string",
           "default": "#7A4290",
           "format": "color-hex",
           "description": "Color of numbers and constant words, in light themes, as #rrggbb. Clear it to use the default."
         },
-        "def-lang.colors.light.comment": {
+        "def-phrase.colors.light.comment": {
           "type": "string",
           "default": "#6A7380",
           "format": "color-hex",
           "description": "Color of comments, in light themes, as #rrggbb. Clear it to use the default."
         },
-        "def-lang.colors.light.underlineWord": {
+        "def-phrase.colors.light.underlineWord": {
           "type": "string",
           "default": "#2E5A9C",
           "format": "color-hex",
           "description": "Color of the hover underline under a def's fixed words, in light themes, as #rrggbb. A theme color id (like charts.blue) works too. Clear it to use the default."
         },
-        "def-lang.colors.light.underlineArgument": {
+        "def-phrase.colors.light.underlineArgument": {
           "type": "string",
           "default": "#8A6210",
           "format": "color-hex",
@@ -513,63 +513,63 @@
     },
     "commands": [
       {
-        "command": "def-lang.run",
+        "command": "def-phrase.run",
         "title": "Run this program",
-        "category": "def-lang",
+        "category": "def-phrase",
         "icon": "$(play)"
       },
       {
-        "command": "def-lang.newApp",
+        "command": "def-phrase.newApp",
         "title": "New app\u2026",
-        "category": "def-lang"
+        "category": "def-phrase"
       },
       {
-        "command": "def-lang.addPackage",
+        "command": "def-phrase.addPackage",
         "title": "Add package\u2026",
-        "category": "def-lang"
+        "category": "def-phrase"
       },
       {
-        "command": "def-lang.installPackages",
+        "command": "def-phrase.installPackages",
         "title": "Install packages",
-        "category": "def-lang"
+        "category": "def-phrase"
       },
       {
-        "command": "def-lang.writeLine",
+        "command": "def-phrase.writeLine",
         "title": "Write a line from words\u2026",
-        "category": "def-lang"
+        "category": "def-phrase"
       },
       {
-        "command": "def-lang.pickColors",
+        "command": "def-phrase.pickColors",
         "title": "Pick colors\u2026",
-        "category": "def-lang"
+        "category": "def-phrase"
       },
       {
-        "command": "def-lang.resetColors",
+        "command": "def-phrase.resetColors",
         "title": "Reset colors to the defaults",
-        "category": "def-lang"
+        "category": "def-phrase"
       },
       {
-        "command": "def-lang.checkForUpdates",
+        "command": "def-phrase.checkForUpdates",
         "title": "Check for updates",
-        "category": "def-lang"
+        "category": "def-phrase"
       }
     ],
     "menus": {
       "editor/title/run": [
         {
-          "command": "def-lang.run",
-          "when": "resourceLangId == def-lang",
+          "command": "def-phrase.run",
+          "when": "resourceLangId == def-phrase",
           "group": "navigation"
         }
       ],
       "commandPalette": [
         {
-          "command": "def-lang.run",
-          "when": "resourceLangId == def-lang"
+          "command": "def-phrase.run",
+          "when": "resourceLangId == def-phrase"
         },
         {
-          "command": "def-lang.writeLine",
-          "when": "resourceLangId == def-lang"
+          "command": "def-phrase.writeLine",
+          "when": "resourceLangId == def-phrase"
         }
       ]
     }

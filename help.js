@@ -15,7 +15,7 @@ const HOOKS = {
   body: 'runs when the lines below a word are known. Only a language has it.',
   line: 'runs when a line that is this statement is read. Only a statement has it.',
 };
-// What a def-lang hook can say of the word it makes (`hook define WORD`) or of a statement's line
+// What a def-phrase hook can say of the word it makes (`hook define WORD`) or of a statement's line
 // (`hook line LINE`): `WORD["FACT"] is VALUE`, as def-phrase's KERNEL.md has it.
 const FACTS = {
   naming: 'true: the word takes a name, not a value, in its first place (`give weight`), and sets it.',
@@ -29,10 +29,10 @@ const FACTS = {
   'one for each': 'the line once for each item, with NAMES written as that item: `"NAMES in [a b, c d]"`, as `[for ...]` says.',
   'shared c': 'true: the lines below the statement are C that every word of the library shares.',
   'hook c': 'true: the lines below the statement are C that the hooks of this file share.',
-  prefer: 'def-lang\'s: the files whose word the lines after this one, in its block, take where two words are written alike: the first file first.',
-  'prefer below': 'def-lang\'s: the files whose word the lines under this one take where two words are written alike: `from lib/math:`.',
-  'prefer within': 'def-lang\'s: the files whose word a bracket on a line takes where two words are written alike: `(2 + 5 from lib/math)`. Goes with `part`.',
-  part: 'def-lang\'s: the name of `words` that takes the words read in the bracket, for `prefer within`.',
+  prefer: 'def-phrase\'s: the files whose word the lines after this one, in its block, take where two words are written alike: the first file first.',
+  'prefer below': 'def-phrase\'s: the files whose word the lines under this one take where two words are written alike: `from lib/math:`.',
+  'prefer within': 'def-phrase\'s: the files whose word a bracket on a line takes where two words are written alike: `(2 + 5 from lib/math)`. Goes with `part`.',
+  part: 'def-phrase\'s: the name of `words` that takes the words read in the bracket, for `prefer within`.',
 };
 
 function wordUnder(text, column) {
@@ -90,12 +90,12 @@ function answersHelp(index, n, line, hit) {
 }
 const KINDS_ANSWERED = /^(nothing|bool|int|float|text|list|table)(\s+or\s+(nothing|bool|int|float|text|list|table))*$/;
 
-// The name of a def-lang hook: the word it makes, or the statement's line.
+// The name of a def-phrase hook: the word it makes, or the statement's line.
 const hookName = (moment, name) => moment === 'line'
   ? `**${name}**: the line of this statement. \`${name}["shared c"] is true\` or \`${name}["hook c"] is true\` says what the compiler does with it; any other fact is for the language that reads the line.`
   : `**${name}**: the word being made. \`${name}["FACT"] is VALUE\` sets one of its facts: ${Object.keys(FACTS).filter(f => !['shared c', 'hook c', 'prefer', 'prefer below', 'prefer within', 'part'].includes(f)).map(f => '`' + f + '`').join(', ')}.`;
 
-// A fact a def-lang hook sets: `WORD["reads"] is "def"`, `add "NAMES" to WORD["literal"]`; null elsewhere.
+// A fact a def-phrase hook sets: `WORD["reads"] is "def"`, `add "NAMES" to WORD["literal"]`; null elsewhere.
 function factAt(index, n, line, column) {
   let over = n - 1;
   const indent = /^\s*/.exec(line)[0].length;
@@ -473,12 +473,12 @@ function wordsAt(index, n, column, all, headers) {
       const named = on[2] && start === line.lastIndexOf(on[2]);
       const said = named ? hookName(on[1], on[2])
         : start === line.indexOf(on[1], indent + 5) ? `**${word}**: ${HOOKS[word][0].toUpperCase()}${HOOKS[word].slice(1)}`
-        : on[2] ? `**hook ${on[1]} ${on[2]}**: ${HOOKS[on[1]]} The def-lang below sets facts the compiler acts on, like \`${on[2]}["naming"] is true\`.`
+        : on[2] ? `**hook ${on[1]} ${on[2]}**: ${HOOKS[on[1]]} The def-phrase below sets facts the compiler acts on, like \`${on[2]}["naming"] is true\`.`
         : `**hook ${on[1]}**: ${HOOKS[on[1]]} The C below runs while compiling, as the body of \`void hook(Hook *self)\`.`;
       return answer({ markdown: said }, hit, named);
     }
     if (word === 'words' && start === indent) return answer({ markdown: '**words**: how this entry is written after its name. Each name in capitals takes the words in its place, and the hooks use it by that name.' });
-    if (ARGUMENT.test(word)) return answer({ markdown: `**${word}**: takes the words written in its place, up to the next word of the pattern. A def-lang hook writes them where it says \`${word}\`; C has them in \`self->args\`.` }, hit, true);
+    if (ARGUMENT.test(word)) return answer({ markdown: `**${word}**: takes the words written in its place, up to the next word of the pattern. A def-phrase hook writes them where it says \`${word}\`; C has them in \`self->args\`.` }, hit, true);
     return answer({ markdown: `**${word}**: written as it is.` });
   }
   if (indent) { // an argument in the body of a word

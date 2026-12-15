@@ -1,7 +1,7 @@
-"""Packs this folder into def-lang-<version>.vsix without Node or vsce. The extension
-uses your own def-phrase compiler (setting def-lang.def-phrase), so neither it nor any
+"""Packs this folder into def-phrase-<version>.vsix without Node or vsce. The extension
+uses your own def-phrase compiler (setting def-phrase.compiler), so neither it nor any
 library is inside.
-Install it with:  code --install-extension def-lang-<version>.vsix"""
+Install it with:  code --install-extension def-phrase-<version>.vsix"""
 import json
 import zipfile
 from pathlib import Path

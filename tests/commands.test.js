@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const Module = require('node:module');
 // packages are looked for here: none is installed
-process.env.DEF_PHRASE_PKG = fs.mkdtempSync(path.join(os.tmpdir(), 'def-lang-pkg-'));
+process.env.DEF_PHRASE_PKG = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-pkg-'));
 
 // Anything of VS Code the extension touches and this test does not look at: a function that gives
 // itself, so any chain of calls, properties and `new` works.
@@ -40,7 +40,7 @@ const vscode = new Proxy({
   workspace: new Proxy({
     textDocuments: [],
     workspaceFolders: [],
-    getConfiguration: () => ({ get: key => key === 'def-phrase' ? seen.setting : undefined, update: async () => {} }),
+    getConfiguration: () => ({ get: key => key === 'compiler' ? seen.setting : undefined, update: async () => {} }),
   }, { get: (target, key) => key in target ? target[key] : anything() }),
 }, { get: (target, key) => key in target ? target[key] : anything() });
 const original = Module.prototype.require;
@@ -50,7 +50,7 @@ Module.prototype.require = original;
 extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
 
 // an app with a start file, and a compiler that is only a file
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'def-lang-run-'));
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-run-'));
 const app = path.join(home, 'game');
 fs.mkdirSync(path.join(app, 'parts'), { recursive: true });
 fs.writeFileSync(path.join(app, 'package.txt'), 'start game.def\n');
@@ -62,7 +62,7 @@ const uri = file => ({ fsPath: file });
 
 test('Run this program runs the app of the file in a terminal in its folder', async () => {
   seen.setting = compiler;
-  await seen.commands['def-lang.run'](uri(path.join(app, 'parts', 'cards.def')));
+  await seen.commands['def-phrase.run'](uri(path.join(app, 'parts', 'cards.def')));
   const made = seen.terminals.at(-1);
   assert.deepEqual(seen.errors, []);
   assert.equal(made.cwd, app);
@@ -72,7 +72,7 @@ test('Run this program runs the app of the file in a terminal in its folder', as
 
 test('running again replaces the old terminal: a program waiting for input does not take the command', async () => {
   const before = seen.terminals.at(-1);
-  await seen.commands['def-lang.run'](uri(path.join(app, 'game.def')));
+  await seen.commands['def-phrase.run'](uri(path.join(app, 'game.def')));
   assert.equal(before.disposed, true);
   assert.equal(seen.terminals.at(-1).disposed, false);
 });
@@ -80,14 +80,14 @@ test('running again replaces the old terminal: a program waiting for input does 
 test('a file of no app runs by itself', async () => {
   const alone = path.join(home, 'alone.def');
   fs.writeFileSync(alone, 'say 2\n');
-  await seen.commands['def-lang.run'](uri(alone));
+  await seen.commands['def-phrase.run'](uri(alone));
   assert.deepEqual(seen.terminals.at(-1).sent, [`"${compiler}" run "${alone}"`]);
 });
 
 test('with no compiler, it says so instead of running', async () => {
   seen.setting = path.join(home, 'missing');
   const count = seen.terminals.length;
-  await seen.commands['def-lang.run'](uri(path.join(app, 'game.def')));
+  await seen.commands['def-phrase.run'](uri(path.join(app, 'game.def')));
   assert.equal(seen.terminals.length, count);
   assert.match(seen.errors.at(-1), /compiler was not found/);
 });
@@ -101,7 +101,7 @@ test('an app whose packages are not installed: Install and run installs them fir
   seen.setting = compiler;
   fs.writeFileSync(path.join(app, 'package.txt'), 'start game.def\nneeds github.com/someone/cards v1.2.0 as cards\n');
   seen.answer = 'Install and run';
-  await seen.commands['def-lang.run'](uri(path.join(app, 'game.def')));
+  await seen.commands['def-phrase.run'](uri(path.join(app, 'game.def')));
   assert.match(seen.asked.at(-1), /github.com\/someone\/cards v1.2.0/);
   assert.deepEqual(seen.terminals.at(-1).sent, [`"${compiler}" install "${app}"`, `"${compiler}" run "${app}"`]);
 });
@@ -109,10 +109,10 @@ test('an app whose packages are not installed: Install and run installs them fir
 test('Not now runs nothing; once installed, it runs with no question', async () => {
   const count = seen.terminals.length, asked = seen.asked.length;
   seen.answer = 'Not now';
-  await seen.commands['def-lang.run'](uri(path.join(app, 'game.def')));
+  await seen.commands['def-phrase.run'](uri(path.join(app, 'game.def')));
   assert.equal(seen.terminals.length, count);
   fs.mkdirSync(path.join(process.env.DEF_PHRASE_PKG, 'github.com', 'someone', 'cards@v1.2.0'), { recursive: true });
-  await seen.commands['def-lang.run'](uri(path.join(app, 'game.def')));
+  await seen.commands['def-phrase.run'](uri(path.join(app, 'game.def')));
   assert.equal(seen.asked.length, asked + 1);
   assert.deepEqual(seen.terminals.at(-1).sent, [`"${compiler}" run "${app}"`]);
 });

@@ -55,13 +55,13 @@ const library = path.join(__dirname, '..', '..', 'def-phrase-lib');
 const ready = fs.existsSync(compiler) && fs.existsSync(library);
 
 test('Write a line from words offers the lines that read, the model\'s first, and writes the one picked', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
-  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-lang-write-'));
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-write-'));
   fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
   const file = path.join(app, 'a.def');
   fs.writeFileSync(file, 'use lib/languages/def\nuse lib/console\nuse lib/forms\n\nnumbers is [1, 2, 3]\nsay the sum of the numbers\n');
   const lines = fs.readFileSync(file, 'utf8').split('\n');
   const document = {
-    uri: { fsPath: file, toString: () => file }, languageId: 'def-lang', isDirty: false, lineCount: lines.length,
+    uri: { fsPath: file, toString: () => file }, languageId: 'def-phrase', isDirty: false, lineCount: lines.length,
     getText: range => range ? lines.slice(range.start.line, range.end.line + 1).join('\n') : lines.join('\n'),
     lineAt: n => ({ text: lines[n] }),
   };
@@ -91,7 +91,7 @@ test('Write a line from words offers the lines that read, the model\'s first, an
     },
     workspace: {
       isTrusted: true,
-      getConfiguration: () => ({ get: key => key === 'def-phrase' ? compiler : undefined }),
+      getConfiguration: () => ({ get: key => key === 'compiler' ? compiler : undefined }),
       applyEdit: async edit => { edits.push(edit); return true; },
     },
     WorkspaceEdit: class { replace(uri, range, text) { this.text = text; } },
@@ -113,7 +113,7 @@ test('Write a line from words offers the lines that read, the model\'s first, an
   Module.prototype.require = original;
   extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
 
-  await commands['def-lang.writeLine']();
+  await commands['def-phrase.writeLine']();
   assert.equal(asked.length, 2, 'the line that did not read is sent back');
   assert.match(asked[1], /The compiler said: /);
   assert.match(asked[0], /`sum of NUMBERS`/, 'the model is told the phrases');
@@ -140,14 +140,14 @@ test('while typing: the steps together first, then each; a question keeps its li
 });
 
 test('while typing, the line is listed as the phrases write it, with the `use` lines it needs', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
-  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-lang-typing-'));
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-typing-'));
   fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
   const file = path.join(app, 'a.def');
   const text = 'use lib/languages/def\nuse lib/console\nuse lib/forms\n\nnumbers is [1, 2, 3]\n    say the sum of the numbers\n';
   fs.writeFileSync(file, text);
   const lines = text.split('\n');
   const document = {
-    uri: { fsPath: file, toString: () => file, scheme: 'file' }, fileName: file, languageId: 'def-lang', isDirty: false, version: 1, lineCount: lines.length,
+    uri: { fsPath: file, toString: () => file, scheme: 'file' }, fileName: file, languageId: 'def-phrase', isDirty: false, version: 1, lineCount: lines.length,
     getText: () => text, lineAt: n => ({ text: lines[n] }),
   };
   class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
@@ -166,7 +166,7 @@ test('while typing, the line is listed as the phrases write it, with the `use` l
     languages: deep({ registerCompletionItemProvider: (selector, provider, ...characters) => { providers.push({ provider, characters }); return anything(); } }),
     workspace: deep({
       isTrusted: true, textDocuments: [document], workspaceFolders: [],
-      getConfiguration: () => ({ get: (key, fallback) => key === 'def-phrase' ? compiler : fallback }),
+      getConfiguration: () => ({ get: (key, fallback) => key === 'compiler' ? compiler : fallback }),
       findFiles: async () => [],
     }),
     window: deep({ createOutputChannel: () => ({ appendLine: () => {} }), visibleTextEditors: [] }),
@@ -186,7 +186,7 @@ test('while typing, the line is listed as the phrases write it, with the `use` l
   assert.equal(items[0].insertText, 'say sum of numbers');
   assert.equal(items[0].filterText, 'say the sum of the numbers');
   assert.deepEqual([items[0].range.start.character, items[0].range.end.character], [4, lines[5].length]);
-  assert.equal(items[0].detail, 'def-lang: as the phrases write it · adds use lib/lists');
+  assert.equal(items[0].detail, 'def-phrase: as the phrases write it · adds use lib/lists');
   assert.deepEqual(items[0].additionalTextEdits, [{ at: new Position(3, 0), inserted: 'use lib/lists\n' }]);
   // one word, a comment: nothing is asked
   const one = { ...document, lineAt: () => ({ text: 'say' }) };

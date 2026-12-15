@@ -1,6 +1,6 @@
-# def-lang for VS Code
+# def-phrase for VS Code
 
-def-lang in VS Code, for `.def` programs and libraries. It works with the compiler,
+def-phrase in VS Code, for `.def` programs and libraries. It works with the compiler,
 [def-phrase](https://github.com/Pedram-A-Keyvani/def-phrase).
 
 ## Install
@@ -10,13 +10,17 @@ Download the latest `.vsix` from
 ([below](#build-a-vsix)). Install it from a terminal:
 
 ```console
-code --install-extension def-lang-VERSION.vsix
+code --install-extension def-phrase-VERSION.vsix
 ```
 
 Or use VS Code: open Extensions, choose **… → Install from VSIX…**, select the file,
 then reload the window with **Developer: Reload Window** from the Command Palette.
 
 A newer `.vsix` installs over the old one the same way.
+
+Up to 0.91.0 the extension was called def-lang. 0.92.0 is a new extension, def-phrase, so remove
+the old one first (`code --uninstall-extension def-lang.def-lang`). Its settings start with
+`def-phrase.` now, and the compiler's is `def-phrase.compiler`.
 
 ### Build a .vsix
 
@@ -34,7 +38,7 @@ cd def-phrase-editor
 python3 build_vsix.py
 ```
 
-It writes `def-lang-VERSION.vsix` in the same folder, with the version from `package.json`,
+It writes `def-phrase-VERSION.vsix` in the same folder, with the version from `package.json`,
 and says which file it wrote. Install it as above. To build a newer one later, run `git pull`
 first, then `python3 build_vsix.py` again.
 
@@ -42,18 +46,18 @@ To change the extension itself, see [Working on the extension](#working-on-the-e
 
 ## Updates
 
-VS Code updates only extensions from the Marketplace, so def-lang looks for a newer release of
+VS Code updates only extensions from the Marketplace, so def-phrase looks for a newer release of
 itself on GitHub, once a day and at once after it is installed or updated. It offers to install
 it (**Update**, **Not now**, **Don't ask again**). Only GitHub sees the request. Check now with
-**def-lang: Check for updates**; turn the daily check off with `def-lang.checkForUpdates`.
+**def-phrase: Check for updates**; turn the daily check off with `def-phrase.checkForUpdates`.
 
 ## Uninstall
 
 ```console
-code --uninstall-extension def-lang.def-lang
+code --uninstall-extension def-phrase.def-phrase
 ```
 
-or in VS Code: Extensions view → def-lang → **Uninstall**.
+or in VS Code: Extensions view → def-phrase → **Uninstall**.
 
 ## Before you start
 
@@ -61,7 +65,7 @@ The extension needs the compiler. Install it with `make -C def-phrase install`, 
 [its README](https://github.com/Pedram-A-Keyvani/def-phrase#install) says. If it can't find
 `def-phrase`, it says so once at the start (**How to install it**, **I have it: choose the file…**,
 **Not now**, **Don't ask again**, which lasts until the next version). It never downloads
-anything. To use another compiler, set `def-lang.def-phrase` to its full path.
+anything. To use another compiler, set `def-phrase.compiler` to its full path.
 
 ## With the compiler
 
@@ -83,7 +87,7 @@ anything. To use another compiler, set `def-lang.def-phrase` to its full path.
   line that does not read goes back to the model with the error, up to three times. You pick from the
   lines, marked as reading or not, and the one you pick takes the place of the line, with the `use` lines
   it needs. Nothing leaves VS Code but what Copilot is sent, and only when it is signed in.
-- **Check for updates**: looks for a newer def-lang extension.
+- **Check for updates**: looks for a newer def-phrase extension.
 
 ### Suggestions while typing
 
@@ -91,7 +95,7 @@ When a line has two words or more, the completion list starts with the line as t
 it: `say the sum of the numbers` lists `say sum of numbers`, and `add 3 to the list and then say the sum of it`
 lists both steps together, then each. Taking one writes it in place of the line and adds the `use` lines
 it needs (the list says which). It asks `def-phrase find` with the line, so it needs the compiler and a
-trusted workspace; setting `def-lang.suggestLines` turns it off.
+trusted workspace; setting `def-phrase.suggestLines` turns it off.
 
 ### Reading
 
@@ -110,7 +114,7 @@ trusted workspace; setting `def-lang.suggestLines` turns it off.
   color's name to where it is set (`self["colors"]["yellow"] is "33"`).
 
 - **Colors** get a box before them, of two kinds:
-  - **one you can edit**, before a hex color (`"#0dbc79"`, `#fff`, `#rrggbbaa`, in def-lang text or a
+  - **one you can edit**, before a hex color (`"#0dbc79"`, `#fff`, `#rrggbbaa`, in def-phrase text or a
     view's HTML and CSS): click it to pick another color, and its hex is written.
   - **one that only shows**, before a color's name: a name in a `colors` or `backgrounds` table
     (`self["colors"]["green"] is "32"`), or a word given as written to an argument called COLOR or
@@ -119,7 +123,7 @@ trusted workspace; setting `def-lang.suggestLines` turns it off.
     100-107) shows as the terminal shows it; a name no table has shows its usual color.
 
 - **Hover in a library file** also explains `use` lines, the flags and arguments of a
-  definition, `words` and `hook` lines, the facts a def-lang hook sets (`WORD["naming"] is true`),
+  definition, `words` and `hook` lines, the facts a def-phrase hook sets (`WORD["naming"] is true`),
   `answers` lines (`answers int or float`, `answers +`, read through `[for SIGN in ...]`), and the
   names in C bodies, such as `dl_compare` or the macro `dl_overflows`.
 - **Underlines** show a pattern: its own words solid, what fills it dotted.
@@ -165,12 +169,12 @@ trusted workspace; setting `def-lang.suggestLines` turns it off.
 
 | Setting | Is |
 |---|---|
-| `def-lang.def-phrase` | the compiler: its full path; empty: `def-phrase/def-phrase` beside the file (for working on the compiler), else `def-phrase` on your PATH |
-| `def-lang.suggestLines` | while a line is typed, list it as the phrases would write it (on by default) |
-| `def-lang.checkForUpdates` | look for a newer def-lang on GitHub once a day (on by default) |
-| `def-lang.formatBodies` | Format Document formats bodies in other languages too (on by default) |
-| `def-lang: Pick colors…` | opens a panel with a color picker for every color, dark and light, and a Reset button each |
-| `def-lang.colors.dark.NAME`, `def-lang.colors.light.NAME` | the colors, one setting per item for dark and light themes (`keyword`, `word`, `flag`, `operator`, `phrase`, `variable`, `string`, `number`, `comment`, `underlineWord`, `underlineArgument`), `#rrggbb`; the underlines also take a theme color id like `charts.blue`. Clear one to get the default back |
+| `def-phrase.compiler` | the compiler: its full path; empty: `def-phrase/def-phrase` beside the file (for working on the compiler), else `def-phrase` on your PATH |
+| `def-phrase.suggestLines` | while a line is typed, list it as the phrases would write it (on by default) |
+| `def-phrase.checkForUpdates` | look for a newer def-phrase on GitHub once a day (on by default) |
+| `def-phrase.formatBodies` | Format Document formats bodies in other languages too (on by default) |
+| `def-phrase: Pick colors…` | opens a panel with a color picker for every color, dark and light, and a Reset button each |
+| `def-phrase.colors.dark.NAME`, `def-phrase.colors.light.NAME` | the colors, one setting per item for dark and light themes (`keyword`, `word`, `flag`, `operator`, `phrase`, `variable`, `string`, `number`, `comment`, `underlineWord`, `underlineArgument`), `#rrggbb`; the underlines also take a theme color id like `charts.blue`. Clear one to get the default back |
 
 The colors work with light and dark themes. Your own
 `editor.tokenColorCustomizations` replace them.
@@ -178,7 +182,7 @@ The colors work with light and dark themes. Your own
 ## Working on the extension
 
 Python 3 builds the `.vsix`; Node.js runs the tests. The extension runs the compiler that
-`def-lang.def-phrase` names, or the one on your PATH.
+`def-phrase.compiler` names, or the one on your PATH.
 
 | File | Is |
 |---|---|
@@ -190,7 +194,7 @@ Python 3 builds the `.vsix`; Node.js runs the tests. The extension runs the comp
 | `make_palette.py` | checks the colors' contrast (4.5 or more; 3 for flags and comments) and writes them into `package.json` |
 | `palette.json` | the colors, for light and dark themes |
 | `syntaxes/toml.tmLanguage.json`, `toml-language-configuration.json` | coloring, comments, brackets and quotes for `.toml` files |
-| `build_vsix.py` | packs the extension into `def-lang-VERSION.vsix`, without Node |
+| `build_vsix.py` | packs the extension into `def-phrase-VERSION.vsix`, without Node |
 
 Run these from this folder. Regenerate the grammar or the palette only after editing its source:
 

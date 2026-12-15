@@ -44,11 +44,11 @@ test('entry lines', () => {
   assert.match(at(13, 'hook').markdown, /hook define\*\*:[\s\S]*The C below runs while compiling/);
   assert.match(at(13, 'define').markdown, /when a word is made/);
 });
-test('a hook in def-lang, and the facts it sets', () => {
+test('a hook in def-phrase, and the facts it sets', () => {
   const i = lib.indexText('/nowhere/e.def', 'flag for\n    words for NAMES in ITEMS\n    hook define WORD\n        WORD["one for each"] is "NAMES in ITEMS"\n        WORD["color"] is 2\nstatement cshared\n    hook line LINE\n        LINE["shared c"] is true');
   const on = (line, word) => help.explainAt(i, line, i.lines[line].indexOf(word), [i]);
   assert.ok(!i.bodyLines.has(3));
-  assert.match(on(2, 'hook').markdown, /hook define WORD\*\*:[\s\S]*def-lang below sets facts/);
+  assert.match(on(2, 'hook').markdown, /hook define WORD\*\*:[\s\S]*def-phrase below sets facts/);
   assert.match(on(2, 'WORD').markdown, /the word being made/);
   assert.deepStrictEqual(on(2, 'WORD').dotted, [[16, 20]]);
   assert.match(on(3, 'one for').markdown, /\*\*one for each\*\*: the line once for each item/);

@@ -9,7 +9,7 @@ const path = require('node:path');
 const Module = require('node:module');
 
 test('Install the packages runs `def-phrase install` for the app, then asks the compiler again', async () => {
-  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-lang-install-'));
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-install-'));
   fs.writeFileSync(path.join(app, 'package.txt'), 'start a.def\nneeds github.com/someone/lib v1.0.0 as lib\n');
   const file = path.join(app, 'a.def');
   fs.writeFileSync(file, '// A list.\nuse lib/console\n');
@@ -21,7 +21,7 @@ test('Install the packages runs `def-phrase install` for the app, then asks the 
     + `if [ "$1" = problems ] && [ ! -f "${app}/installed" ]; then printf '\\t0\\tgithub.com/someone/lib v1.0.0 is not installed: run \`def-phrase install ${app}\` to fetch it\\t\\n'; exit 1; fi\n`);
   fs.chmodSync(compiler, 0o755);
 
-  const document = { uri: { fsPath: file, toString: () => file, scheme: 'file' }, languageId: 'def-lang', isDirty: false, getText: () => '// A list.\nuse lib/console\n', lineAt: () => ({ text: '// A list.' }), lineCount: 2 };
+  const document = { uri: { fsPath: file, toString: () => file, scheme: 'file' }, languageId: 'def-phrase', isDirty: false, getText: () => '// A list.\nuse lib/console\n', lineAt: () => ({ text: '// A list.' }), lineCount: 2 };
   class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
   class Diagnostic { constructor(range, message) { this.range = range; this.message = message; } }
   class CodeAction { constructor(title) { this.title = title; } }
@@ -41,7 +41,7 @@ test('Install the packages runs `def-phrase install` for the app, then asks the 
     commands: deep({ registerCommand: (name, run) => { commands[name] = run; return anything(); } }),
     workspace: deep({
       isTrusted: true, textDocuments: [document], workspaceFolders: [],
-      getConfiguration: () => ({ get: (key, fallback) => key === 'def-phrase' ? compiler : fallback }),
+      getConfiguration: () => ({ get: (key, fallback) => key === 'compiler' ? compiler : fallback }),
       onDidOpenTextDocument: run => { opened = run; return anything(); },
     }),
     window: deep({
