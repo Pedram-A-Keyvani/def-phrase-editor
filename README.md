@@ -117,7 +117,11 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   phrase, the file and what the plan says of the values (`the numbers are in SI`): a comment with the
   units and an example (`Example: the bmi of 1.8 and 70` → `21.6`), and the body (the formula). The
   compiler checks it and the example is run, up to three tries with what went wrong, and **Ctrl+Z** takes
-  it back. Without Copilot, **Ctrl+Space** on the new word's `def` line, **Define**, writes the def over
+  it back. A step no phrase says and no new word is proposed for is tried as written, then, with
+  Copilot, written by it from the step's words; the compiler checks each (`BMI is "good" if weight / hight
+  is bigger than 25 otherwise "bad"` under `def the bmi of HEIGHT and WEIGHT` becomes `"good" if WEIGHT /
+  HEIGHT is bigger than 25 otherwise "bad"`), and one it does not read stays a comment. Without Copilot,
+  **Ctrl+Space** on the new word's `def` line, **Define**, writes the def over
   the program and the line in place of the comment. Then, or to change what Copilot wrote, say in its body
   how it is worked out, in words, and **Ctrl+Space** there writes its lines, with the def's places
   (`WEIGHT / HEIGHT squared`). This needs def-phrase-lib v0.22.0 or later; the `say` and the `use` line

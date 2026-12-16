@@ -1382,6 +1382,57 @@ async function defineWord(args) {
   vscode.window.showInformationMessage(`def-phrase: ${name}'s \`${args.phrase}\` does not read${done.error ? ` (${done.error})` : ''}: say in its body how it is worked out, in words, and Ctrl+Space there writes its lines.`);
 }
 
+// The steps of a plan just written that no phrase says, and no new word is proposed for: each written as it
+// is, when the compiler reads it so, else by the language model of VS Code (GitHub Copilot's, when there are
+// MODELS) from its words. The compiler checks each, up to three tries with what it said; a step it does not
+// read stays a comment.
+async function writeUnsaid(document, models) {
+  const file = document.uri.fsPath, folder = pathNode.dirname(file);
+  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+  const steps = lib.unsaidSteps(document.getText().split('\n'));
+  if (!compiler || !steps.length || !vscode.workspace.isTrusted) return;
+  const name = models.length ? models[0].name || 'Copilot' : '';
+  const written = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-phrase: writing the steps no phrase says${name ? ` (${name})` : ''}`, cancellable: true }, async (progress, token) => {
+    let text = document.getText();
+    const out = [];
+    const index = models.length ? (await run(compiler, ['index', file], folder)).output || '' : '';
+    for (const step of steps) {
+      if (token.isCancellationRequested) break;
+      const tryLines = async lines => {
+        const made = lib.withLines(text, step.from, step.to, lines, step.indent);
+        return { made, problem: await problemWith(compiler, file, made.text) };
+      };
+      let got = await tryLines([step.step]);
+      let lines = [step.step], by = 'as written';
+      const tried = [{ lines, error: got.problem && got.problem.message }];
+      for (let attempt = 0; got.problem && models.length && attempt < 3 && !token.isCancellationRequested; attempt++) {
+        const rows = text.split('\n');
+        rows.splice(step.from, step.to - step.from, step.indent);
+        let reply;
+        try {
+          reply = await askModel(models[0], lib.writePrompt({ request: step.step, file: pathNode.basename(file), text: rows.join('\n'), line: step.from, index, found: [], tried }), token);
+        } catch (failed) {
+          log.appendLine(`the language model: ${failed && failed.message || failed}`);
+          break;
+        }
+        lines = lib.linesFromReply(reply);
+        if (!lines.length) break;
+        got = await tryLines(lines), by = name;
+        tried.push({ lines, error: got.problem && got.problem.message });
+      }
+      if (got.problem) continue;
+      text = got.made.text;
+      out.push(`\`${step.step}\` ${by === 'as written' ? 'reads as written' : `as ${lines.filter(l => !/^use\s/.test(l)).map(l => l.trim()).join('; ')} (${by})`}`);
+    }
+    return { text, out };
+  });
+  if (!written || !written.out.length) return;
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), written.text);
+  await vscode.workspace.applyEdit(edit);
+  vscode.window.showInformationMessage(`def-phrase: the steps no phrase says are written: ${written.out.join('; ')}. Check that they do what you mean (Ctrl+Z takes them back).`);
+}
+
 // The language models of GitHub Copilot in VS Code: none when it is not signed in
 async function copilotModels() {
   try {
@@ -1491,8 +1542,9 @@ async function writePlanHere(args) {
   const edit = new vscode.WorkspaceEdit();
   edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), made.text);
   await vscode.workspace.applyEdit(edit);
-  // the new words it proposes, defined at once when Copilot is signed in: written over the program, by it
   const models = await copilotModels();
+  await writeUnsaid(document, models);
+  // the new words it proposes, defined at once when Copilot is signed in: written over the program, by it
   if (!models.length) return;
   const done = new Set();
   for (let more = true; more;) {

@@ -2175,6 +2175,21 @@ function sameValue(said, gives) {
   return shown === wanted;
 }
 
+// The steps a plan written in LINES left as comments, no phrase saying them and no new word proposed:
+// { from, to (after its marks), indent, step }, from the last up, so that writing one keeps the others' places
+function unsaidSteps(lines) {
+  const comments = commentsOf(lines), out = [];
+  for (const [line, marks] of comments) {
+    if (line + 1 !== marks) continue;
+    let from = line;
+    while (from > 0 && comments.get(from - 1) === marks) from--;
+    const said = lines.slice(from, marks).map(l => l.trim());
+    if (said.length < 2 || !/^no phrase says this yet/.test(said[1]) || said.some(l => /^def\s/.test(l))) continue;
+    out.push({ from, to: marks + 1, indent: /^\s*/.exec(lines[from])[0], step: said[0] });
+  }
+  return out.sort((a, b) => b.from - a.from);
+}
+
 // What a file's plans say of the values, kept as comments: `the numbers are in SI`
 function remarksOf(lines) {
   const comments = commentsOf(lines), out = [];
@@ -2189,7 +2204,7 @@ function remarksOf(lines) {
 
 module.exports = {
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, wordPrompt, wordFromReply, withWord, defPlace,
+  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, wordPrompt, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,

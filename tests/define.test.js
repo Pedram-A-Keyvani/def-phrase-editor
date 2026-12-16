@@ -75,3 +75,12 @@ test('the def is written with its comment over it, and its example is a program 
   assert.ok(lib.sameValue('healthy', '"healthy"'));
   assert.deepEqual(lib.remarksOf(['the numbers are in SI', 'this says how the values are: it stays a comment', '---', '', 'say 1']), ['the numbers are in SI']);
 });
+
+test('the steps a written plan left unsaid are found, from the last up, but not those with a new word', () => {
+  const lines = ['def the bmi of HEIGHT and WEIGHT', '    BMI is "good" if WEIGHT / hight is bigger than 25 otherwise "bad"', '    no phrase says this yet', '    ' + '-'.repeat(60), '',
+    'calculate the BMI', 'no phrase says this yet; a new word for it, and its line:', '    def the bmi of HEIGHT and WEIGHT', '    bmi is the bmi of height and weight', '-'.repeat(40), '',
+    'say it loud', 'no phrase says this yet', '---', ''];
+  assert.deepEqual(lib.unsaidSteps(lines), [
+    { from: 11, to: 14, indent: '', step: 'say it loud' },
+    { from: 1, to: 4, indent: '    ', step: 'BMI is "good" if WEIGHT / hight is bigger than 25 otherwise "bad"' }]);
+});
