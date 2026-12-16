@@ -1423,8 +1423,8 @@ function formatParts(text, languages) {
       body = null;
     }
     if (!line) { parts.push({ line: '' }); continue; }
-    if (comments.has(n)) { // a comment is as it is written
-      parts.push({ line });
+    if (comments.has(n)) { // a comment is as it is written, its marks as wide as its widest line
+      parts.push({ line: comments.get(n) === n && MARKS.test(line) ? fittedMarks(lines, comments, n, lead(line)) : line });
       if (!indented) bodyLanguage = null, entry = false;
       continue;
     }
@@ -1442,6 +1442,14 @@ function formatParts(text, languages) {
   }
   if (body) parts.push(body);
   return parts;
+}
+
+// The line of marks at line MARKS of LINES, at its indent LEAD, as wide as the widest line of its comment
+// over it, and three marks at least.
+function fittedMarks(lines, comments, marks, lead) {
+  let widest = 3;
+  for (let n = marks - 1; n >= 0 && comments.get(n) === marks; n--) widest = Math.max(widest, [...lines[n].slice(lead.length).trimEnd()].length);
+  return lead + lines[marks].trim()[0].repeat(widest);
 }
 
 // A body's own text: its lines without their common indentation (tabs as spaces).

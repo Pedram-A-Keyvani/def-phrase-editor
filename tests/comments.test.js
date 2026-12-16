@@ -26,7 +26,11 @@ test('Ctrl+/ puts --- under the lines, with an empty line over them when one wou
   assert.deepEqual(lib.toggleComment(['', ''], 0, 2), []);
 });
 
-test('formatting leaves a comment as it is written', () => {
+test('formatting leaves a comment as it is written, with its marks as wide as its widest line', () => {
   const text = ['use lib/console', '', 'Says  it,   twice.', L.repeat(3), 'def   shout   X', '    say  X', ''].join('\n');
-  assert.match(lib.formatText(text), /Says {2}it, {3}twice\.\n---\n/);
+  assert.match(lib.formatText(text), new RegExp(`Says {2}it, {3}twice\\.\\n${L.repeat(18)}\\n`));
+  const file = ['What the file is,', 'in two lines.', F.repeat(40), '', 'use lib/console', '', 'say 1', '', '    a note under it', '    ' + L.repeat(3), '    deeper still', '', 'ok', L, ''].join('\n');
+  assert.deepEqual(lib.formatText(file).split('\n'), ['What the file is,', 'in two lines.', F.repeat(17), '', 'use lib/console', '', 'say 1', '',
+    '    a note under it', '    ' + L.repeat(15), '    deeper still', '', 'ok', L, ''], 'too long or too short, the marks fit; a line of fewer than three marks is no comment');
+  assert.equal(lib.formatText(['é', L.repeat(9), ''].join('\n')), ['é', L.repeat(3), ''].join('\n'), 'three marks at least, a letter counted once');
 });

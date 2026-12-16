@@ -185,7 +185,8 @@ trusted workspace; setting `def-phrase.suggestLines` turns it off.
   (`for each ▮ in ▯`), and also variables, statements, flags and files after `use`.
 - **Format Document** (Shift+Alt+F, or on save with `editor.formatOnSave`): tidies the
   layout, never what a line means. Indentation in spaces, one space between words
-  (quoted text and comments as they are), no trailing spaces, no runs of empty lines.
+  (quoted text and comments as they are), a comment's `---` or `===` as wide as its widest line,
+  no trailing spaces, no runs of empty lines.
   A body in another language goes one level under its def, formatted by VS Code's
   formatter for that language (HTML, CSS, JavaScript and JSON are built in).
 - **Inside a body in another language**, hover and IntelliSense are that language's,
