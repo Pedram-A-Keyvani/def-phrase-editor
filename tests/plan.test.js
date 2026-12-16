@@ -209,7 +209,7 @@ test('Ctrl+Space on a plan written as a comment offers it written as lines, and 
     Uri: { parse: () => uri },
     WorkspaceEdit: class { replace(at, range, made) { this.text = made; } },
     commands: deep({ registerCommand: (name, run) => { commands[name] = run; return anything(); } }),
-    languages: deep({ registerCompletionItemProvider: (selector, provider, ...characters) => { providers.push({ provider, characters }); return anything(); } }),
+    languages: deep({ getDiagnostics: () => [], registerCompletionItemProvider: (selector, provider, ...characters) => { providers.push({ provider, characters }); return anything(); } }),
     workspace: deep({
       isTrusted: true, textDocuments: [document], workspaceFolders: [],
       getConfiguration: () => ({ get: (key, fallback) => key === 'compiler' ? compiler : key === 'checkForUpdates' ? false : fallback }),
