@@ -1852,11 +1852,14 @@ function planLines(output) {
   return { lines: [...draft.uses, ...draft.lines], steps: steps.length, unsaid: steps.filter(s => !s.found).length, uses: draft.uses };
 }
 
-// Where Ctrl+Space on line LINE (from 0) of LINES drafts what a def does: an empty line just over the
-// header of a def, which has no comment over it then. { header (its line, from 0) }, or null.
+// Where Ctrl+Space on line LINE (from 0) of LINES drafts what a def does: on the header of a def with no
+// comment over it, or on the empty line just over one. { header (its line, from 0), apart (a line of code
+// is just over it: an empty line goes over the comment, so that the code does not join it) }, or null.
 function describeTargetAt(lines, line) {
-  if ((lines[line] || '').trim() || !/^(naming\s+)?def(\[[^\]]*\])?\s/.test(lines[line + 1] || '')) return null;
-  return { header: line + 1 };
+  const isHeader = n => /^(naming\s+)?def(\[[^\]]*\])?\s/.test(lines[n] || '');
+  const header = isHeader(line) ? line : !(lines[line] || '').trim() && isHeader(line + 1) ? line + 1 : -1;
+  if (header < 0 || commentsOf(lines).has(header - 1)) return null;
+  return { header, apart: header > 0 && !!lines[header - 1].trim() };
 }
 
 // The comment `def-phrase describe --json` drafted for a def: its lines, `---` under them, and the def's

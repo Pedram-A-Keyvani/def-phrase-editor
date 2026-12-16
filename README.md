@@ -172,10 +172,11 @@ trusted workspace; setting `def-phrase.suggestLines` turns it off.
   an empty line over them when a line of code would join them; on a comment, it takes the `---`
   away. A line of code right over a comment joins it, and is colored
   as one.
-- **Describe a def**: on the empty line over a `def` with no comment, **Ctrl+Space** offers
-  **Describe this def**: `def-phrase describe` drafts what it does, a line for each of its lines
-  (`N * 2` is said `N times 2`), and writes it over the def with `---` under it. Say why it is there
-  and add an `Example:`. It needs def-phrase-lib v0.21.0 or later.
+- **Describe a def**: on the header of a `def` with no comment over it, or on the empty line over
+  it, **Ctrl+Space** offers **Describe this def**: `def-phrase describe` drafts what it does, a line
+  for each of its lines (`N * 2` is said `N times 2`), and writes it over the def with `---` under it.
+  Say why it is there and add an `Example:`. It needs def-phrase-lib v0.21.0 or later; with an older
+  one, the item says so.
 - **Colors**, including the C of `machine` and `cshared` bodies, and bodies in another language
   (HTML, CSS, JavaScript, …).
 - **Hover and Ctrl+click** (or F12) on a phrase go to its definition and show its

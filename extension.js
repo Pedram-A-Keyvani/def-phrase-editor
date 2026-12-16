@@ -1236,8 +1236,8 @@ async function planCompletions(document, position, token) {
   return [write, panel];
 }
 
-// Ctrl+Space on the empty line over a def with no comment: what `def-phrase describe` drafts that it does,
-// written over it. The file is read as it is, saved or not. undefined when the cursor is over no def.
+// Ctrl+Space on the header of a def with no comment, or on the empty line over it: what `def-phrase
+// describe` drafts that it does, written over it, or why there is no draft. The file is read as it is, saved or not. undefined when the cursor is over no def.
 async function describeCompletions(document, position, token) {
   const target = lib.describeTargetAt(document.getText().split('\n'), position.line);
   if (!target) return undefined;
@@ -1247,20 +1247,31 @@ async function describeCompletions(document, position, token) {
   const folder = pathNode.dirname(file);
   const trial = pathNode.join(folder, `.${pathNode.basename(file, '.def')}-describe-${process.pid}.def`);
   fsNode.writeFileSync(trial, document.getText());
-  let output;
+  let output, errors;
   try {
-    ({ output } = await run(compiler, ['describe', '--json', String(target.header + 1), trial], folder));
+    ({ output, errors } = await run(compiler, ['describe', '--json', String(target.header + 1), trial], folder));
   } finally {
     try { fsNode.unlinkSync(trial); } catch { /* gone already */ }
   }
+  if (token.isCancellationRequested) return undefined;
   const described = lib.describedLines(output || '');
-  if (token.isCancellationRequested || !described) return undefined;
+  const here = new vscode.Range(position, position); // nothing typed is replaced: the edit writes the lines
+  if (!described) { // what the compiler said instead, so that Ctrl+Space says why there is no draft
+    const said = `${errors || ''}\n${output || ''}`;
+    const why = /no command `def-phrase describe`/.test(said) ? 'this library has no `def-phrase describe`: it comes with def-phrase-lib v0.21.0'
+      : (said.trim().split('\n')[0] || 'the compiler gave no draft');
+    const item = new vscode.CompletionItem('Describe this def: no draft', vscode.CompletionItemKind.Snippet);
+    item.insertText = '', item.range = here, item.filterText = '', item.sortText = '\u0000';
+    item.detail = why;
+    item.documentation = new vscode.MarkdownString(`def-phrase describe: ${why}`);
+    return [item];
+  }
   const item = new vscode.CompletionItem(`Describe this def: ${described.phrase}`, vscode.CompletionItemKind.Snippet);
-  item.insertText = '', item.range = new vscode.Range(position, position), item.filterText = '', item.sortText = '\u0000', item.preselect = true;
+  item.insertText = '', item.range = here, item.filterText = '', item.sortText = '\u0000', item.preselect = true;
   item.detail = 'def-phrase describe: what it does, a line for each of its lines, as a comment over it';
   item.documentation = new vscode.MarkdownString().appendCodeblock(described.lines.join('\n'), 'def-phrase')
     .appendMarkdown('\nSay why it is there, and add an `Example:`.');
-  item.additionalTextEdits = [vscode.TextEdit.insert(new vscode.Position(target.header, 0), described.lines.join('\n') + '\n')];
+  item.additionalTextEdits = [vscode.TextEdit.insert(new vscode.Position(target.header, 0), (target.apart ? '\n' : '') + described.lines.join('\n') + '\n')];
   return [item];
 }
 
