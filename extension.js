@@ -1015,6 +1015,7 @@ vscode.postMessage({});
     terminal(context, 'def-phrase install', app).sendText(`${compilerCommand()} install ${quote(app)}`);
   })));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writeLine', command('write a line', writeLine)));
+  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writeFromPlan', command('write from a plan', writeFromPlan)));
 }
 
 // ---- writing a line from words: the compiler's finder writes it as the phrases say it, and a
@@ -1122,6 +1123,111 @@ async function writeLine(args) {
   const edit = new vscode.WorkspaceEdit();
   edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), picked.option.made.text);
   await vscode.workspace.applyEdit(edit);
+}
+
+// ---- writing from a plan: `def-phrase plan --json` writes each step of a plan in plain words as lines,
+// and a panel shows a card for each step: its lines, which can be changed, whether the compiler reads
+// them in the file, and the phrases closest to it. The lines go where the plan was selected, or at the cursor.
+
+// What the compiler says of FILE's folder with TEXT as the file: null when it reads, else the problem.
+async function problemWith(compiler, file, text) {
+  const folder = pathNode.dirname(file);
+  const trial = pathNode.join(folder, `.${pathNode.basename(file, '.def')}-plan-${process.pid}.def`);
+  fsNode.writeFileSync(trial, text);
+  try {
+    const { error, output } = await run(compiler, ['problems', trial], folder);
+    if (!error) return null;
+    return lib.parseProblems(output) || { line: -1, message: 'the compiler could not check it' };
+  } finally {
+    try { fsNode.unlinkSync(trial); } catch { /* gone already */ }
+  }
+}
+
+// Whether each step's lines read where they go: the draft is checked, and a step the compiler stops at
+// is told what it said and made comments, so the steps after it are checked too.
+// { statuses: for each step null (it reads), what is wrong, or undefined (nothing to check), note }
+async function checkPlan(compiler, target, steps, comments) {
+  const document = await vscode.workspace.openTextDocument(target.uri);
+  const work = steps.map(step => ({ ...step, commented: false }));
+  const statuses = steps.map(step => (step.use && step.text.trim() ? null : undefined));
+  let note = '';
+  for (let round = 0; round <= steps.length; round++) {
+    const draft = lib.planDraft(work, { comments });
+    const made = lib.withLines(document.getText(), target.from, target.to, draft.lines, target.indent, draft.uses);
+    const problem = await problemWith(compiler, target.uri.fsPath, made.text);
+    if (!problem) break;
+    const step = lib.stepOfProblem(draft.owners, made.first, problem.line);
+    if (step < 0 || work[step].commented) {
+      if (problem.line >= 0 && problem.line < made.first) note = `the file has a problem above: ${problem.message}`;
+      else if (problem.line < 0) note = problem.message;
+      break; // a problem after the lines is not theirs
+    }
+    statuses[step] = problem.message;
+    work[step].commented = true;
+  }
+  return { statuses, note };
+}
+
+let planPanel, planTarget;
+async function writeFromPlan() {
+  const editor = vscode.window.activeTextEditor;
+  const document = editor && editor.document;
+  if (!document || document.languageId !== 'def-phrase') return vscode.window.showInformationMessage('Open a .def file first: the lines are written into it.');
+  if (!vscode.workspace.isTrusted) return vscode.window.showInformationMessage('def-phrase: writing from a plan runs the compiler, which needs a trusted workspace.');
+  const file = document.uri.fsPath;
+  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+  if (!compiler) return vscode.window.showErrorMessage('def-phrase: the def-phrase compiler was not found. Set `def-phrase.compiler` to it, or put it on your PATH.');
+  // where the lines go: in place of the selected lines (a plan written as comments, say), else at the cursor
+  const selection = editor.selection;
+  const from = selection.start.line, to = selection.isEmpty ? from : selection.end.line + (selection.end.character ? 1 : 0);
+  const selected = selection.isEmpty ? '' : document.getText(new vscode.Range(from, 0, to, 0)).replace(/\n$/, '');
+  const plan = selected.split('\n').map(line => line.replace(/^(\s*)\/\/ ?/, '$1')).join('\n');
+  const base = Math.min(...plan.split('\n').filter(l => l.trim()).map(l => /^\s*/.exec(l)[0].length), Infinity);
+  planTarget = { uri: document.uri, from, to, indent: selection.isEmpty ? /^\s*/.exec(document.lineAt(from).text)[0] : ' '.repeat(Number.isFinite(base) ? base : 0), compiler };
+  const plain = Number.isFinite(base) ? plan.split('\n').map(l => l.slice(base)).join('\n').trim() : '';
+  const title = `Plan: ${pathNode.basename(file)}`;
+  if (planPanel) {
+    planPanel.title = title;
+    planPanel.reveal(vscode.ViewColumn.Beside);
+    if (plain) planPanel.webview.html = page(plain);
+    return;
+  }
+  planPanel = vscode.window.createWebviewPanel('defPhrasePlan', title, vscode.ViewColumn.Beside, { enableScripts: true, retainContextWhenHidden: true });
+  planPanel.onDidDispose(() => { planPanel = undefined; });
+  function page(text) {
+    return require('./plan').planPage({ nonce: String(Math.random()).slice(2), cspSource: planPanel.webview.cspSource, plan: text, file: pathNode.basename(planTarget.uri.fsPath) });
+  }
+  const post = message => planPanel && planPanel.webview.postMessage(message);
+  planPanel.webview.onDidReceiveMessage(logged('the plan panel', async message => {
+    const target = planTarget, at = target.uri.fsPath;
+    if (message.suggest) {
+      const open = vscode.workspace.textDocuments.find(d => d.uri.toString() === target.uri.toString());
+      if (open && open.isDirty) await open.save();
+      const { output, errors } = await run(target.compiler, ['plan', '--json', message.suggest, at], pathNode.dirname(at));
+      const steps = lib.parsePlan(output || '');
+      if (steps) return post({ steps });
+      const said = `${errors || ''}${output || ''}`.trim();
+      return post({ error: /no command `def-phrase plan`/.test(said)
+        ? 'This library has no `def-phrase plan`: it came with def-phrase-lib v0.18.0. Change the app\'s package.txt to need it, then install.'
+        : `def-phrase plan said:\n${said || 'nothing'}` });
+    }
+    if (message.take) return post({ taken: lib.withPhrase(message.take.step, message.take.phrase), at: message.at });
+    if (message.check) return post(await checkPlan(target.compiler, target, message.check, message.comments));
+    if (message.insert) {
+      const document = await vscode.workspace.openTextDocument(target.uri);
+      const draft = lib.planDraft(message.insert, { comments: message.comments });
+      const made = lib.withLines(document.getText(), Math.min(target.from, document.lineCount), Math.min(target.to, document.lineCount), draft.lines, target.indent, draft.uses);
+      const edit = new vscode.WorkspaceEdit();
+      edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), made.text);
+      await vscode.workspace.applyEdit(edit);
+      const shown = await vscode.window.showTextDocument(document, vscode.ViewColumn.One);
+      const start = new vscode.Position(made.first, 0), end = new vscode.Position(made.first + made.count, 0);
+      shown.selection = new vscode.Selection(start, end);
+      shown.revealRange(new vscode.Range(start, end));
+      planTarget = { ...target, from: made.first, to: made.first + made.count }; // writing again replaces them
+    }
+  }));
+  planPanel.webview.html = page(plain);
 }
 
 function deactivate() {}

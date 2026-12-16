@@ -1744,6 +1744,59 @@ function parseFind(output) {
   return lines;
 }
 
+// ---- writing from a plan: `def-phrase plan --json` writes each step of a plan in plain words as lines,
+// and the plan panel shows them a step at a time, to change, check and write into the file
+
+// The steps of `def-phrase plan --json`, as the panel keeps them: { step, depth, found, text (its lines,
+// which can be changed), uses, guess (lines that say only part of it), left (its words no line says),
+// phrases (those closest to it), use (whether it is written) }. null when the output is not a plan.
+function parsePlan(output) {
+  let plan;
+  try { plan = JSON.parse(output); } catch { return null; }
+  if (!plan || !Array.isArray(plan.steps)) return null;
+  return plan.steps.map(step => {
+    const lines = step.lines || [];
+    const uses = [...new Set(lines.flatMap(l => l.uses || []))];
+    return {
+      step: step.step, depth: step.depth || 0, found: !!step.found,
+      text: step.found ? lines.map(l => l.line).join('\n') : '',
+      uses: step.found ? uses : [],
+      guess: step.found ? '' : lines.map(l => l.line).join('\n'),
+      left: step.left || [], phrases: step.phrases || [], use: true,
+    };
+  });
+}
+
+// A phrase taken for a step: its words, places in capitals to fill, and the `use` line it needs.
+function withPhrase(step, phrase) {
+  return { ...step, text: phrase.phrase, uses: phrase.use ? [phrase.use] : [], found: true, use: true };
+}
+
+// The lines STEPS make, each under its depth: the step as a comment (with COMMENTS, or when no phrase
+// says it), then its lines; a step not used makes none, and a step set `commented` makes its lines
+// comments. { lines, owners (the step of each line), uses (the `use` lines of those written) }
+function planDraft(steps, { comments = true } = {}) {
+  const lines = [], owners = [], uses = [];
+  const put = (line, owner) => { lines.push(line); owners.push(owner); };
+  steps.forEach((step, i) => {
+    if (!step.use) return;
+    const indent = ' '.repeat(4 * step.depth);
+    const written = (step.text || '').split('\n').filter(l => l.trim());
+    if (comments || !written.length) put(`${indent}// ${step.step}`, i);
+    if (!written.length) return put(`${indent}// no phrase says this yet`, i);
+    for (const line of written) put(indent + (step.commented ? '// ' : '') + line, i);
+    if (!step.commented) for (const use of step.uses) if (!uses.includes(use)) uses.push(use);
+  });
+  return { lines, owners, uses };
+}
+
+// The step a problem is in, when the draft starts on line FIRST of the file: its index, else -1 (the
+// problem is in the file's own lines).
+function stepOfProblem(owners, first, line) {
+  const at = line - first;
+  return at >= 0 && at < owners.length ? owners[at] : -1;
+}
+
 // The def-phrase lines of a model's answer: the first fenced block, else every line of it.
 function linesFromReply(reply) {
   const fenced = /```[\w-]*\n([\s\S]*?)```/.exec(reply);
@@ -1815,6 +1868,7 @@ function writePrompt({ request, file, text, line, index, found, tried = [] }) {
 module.exports = {
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
   missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt,
+  parsePlan, withPhrase, planDraft, stepOfProblem,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,
   COMPILER_HELP, compilerWordAt,

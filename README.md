@@ -87,6 +87,15 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   line that does not read goes back to the model with the error, up to three times. You pick from the
   lines, marked as reading or not, and the one you pick takes the place of the line, with the `use` lines
   it needs. Nothing leaves VS Code but what Copilot is sent, and only when it is signed in.
+- **Write from a plan…**: say what the program does in plain words, a step to a sentence or a line, with a
+  line indented under the one it is a part of. Select a plan written as comments first, and it is the plan;
+  the lines go in its place, else at the cursor. `def-phrase plan` writes each step as the phrases say it
+  (`it` and `them` are the last thing named), and a panel beside the file shows a card for each step: its
+  lines, which you can change, whether the compiler reads them in the file, and the phrases closest to
+  it, each with what it does and an example, to use instead. A step the compiler stops at says what it
+  said, and the steps after it are checked without it. **Write into FILE** writes the steps that are
+  ticked, with the `use` lines they need, and the plan as comments if you keep them. It needs
+  def-phrase-lib v0.18.0 or later.
 - **Check for updates**: looks for a newer def-phrase extension.
 
 ### Suggestions while typing
@@ -189,6 +198,7 @@ Python 3 builds the `.vsix`; Node.js runs the tests. The extension runs the comp
 | `extension.js` | connects everything to VS Code: commands, hover, Ctrl+click, Find All References, colors, IntelliSense, errors |
 | `lib.js` | reads `.def` files: definitions, phrases, variables, libraries, references (no VS Code in it) |
 | `help.js` | the hover help for library files: keys, facts and the names in C bodies |
+| `plan.js` | the page of the plan panel (**Write from a plan…**): it shows and edits; the extension runs the compiler |
 | `tests/` | Node tests for the reference finder, the grammar, hover help, and the commands (with a stand-in for VS Code) |
 | `make_grammar.py` | writes `syntaxes/def.tmLanguage.json`, the coloring grammar; to color another language's bodies, add it to `LANGUAGES` |
 | `make_palette.py` | checks the colors' contrast (4.5 or more; 3 for flags and comments) and writes them into `package.json` |

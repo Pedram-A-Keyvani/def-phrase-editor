@@ -1,0 +1,159 @@
+// Writing from a plan: node --test tests/plan.test.js
+// The parts are tried alone; the panel is tried with the compiler and library beside this folder
+// (def-phrase and def-phrase-lib, as when working on them) and a stand-in for VS Code's webview.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const Module = require('node:module');
+const lib = require('../lib');
+const { planPage } = require('../plan');
+
+const output = JSON.stringify({
+  plan: 'ask for a number. remove it. say it',
+  steps: [
+    { step: 'ask for a number', depth: 0, found: true, lines: [{ line: 'ask for number', uses: [] }], left: [], phrases: [] },
+    { step: 'remove it', depth: 0, found: false, lines: [{ line: 'number', uses: [] }], left: ['remove'],
+      phrases: [{ phrase: 'remove ITEM from LIST', use: 'use lib/lists', does: 'Removes ITEM from the list LIST.', examples: [] }] },
+    { step: 'if it is big, say it', depth: 1, found: true, lines: [{ line: 'number > 10?', uses: ['use lib/comparison'] }, { line: '    say number', uses: [] }], left: [], phrases: [] },
+  ],
+});
+
+test('the steps of `def-phrase plan --json`: the lines of a step it says, a guess of one it does not', () => {
+  const steps = lib.parsePlan(output);
+  assert.equal(steps.length, 3);
+  assert.deepEqual(steps[0], { step: 'ask for a number', depth: 0, found: true, text: 'ask for number', uses: [], guess: '', left: [], phrases: [], use: true });
+  assert.equal(steps[1].text, '', 'a step no phrase says has no lines to write');
+  assert.equal(steps[1].guess, 'number');
+  assert.equal(steps[2].text, 'number > 10?\n    say number');
+  assert.deepEqual(steps[2].uses, ['use lib/comparison']);
+  assert.equal(lib.parsePlan('there is no command'), null);
+  assert.equal(lib.parsePlan('{"query": "x"}'), null);
+});
+
+test('a phrase taken for a step: its words to fill in, and the `use` it needs', () => {
+  const steps = lib.parsePlan(output);
+  const taken = lib.withPhrase(steps[1], steps[1].phrases[0]);
+  assert.equal(taken.text, 'remove ITEM from LIST');
+  assert.deepEqual(taken.uses, ['use lib/lists']);
+  assert.equal(taken.found, true);
+});
+
+test('the draft: each step a comment, its lines under its depth, and the `use` lines of those written', () => {
+  const steps = lib.parsePlan(output);
+  const draft = lib.planDraft(steps);
+  assert.deepEqual(draft.lines, [
+    '// ask for a number', 'ask for number',
+    '// remove it', '// no phrase says this yet',
+    '    // if it is big, say it', '    number > 10?', '        say number',
+  ]);
+  assert.deepEqual(draft.owners, [0, 0, 1, 1, 2, 2, 2]);
+  assert.deepEqual(draft.uses, ['use lib/comparison']);
+  // without the plan as comments; a step left out; a step that does not read, as comments
+  steps[0].use = false, steps[2].commented = true;
+  assert.deepEqual(lib.planDraft(steps, { comments: false }), {
+    lines: ['// remove it', '// no phrase says this yet', '    // number > 10?', '    //     say number'], owners: [1, 1, 2, 2], uses: [],
+  });
+  assert.equal(lib.stepOfProblem([0, 0, 1], 5, 6), 0);
+  assert.equal(lib.stepOfProblem([0, 0, 1], 5, 7), 1);
+  assert.equal(lib.stepOfProblem([0, 0, 1], 5, 4), -1, 'above the draft: the file\'s own line');
+  assert.equal(lib.stepOfProblem([0, 0, 1], 5, 8), -1);
+});
+
+test('the page shows the plan it is given, and its script is JavaScript', () => {
+  const page = planPage({ nonce: 'n1', cspSource: 'vscode-resource:', plan: 'say </script> "hi"', file: 'a.def' });
+  assert.match(page, /script-src 'nonce-n1'/);
+  assert.match(page, /Write into a\.def/);
+  assert.ok(!page.includes('say </script>'), 'the plan cannot end the script');
+  const script = /<script nonce="n1">([\s\S]*)<\/script>/.exec(page)[1];
+  assert.doesNotThrow(() => new Function(script));
+});
+
+// ---- the panel, with the compiler
+const compiler = path.join(__dirname, '..', '..', 'def-phrase', 'def-phrase');
+const library = path.join(__dirname, '..', '..', 'def-phrase-lib');
+const ready = fs.existsSync(compiler) && fs.existsSync(library);
+
+test('Write from a plan: the selected plan is written a step at a time, checked, and written into the file', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-plan-'));
+  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  const file = path.join(app, 'a.def');
+  let text = 'use lib/languages/def\nuse lib/console\n\n// ask for the height and the weight\n// the bmi is the weight divided by the height squared\n// say the bmi rounded to 1 place\nsay "done"\n';
+  fs.writeFileSync(file, text);
+  const lines = () => text.split('\n');
+  const uri = { fsPath: file, toString: () => file, scheme: 'file' };
+  const document = {
+    uri, languageId: 'def-phrase', isDirty: false, get lineCount() { return lines().length; },
+    getText: range => range ? lines().slice(range.start.line, range.end.line).join('\n') + (range.end.character === 0 ? '\n' : '') : text,
+    lineAt: n => ({ text: lines()[n] }),
+  };
+  class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
+  class Position { constructor(line, character) { this.line = line; this.character = character; } }
+  class Selection { constructor(start, end) { this.start = start; this.end = end; } }
+  const posted = [], logged = [];
+  let receive, html = '';
+  const panel = {
+    webview: {
+      cspSource: 'vscode-resource:', set html(page) { html = page; }, get html() { return html; },
+      postMessage: async message => { posted.push(message); return true; },
+      onDidReceiveMessage: handler => { receive = handler; },
+    },
+    onDidDispose: () => {}, reveal: () => {},
+  };
+  const anything = () => {
+    const thing = new Proxy(function () {}, { get: (t, key) => key === Symbol.iterator ? [][Symbol.iterator].bind([]) : key === 'then' ? undefined : thing, apply: () => thing, construct: () => thing });
+    return thing;
+  };
+  const deep = object => new Proxy(object, { get: (target, key) => key in target ? target[key] : anything() });
+  const commands = {};
+  const stand = deep({
+    Range, Position, Selection, ViewColumn: { One: 1, Beside: -2 },
+    WorkspaceEdit: class { replace(at, range, made) { this.text = made; } },
+    commands: deep({ registerCommand: (name, run) => { commands[name] = run; return anything(); } }),
+    window: deep({
+      activeTextEditor: { document, selection: { start: { line: 3, character: 0 }, end: { line: 6, character: 0 }, isEmpty: false } },
+      createWebviewPanel: () => panel,
+      showTextDocument: async () => ({ revealRange: () => {} }),
+      showInformationMessage: async message => { throw new Error(message); },
+      showErrorMessage: async message => { throw new Error(message); },
+      createOutputChannel: () => ({ appendLine: line => logged.push(line) }),
+    }),
+    workspace: deep({
+      isTrusted: true, textDocuments: [document], workspaceFolders: [],
+      getConfiguration: () => ({ get: (key, fallback) => key === 'compiler' ? compiler : key === 'checkForUpdates' ? false : fallback }),
+      openTextDocument: async () => document,
+      applyEdit: async edit => { text = edit.text; return true; },
+    }),
+  });
+  const original = Module.prototype.require;
+  Module.prototype.require = function (name) { return name === 'vscode' ? stand : original.apply(this, arguments); };
+  delete require.cache[require.resolve('../extension')];
+  const extension = require('../extension');
+  Module.prototype.require = original;
+  extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
+
+  await commands['def-phrase.writeFromPlan']();
+  assert.match(html, /ask for the height and the weight\\nthe bmi/, 'the selected comments are the plan, without their slashes');
+  await receive({ suggest: 'ask for the height and the weight\nthe bmi is the weight divided by the height squared\nsay the bmi rounded to 1 place\nkeep the numbers that are odd' });
+  const steps = posted.pop().steps;
+  assert.deepEqual(steps.map(s => s.text), ['ask for height\nask for weight', 'bmi is weight / height squared', 'say bmi rounded to 1 place', '']);
+  assert.ok(steps[3].phrases.length === 0 || steps[3].phrases.every(p => p.phrase), 'a step no phrase says lists the closest');
+
+  await receive({ check: steps, comments: true });
+  assert.deepEqual(posted.pop(), { statuses: [null, null, null, undefined], note: '' }, 'every step it wrote reads in the file');
+  const wrong = steps.map(s => ({ ...s }));
+  wrong[1].text = 'bmi is weight / heigth squared';
+  const checked = posted.length;
+  await receive({ check: wrong, comments: true });
+  const { statuses } = posted[checked];
+  assert.equal(statuses[0], null);
+  assert.match(statuses[1], /heigth/, 'the step the compiler stops at is told what it said');
+  assert.match(statuses[2], /bmi is not set/, 'the steps after it are checked too, without its lines');
+
+  await receive({ insert: steps.slice(0, 3), comments: false });
+  assert.equal(text, 'use lib/languages/def\nuse lib/console\nuse lib/forms\nuse lib/math\n\nask for height\nask for weight\nbmi is weight / height squared\nsay bmi rounded to 1 place\nsay "done"\n');
+  assert.deepEqual(fs.readdirSync(app).sort(), ['a.def', 'package.txt'], 'the tried files are gone');
+  assert.deepEqual(logged.filter(line => /plan panel/.test(line)), [], 'nothing failed');
+});
