@@ -1114,7 +1114,7 @@ async function writeLine(args) {
   const indent = /^\s*/.exec(document.lineAt(from).text)[0];
   const request = await vscode.window.showInputBox({
     prompt: 'What should the line do? Plain words; a sentence or a paragraph',
-    value: written.split('\n').filter(l => !lib.DRAWN.test(l)).join('\n').trim(), // a comment's words, without its marks
+    value: written.split('\n').filter(l => !lib.MARKS.test(l)).join('\n').trim(), // a comment's words, without its marks
     placeHolder: 'add 3 to the list and then say the sum of it',
   });
   if (!request) return;
@@ -1277,7 +1277,7 @@ async function writeFromPlan(args) {
   const selection = args && args.uri ? { start: { line: args.from }, end: { line: args.to, character: 0 }, isEmpty: false } : editor.selection;
   const from = selection.start.line, to = selection.isEmpty ? from : selection.end.line + (selection.end.character ? 1 : 0);
   const selected = selection.isEmpty ? '' : document.getText().split('\n').slice(from, to).join('\n');
-  const plan = selected.split('\n').filter(line => !lib.DRAWN.test(line)).join('\n'); // a comment's words, without its marks
+  const plan = selected.split('\n').filter(line => !lib.MARKS.test(line)).join('\n'); // a comment's words, without its marks
   const base = Math.min(...plan.split('\n').filter(l => l.trim()).map(l => /^\s*/.exec(l)[0].length), Infinity);
   planTarget = { uri: document.uri, from, to, indent: selection.isEmpty ? /^\s*/.exec(document.lineAt(from).text)[0] : ' '.repeat(Number.isFinite(base) ? base : 0), compiler };
   const plain = Number.isFinite(base) ? plan.split('\n').map(l => l.slice(base)).join('\n').trim() : '';

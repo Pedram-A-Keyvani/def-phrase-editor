@@ -160,14 +160,14 @@ function compile(made) {
 // in another language.
 // A comment is plain lines with --- under them, or === under what the file is; three marks or more.
 // Its lines are the ones just above the marks, back to an empty line or a line less indented than them.
-const DRAWN = /^\s*(?:={3,}|-{3,})\s*$/;
+const MARKS = /^\s*(?:={3,}|-{3,})\s*$/;
 
 // The comments of LINES: each line of one, and each line of marks, to the number of its line of marks.
 function commentsOf(lines) {
   const under = new Map();
   const margin = line => line.length - line.trimStart().length;
   lines.forEach((line, n) => {
-    if (!DRAWN.test(line)) return;
+    if (!MARKS.test(line)) return;
     under.set(n, n);
     for (let k = n - 1; k >= 0 && lines[k].trim() && !under.has(k) && margin(lines[k]) >= margin(line); k--) under.set(k, n);
   });
@@ -177,7 +177,7 @@ function commentsOf(lines) {
 // The lines of the comment whose marks are just over line LINE, without its indentation; [] when none.
 function commentOver(lines, comments, line) {
   const marks = line - 1;
-  if (comments.get(marks) !== marks || !DRAWN.test(lines[marks] || '')) return [];
+  if (comments.get(marks) !== marks || !MARKS.test(lines[marks] || '')) return [];
   const margin = lines[marks].length - lines[marks].trimStart().length;
   const found = [];
   for (let n = marks - 1; n >= 0 && comments.get(n) === marks; n--) found.unshift(lines[n].slice(margin));
@@ -1967,6 +1967,6 @@ module.exports = {
   indexText, findDefinitions, findEntry, findVariable, findLinks, sourceOf, headerOf, descriptionOf, splitDescription, readableToRegex,
   appFolder, startOf, filesIn, packageWordAt, packageTarget, PACKAGE_HELP, packageWords, packageFolder, programFolder, resolveImport, resolveImports, libraryFiles, packagesFor, packageOf, visibleIndexes, wordAt, phrasesIn, defOrder, orderStarts, structureAt,
   completionsAt, defSnippet, patternParts, importNames, formatText, formatTextWith, bodyLanguageAt,
-  variableNames, variablesIn, languageNames, findLanguage, isComment, DRAWN, commentsOf, commentOver, toggleComment, htmlReferenceAt, resolveHtmlReference,
+  variableNames, variablesIn, languageNames, findLanguage, isComment, MARKS, commentsOf, commentOver, toggleComment, htmlReferenceAt, resolveHtmlReference,
   referencesForPhrase, referencesForVariable, referencesForWord, referencesForHtml,
 };
