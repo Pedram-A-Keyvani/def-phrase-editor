@@ -44,3 +44,15 @@ test('a plan in the body of a def is given with the def, and comes back without 
     { step: 'the weight divided by the height squared', depth: 1, found: true, lines: [{ line: 'WEIGHT / HEIGHT squared', uses: ['use lib/math'] }] }] });
   assert.deepEqual(lib.planLines(output, true).lines, ['use lib/math', 'WEIGHT / HEIGHT squared']);
 });
+
+test('a language model is asked for the body of a new word, and its lines are taken without the header', () => {
+  const prompt = lib.bodyPrompt({ phrase: 'the bmi of HEIGHT and WEIGHT', step: 'calculate the BMI\n    from HEIGHT and WEIGHT',
+    file: 'p.def', text: 'def the bmi of HEIGHT and WEIGHT\n    \n\nsay 1', line: 1, index: 'use lib/math\n    NUMBER squared' });
+  assert.match(prompt, /the body of `def the bmi of HEIGHT and WEIGHT`, which does this: calculate the BMI from HEIGHT and WEIGHT\./);
+  assert.match(prompt, /Its places, HEIGHT, WEIGHT, are the values it is given/);
+  assert.match(prompt, /<<< HERE >>>\n\nsay 1/);
+  const reply = 'Here:\n```def\nuse lib/math\ndef the bmi of HEIGHT and WEIGHT\n    result is WEIGHT / HEIGHT squared\n\n    result rounded to 1 place\n```';
+  assert.deepEqual(lib.bodyFromReply(reply, 'the bmi of HEIGHT and WEIGHT'),
+    ['use lib/math', 'result is WEIGHT / HEIGHT squared', '', 'result rounded to 1 place']);
+  assert.deepEqual(lib.bodyFromReply('```def\nWEIGHT / HEIGHT squared\n```', 'x'), ['WEIGHT / HEIGHT squared']);
+});

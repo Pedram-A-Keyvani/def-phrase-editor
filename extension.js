@@ -1022,7 +1022,7 @@ vscode.postMessage({});
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writeFromPlan', command('write from a plan', writeFromPlan)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writePlanHere', command('write the plan', writePlanHere)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writePlanBlock', command('write the plan', writePlanBlock)));
-  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writeText', command('define the word', writeText)));
+  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.defineWord', command('define the word', defineWord)));
   // a comment is plain lines with --- under them: Ctrl+/ puts it there, or takes it away
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.toggleComment', command('comment the lines', async () => {
     const editor = vscode.window.activeTextEditor;
@@ -1246,9 +1246,57 @@ function defineCompletions(document, position) {
   const item = new vscode.CompletionItem(`Define ${made.phrase}`, vscode.CompletionItemKind.Snippet);
   item.insertText = '', item.range = new vscode.Range(position, position), item.filterText = '', item.sortText = '\u0000', item.preselect = true;
   item.detail = 'def-phrase: the def over the program, and its line in place of this comment';
-  item.documentation = new vscode.MarkdownString('Write in its body how it is worked out, in words (`the weight divided by the height squared`), and **Ctrl+Space** there writes its lines.');
-  item.command = { command: 'def-phrase.writeText', title: 'Define it', arguments: [{ uri: document.uri.toString(), text: made.text }] };
+  item.documentation = new vscode.MarkdownString('With Copilot signed in, it writes the body too, and the compiler checks it. Else, write in its body how it is worked out, in words (`the weight divided by the height squared`), and **Ctrl+Space** there writes its lines.');
+  item.command = { command: 'def-phrase.defineWord', title: 'Define it', arguments: [{ uri: document.uri.toString(), text: made.text, phrase: made.phrase }] };
   return [item];
+}
+
+// A new word written over the program (ARGS: { uri, text, phrase }), then its body by the language model of
+// VS Code (GitHub Copilot's, when it is signed in) in place of the plan in it, when the compiler reads it
+async function defineWord(args) {
+  await writeText(args);
+  const models = vscode.lm && vscode.lm.selectChatModels ? await vscode.lm.selectChatModels({ vendor: 'copilot' }).then(m => m, () => []) : [];
+  if (!models.length || !vscode.workspace.isTrusted) return;
+  const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(args.uri));
+  const file = document.uri.fsPath, folder = pathNode.dirname(file);
+  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+  if (!compiler) return;
+  const name = models[0].name || 'Copilot';
+  const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-phrase: ${name} writes the body of \`${args.phrase}\``, cancellable: true }, async (progress, token) => {
+    const lines = document.getText().split('\n');
+    const header = lines.indexOf(`def ${args.phrase}`);
+    const block = header >= 0 ? lib.planBlockAt(lines, header + 1) : null;
+    if (!block) return null;
+    const index = (await run(compiler, ['index', file], folder)).output || '';
+    const text = [...lines.slice(0, block.from), block.indent, ...lines.slice(block.to)].join('\n');
+    const tried = [];
+    let error = '';
+    for (let attempt = 0; attempt < 3 && !token.isCancellationRequested; attempt++) {
+      let reply;
+      try {
+        reply = await askModel(models[0], lib.bodyPrompt({ phrase: args.phrase, step: block.plan, file: pathNode.basename(file), text, line: block.from, index, tried }), token);
+      } catch (failed) {
+        log.appendLine(`the language model: ${failed && failed.message || failed}`);
+        return { error: 'it gave no answer' };
+      }
+      const body = lib.bodyFromReply(reply, args.phrase);
+      if (!body.some(l => l.trim())) return { error: 'it wrote no lines' };
+      const made = lib.withLines(document.getText(), block.from, block.to, body, block.indent);
+      const problem = await problemWith(compiler, file, made.text);
+      if (!problem) return { made, body };
+      error = problem.message;
+      tried.push({ lines: body, error });
+    }
+    return { error };
+  });
+  if (!done) return;
+  if (done.made) {
+    const edit = new vscode.WorkspaceEdit();
+    edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), done.made.text);
+    await vscode.workspace.applyEdit(edit);
+    return vscode.window.showInformationMessage(`def-phrase: ${name} wrote the body of \`${args.phrase}\`, and it reads: ${done.body.filter(l => l.trim() && !/^use\s/.test(l)).map(l => l.trim()).join('; ')}. Check that it works it out as you mean (Ctrl+Z takes it back).`);
+  }
+  vscode.window.showInformationMessage(`def-phrase: ${name}'s body for \`${args.phrase}\` does not read${done.error ? ` (${done.error})` : ''}: say in its body how it is worked out, in words, and Ctrl+Space there writes its lines.`);
 }
 
 // The file at ARGS.uri as ARGS.text: one edit, undone at once

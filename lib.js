@@ -2042,9 +2042,28 @@ function writePrompt({ request, file, text, line, index, found, tried = [] }) {
   return out.join('\n');
 }
 
+// What a language model is asked for the body of a new word: the lines of `def PHRASE` that do STEP, at
+// line LINE (from 0) of the file's TEXT, its places in capitals the values it is given. The rest as writePrompt.
+function bodyPrompt({ phrase, step, file, text, line, index, tried = [] }) {
+  const places = phrase.split(/\s+/).filter(w => /^[A-Z][A-Z0-9_]*$/.test(w));
+  const request = [`the body of \`def ${phrase}\`, which does this: ${step.replace(/\s+/g, ' ').trim()}.`,
+    places.length ? `Its places, ${places.join(', ')}, are the values it is given: write them in capitals, as the def does.` : '',
+    'Its last line is the value it gives. Work it out as it is known to be worked out (a formula, the usual units), with the phrases listed.'].filter(Boolean).join(' ');
+  return writePrompt({ request, file, text, line, index, found: [], tried });
+}
+
+// The lines of a model's answer for the body of `def PHRASE`: without the def's own line, if it wrote it,
+// and without their common indentation.
+function bodyFromReply(reply, phrase) {
+  const lines = linesFromReply(reply).filter(l => l.trim() !== `def ${phrase}`);
+  const body = lines.filter(l => l.trim() && !/^use\s/.test(l.trim()));
+  const least = Math.min(...body.map(l => l.length - l.trimStart().length), Infinity);
+  return lines.map(l => (/^use\s/.test(l.trim()) ? l.trim() : l.trim() ? l.slice(Number.isFinite(least) ? least : 0) : ''));
+}
+
 module.exports = {
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt,
+  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, bodyFromReply,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,
