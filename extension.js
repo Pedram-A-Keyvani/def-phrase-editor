@@ -608,9 +608,9 @@ function activate(context) {
   context.subscriptions.push(vscode.languages.registerCompletionItemProvider(selector, {
     provideCompletionItems: logged('line suggestions', async (document, position, token, completion) => {
       if (!vscode.workspace.isTrusted || !vscode.workspace.getConfiguration('def-phrase').get('suggestLines', true)) return [];
-      if (completion && completion.triggerKind === vscode.CompletionTriggerKind.Invoke) { // Ctrl+Space in a plan written as comments
-        const items = await planCompletions(document, position, token);
-        if (items) return items;
+      if (completion && completion.triggerKind === vscode.CompletionTriggerKind.Invoke) { // Ctrl+Space in a plan written as comments, or over a def
+        const items = [...(await describeCompletions(document, position, token) || []), ...(await planCompletions(document, position, token) || [])];
+        if (items.length) return items;
       }
       const text = document.lineAt(position.line).text;
       const typed = text.slice(0, position.character).trim();
@@ -1234,6 +1234,34 @@ async function planCompletions(document, position, token) {
   panel.detail = 'def-phrase: a card for each step, its lines checked, and other phrases to use';
   panel.command = { command: 'def-phrase.writeFromPlan', title: 'Write from a plan', arguments: [target] };
   return [write, panel];
+}
+
+// Ctrl+Space on the empty line over a def with no comment: what `def-phrase describe` drafts that it does,
+// written over it. The file is read as it is, saved or not. undefined when the cursor is over no def.
+async function describeCompletions(document, position, token) {
+  const target = lib.describeTargetAt(document.getText().split('\n'), position.line);
+  if (!target) return undefined;
+  const file = document.uri.fsPath;
+  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+  if (!compiler) return undefined;
+  const folder = pathNode.dirname(file);
+  const trial = pathNode.join(folder, `.${pathNode.basename(file, '.def')}-describe-${process.pid}.def`);
+  fsNode.writeFileSync(trial, document.getText());
+  let output;
+  try {
+    ({ output } = await run(compiler, ['describe', '--json', String(target.header + 1), trial], folder));
+  } finally {
+    try { fsNode.unlinkSync(trial); } catch { /* gone already */ }
+  }
+  const described = lib.describedLines(output || '');
+  if (token.isCancellationRequested || !described) return undefined;
+  const item = new vscode.CompletionItem(`Describe this def: ${described.phrase}`, vscode.CompletionItemKind.Snippet);
+  item.insertText = '', item.range = new vscode.Range(position, position), item.filterText = '', item.sortText = '\u0000', item.preselect = true;
+  item.detail = 'def-phrase describe: what it does, a line for each of its lines, as a comment over it';
+  item.documentation = new vscode.MarkdownString().appendCodeblock(described.lines.join('\n'), 'def-phrase')
+    .appendMarkdown('\nSay why it is there, and add an `Example:`.');
+  item.additionalTextEdits = [vscode.TextEdit.insert(new vscode.Position(target.header, 0), described.lines.join('\n') + '\n')];
+  return [item];
 }
 
 // A plan written as comments, written as lines in its place: ARGS { uri, from, to, indent }

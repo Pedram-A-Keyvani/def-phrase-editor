@@ -1852,6 +1852,25 @@ function planLines(output) {
   return { lines: [...draft.uses, ...draft.lines], steps: steps.length, unsaid: steps.filter(s => !s.found).length, uses: draft.uses };
 }
 
+// Where Ctrl+Space on line LINE (from 0) of LINES drafts what a def does: an empty line just over the
+// header of a def, which has no comment over it then. { header (its line, from 0) }, or null.
+function describeTargetAt(lines, line) {
+  if ((lines[line] || '').trim() || !/^(naming\s+)?def(\[[^\]]*\])?\s/.test(lines[line + 1] || '')) return null;
+  return { header: line + 1 };
+}
+
+// The comment `def-phrase describe --json` drafted for a def: its lines, `---` under them, and the def's
+// phrase. null when the output is not one.
+function describedLines(output) {
+  try {
+    const described = JSON.parse(output);
+    if (typeof described.draft !== 'string' || !described.draft.trim()) return null;
+    return { phrase: described.phrase || '', lines: described.draft.replace(/\n+$/, '').split('\n'), steps: (described.steps || []).length };
+  } catch {
+    return null;
+  }
+}
+
 // A phrase taken for a step: its words, places in capitals to fill, and the `use` line it needs.
 function withPhrase(step, phrase) {
   return { ...step, text: phrase.phrase, uses: phrase.use ? [phrase.use] : [], found: true, use: true };
@@ -1967,7 +1986,7 @@ function writePrompt({ request, file, text, line, index, found, tried = [] }) {
 module.exports = {
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
   missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt,
-  parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses,
+  parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,
   COMPILER_HELP, compilerWordAt,
