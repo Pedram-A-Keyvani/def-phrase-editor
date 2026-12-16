@@ -89,6 +89,10 @@ const phraseHtml = (phrase, i, p) => {
 };
 const render = () => {
   const steps = state.steps;
+  const typing = document.activeElement && document.activeElement.dataset ? document.activeElement : null;
+  const at = typing && typing.dataset.text !== undefined
+    ? { i: typing.dataset.text, start: typing.selectionStart, end: typing.selectionEnd, direction: typing.selectionDirection, scroll: typing.scrollTop } : null;
+  const open = [...$('steps').querySelectorAll('details')].map(d => d.open);
   $('steps').innerHTML = steps.map((step, i) => {
     const status = statusOf(step, i);
     const rows = Math.max(1, step.text.split('\\n').length);
@@ -102,6 +106,14 @@ const render = () => {
         + step.phrases.map((phrase, p) => phraseHtml(phrase, i, p)).join('') + '</details>' : '')
       + '</div>';
   }).join('');
+  const shown = $('steps').querySelectorAll('details');
+  if (shown.length === open.length) shown.forEach((d, n) => { d.open = open[n]; });
+  const box = at && $('steps').querySelector('textarea[data-text="' + at.i + '"]');
+  if (box) {
+    box.focus();
+    box.setSelectionRange(at.start, at.end, at.direction);
+    box.scrollTop = at.scroll;
+  }
   const used = steps.filter(s => s.use), empty = used.filter(s => !s.text.trim()).length;
   const wrong = steps.filter((s, i) => s.use && s.text.trim() && state.statuses[i]).length;
   $('summary').textContent = !steps.length ? '' : used.length + ' of ' + steps.length + ' steps'
