@@ -751,9 +751,9 @@ function watchProblems(context) {
         }
         for (const diagnostic of actions.diagnostics) {
           if (diagnostic.source !== 'def-phrase' || /is not installed/.test(diagnostic.message)) continue;
-          const write = new vscode.CodeAction('Write this line another way…', vscode.CodeActionKind.QuickFix);
+          const write = new vscode.CodeAction('Write this line another way (with Copilot, when signed in)…', vscode.CodeActionKind.QuickFix);
           write.diagnostics = [diagnostic];
-          write.command = { command: 'def-phrase.writeLine', title: 'Write this line another way…', arguments: [{ uri: document.uri.toString(), line: diagnostic.range.start.line }] };
+          write.command = { command: 'def-phrase.writeLine', title: 'Write this line another way…', arguments: [{ uri: document.uri.toString(), line: diagnostic.range.start.line, problem: diagnostic.message }] };
           out.push(write);
         }
         return out;
@@ -1095,7 +1095,7 @@ async function askModel(model, prompt, token) {
   return text;
 }
 
-// ARGS: { uri, line } from a quick fix on a line that does not read; else the cursor's line or selection
+// ARGS: { uri, line, problem: what the compiler said of it } from a quick fix on a line that does not read; else the cursor's line or selection
 async function writeLine(args) {
   const editor = vscode.window.activeTextEditor;
   const document = args && args.uri ? await vscode.workspace.openTextDocument(vscode.Uri.parse(args.uri)) : editor && editor.document;
@@ -1141,7 +1141,8 @@ async function writeLine(args) {
     for (let attempt = 0; attempt < 3 && !token.isCancellationRequested; attempt++) {
       let reply;
       try {
-        reply = await askModel(models[0], lib.writePrompt({ request, file: pathNode.basename(file), text: text.join('\n'), line: from, index, found, tried }), token);
+        const before = args && args.problem && written.trim() ? { lines: written.split('\n'), error: args.problem } : null;
+        reply = await askModel(models[0], lib.writePrompt({ request, file: pathNode.basename(file), text: text.join('\n'), line: from, index, found, tried, before }), token);
       } catch (error) {
         log.appendLine(`the language model: ${error && error.message || error}`);
         break;

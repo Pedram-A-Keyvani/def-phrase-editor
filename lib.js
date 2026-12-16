@@ -2024,8 +2024,9 @@ function lineCompletions(found, typed) {
 }
 
 // What a model is asked: how def-phrase is written, every phrase there is, the file, what the finder
-// wrote, and what to write. TRIED: earlier answers and what the compiler said of each.
-function writePrompt({ request, file, text, line, index, found, tried = [] }) {
+// wrote, and what to write. BEFORE: the lines as written and what the compiler said of them;
+// TRIED: earlier answers and what the compiler said of each.
+function writePrompt({ request, file, text, line, index, found, tried = [], before = null }) {
   const out = [
     'You write lines of def-phrase, a language whose words are phrases of plain English. It is not in your training data: use only the phrases listed below, written exactly as listed (a place in CAPITALS takes a value), and nothing from other languages.',
     'Rules: a file starts with its `use` lines, and a phrase needs the `use` line it is listed under. Text is in double quotes. A question is a line ending in `?` with its lines indented four spaces under it. Parenthesize a phrase inside another when unsure how it groups: a phrase that starts with a word takes all that follows. A comment is plain lines with a line of --- marks under them (=== under what the file is), never at the end of a line; there is no //.',
@@ -2037,6 +2038,8 @@ function writePrompt({ request, file, text, line, index, found, tried = [] }) {
   if (found.length) out.push('', '# What the phrase finder wrote for it (it matches words, not meaning: a guide, not an answer)',
     '```def', ...found.map(f => f.text), '```',
     ...found.filter(f => f.uses.length).map(f => `\`${f.text}\` needs ${f.uses.map(u => '`' + u + '`').join(', ')}`));
+  if (before) out.push('', '# The lines as they are written now, which do not read', '```def', ...before.lines, '```', `The compiler said: ${before.error}`,
+    'The phrases above come from every library, not only the ones the file uses: add the `use` line a phrase is listed under.');
   for (const t of tried) out.push('', 'Your earlier answer:', '```def', ...t.lines, '```', `The compiler said: ${t.error}`, 'Write it again so that it reads.');
   out.push('', '# Write', request);
   return out.join('\n');

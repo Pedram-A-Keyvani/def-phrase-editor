@@ -49,6 +49,16 @@ test('the model is told the phrases, the file with the place marked, the finder\
   assert.match(prompt, /# Write\nsay the sum$/);
 });
 
+test('the model is told the line as it is written and what the compiler said of it', () => {
+  const prompt = lib.writePrompt({
+    request: 'bmi is good if weight / height is bigger than 25', file: 'a.def', text: 'use lib/console\n', line: 1, index: '- `A is bigger than B`',
+    found: [], before: { lines: ['bmi is "good" if weight / height is bigger than 25 otherwise is "bad"'], error: 'if is not set before this line' },
+  });
+  assert.match(prompt, /which do not read\n```def\nbmi is "good" if weight \/ height is bigger than 25 otherwise is "bad"\n```\nThe compiler said: if is not set before this line/);
+  assert.match(prompt, /every library, not only the ones the file uses/);
+  assert.doesNotMatch(lib.writePrompt({ request: 'x', file: 'a.def', text: '', line: 0, index: '', found: [] }), /which do not read/);
+});
+
 // ---- the command
 const compiler = path.join(__dirname, '..', '..', 'def-phrase', 'def-phrase');
 const library = path.join(__dirname, '..', '..', 'def-phrase-lib');

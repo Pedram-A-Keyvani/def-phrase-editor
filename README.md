@@ -83,7 +83,8 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
 - **Write a line from words…** (and **Write this line another way…**, the quick fix on a line that does
   not read): say in plain words what the line should do, a sentence or a paragraph. `def-phrase find`
   writes it as the phrases say it, and when GitHub Copilot is signed in, its model is told every phrase
-  (`def-phrase index`) and the file, and writes it as meant. Each answer is tried with the compiler first: a
+  of every library, used by the file or not (`def-phrase index`), and the file, and writes it as meant; from
+  the quick fix, it is also told the line as written and what the compiler said of it. Each answer is tried with the compiler first: a
   line that does not read goes back to the model with the error, up to three times. You pick from the
   lines, marked as reading or not, and the one you pick takes the place of the line, with the `use` lines
   it needs. Nothing leaves VS Code but what Copilot is sent, and only when it is signed in.
