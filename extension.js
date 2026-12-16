@@ -1021,6 +1021,26 @@ vscode.postMessage({});
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writeLine', command('write a line', writeLine)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writeFromPlan', command('write from a plan', writeFromPlan)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writePlanHere', command('write the plan', writePlanHere)));
+  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writePlanBlock', command('write the plan', writePlanBlock)));
+  // what a plan can do, where one is written or a program is about to be: over a plan written as comments
+  // at the end of the file, and in a file with only its `use` lines (setting "def-phrase.planLens")
+  const lensesChanged = new vscode.EventEmitter();
+  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('def-phrase.planLens')) lensesChanged.fire(); }));
+  context.subscriptions.push(vscode.languages.registerCodeLensProvider({ language: 'def-phrase' }, {
+    onDidChangeCodeLenses: lensesChanged.event,
+    provideCodeLenses: document => {
+      if (!vscode.workspace.getConfiguration('def-phrase').get('planLens', true)) return [];
+      return lib.planLenses(document.getText().split('\n')).flatMap(lens => {
+        const at = new vscode.Range(lens.line, 0, lens.line, 0);
+        if (lens.start) return [new vscode.CodeLens(at, { title: '$(sparkle) Write from a plan…', command: 'def-phrase.writeFromPlan', arguments: [{ uri: document.uri.toString(), from: lens.line, to: lens.line }] })];
+        const target = { uri: document.uri.toString(), from: lens.block.from, to: lens.block.to, indent: lens.block.indent };
+        return [
+          new vscode.CodeLens(at, { title: '$(sparkle) Write this plan', tooltip: 'def-phrase plan writes its lines in its place', command: 'def-phrase.writePlanBlock', arguments: [target] }),
+          new vscode.CodeLens(at, { title: 'Open in the plan panel', tooltip: 'A card for each step: its lines checked, and other phrases', command: 'def-phrase.writeFromPlan', arguments: [target] }),
+        ];
+      });
+    },
+  }));
 }
 
 // ---- writing a line from words: the compiler's finder writes it as the phrases say it, and a
@@ -1197,6 +1217,24 @@ async function planCompletions(document, position, token) {
   panel.detail = 'def-phrase: a card for each step, its lines checked, and other phrases to use';
   panel.command = { command: 'def-phrase.writeFromPlan', title: 'Write from a plan', arguments: [target] };
   return [write, panel];
+}
+
+// A plan written as comments, written as lines in its place: ARGS { uri, from, to, indent }
+async function writePlanBlock(args) {
+  const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(args.uri));
+  if (!vscode.workspace.isTrusted) return vscode.window.showInformationMessage('def-phrase: writing a plan runs the compiler, which needs a trusted workspace.');
+  const file = document.uri.fsPath;
+  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+  if (!compiler) return vscode.window.showErrorMessage('def-phrase: the def-phrase compiler was not found. Set `def-phrase.compiler` to it, or put it on your PATH.');
+  const block = lib.planBlockAt(document.getText().split('\n'), args.from);
+  if (!block) return vscode.window.showInformationMessage('def-phrase: there is no plan here any more.');
+  if (document.isDirty) await document.save();
+  const { output, errors } = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'def-phrase: writing the plan' },
+    () => run(compiler, ['plan', '--json', block.plan, file], pathNode.dirname(file)));
+  const drafted = lib.planLines(output || '');
+  if (!drafted) return vscode.window.showErrorMessage(/no command `def-phrase plan`/.test(`${errors}${output}`)
+    ? 'def-phrase: this library has no `def-phrase plan`: it came with def-phrase-lib v0.18.0.' : `def-phrase plan said: ${(errors || output || '').trim()}`);
+  await writePlanHere({ uri: args.uri, from: block.from, to: block.to, indent: block.indent, lines: drafted.lines });
 }
 
 // The lines a plan drafted, in place of the plan: ARGS { uri, from, to, indent, lines }

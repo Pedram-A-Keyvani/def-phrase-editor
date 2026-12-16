@@ -102,6 +102,11 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   (or on the empty line below it): **Write this plan** writes the lines in place of the plan, with the
   `use` lines they need, and shows them before you take it (a step no phrase says stays a comment, with
   the phrases closest to it); **Open this plan in the panel…** opens it in the panel.
+
+  The plan is easy to find: a file with only its `use` lines shows **Write from a plan…** over its first
+  empty line, a plan written as comments at the end of a file shows **Write this plan** and **Open in the
+  plan panel** over it (setting `def-phrase.planLens` turns these off), the right-click menu has **Write
+  from a plan…**, and **Get Started: Start with def-phrase** walks through a new app, a plan and a run.
 - **Check for updates**: looks for a newer def-phrase extension.
 
 ### Suggestions while typing
@@ -185,6 +190,7 @@ trusted workspace; setting `def-phrase.suggestLines` turns it off.
 | Setting | Is |
 |---|---|
 | `def-phrase.compiler` | the compiler: its full path; empty: `def-phrase/def-phrase` beside the file (for working on the compiler), else `def-phrase` on your PATH |
+| `def-phrase.planLens` | show **Write this plan** over a plan at the end of a file, and **Write from a plan…** in a file with only its `use` lines (on by default) |
 | `def-phrase.suggestLines` | while a line is typed, list it as the phrases would write it (on by default) |
 | `def-phrase.checkForUpdates` | look for a newer def-phrase on GitHub once a day (on by default) |
 | `def-phrase.formatBodies` | Format Document formats bodies in other languages too (on by default) |

@@ -238,3 +238,60 @@ test('Ctrl+Space on a plan written as comments offers it written as lines, and t
   // on a line of code, Ctrl+Space lists the other suggestions
   assert.deepEqual(await typing.provider.provideCompletionItems(document, new Position(8, 3), token, { triggerKind: 0 }), []);
 });
+
+test('a plan shows what it can do where the program goes on, and in a file with only its `use` lines', () => {
+  assert.deepEqual(lib.planLenses(['use lib/console', '', 'say 1', '', '// ask for a number', '// say it', '']),
+    [{ line: 4, block: { from: 4, to: 6, indent: '', plan: 'ask for a number\nsay it' } }]);
+  assert.deepEqual(lib.planLenses(['use lib/languages/def', 'use lib/console', '']), [{ line: 2, start: true }]);
+  assert.deepEqual(lib.planLenses(['// Chance.', '', 'use lib/console', '', 'say 1']), [], 'a comment over the lines says what they do');
+  assert.deepEqual(lib.planLenses(['use lib/console', '// the rest', 'say 1', '']), []);
+  // none in a library or a sample: their comments say what words and lines do
+  for (const root of [path.join(__dirname, '..', '..', 'def-phrase-lib'), path.join(__dirname, '..', '..', 'def-phrase-sample')]) {
+    if (!fs.existsSync(root)) continue;
+    for (const folder of [root, ...fs.readdirSync(root).map(d => path.join(root, d)).filter(d => fs.statSync(d).isDirectory() && !d.endsWith('.git'))])
+      for (const name of fs.readdirSync(folder).filter(f => f.endsWith('.def')))
+        assert.deepEqual(lib.planLenses(fs.readFileSync(path.join(folder, name), 'utf8').split('\n')), [], name);
+  }
+});
+
+test('Write this plan, over a plan at the end of a file, writes its lines in its place', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-plan-'));
+  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  const file = path.join(app, 'a.def');
+  let text = 'use lib/languages/def\nuse lib/console\n\nsay "hi"\n\n// set total to 0\n// repeat 3 times, add 5 to the total\n// say the total\n';
+  fs.writeFileSync(file, text);
+  const uri = { fsPath: file, toString: () => file, scheme: 'file' };
+  const document = { uri, languageId: 'def-phrase', isDirty: false, get lineCount() { return text.split('\n').length; }, getText: () => text, lineAt: n => ({ text: text.split('\n')[n] }) };
+  class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
+  class CodeLens { constructor(range, command) { this.range = range; this.command = command; } }
+  const anything = () => {
+    const thing = new Proxy(function () {}, { get: (t, key) => key === Symbol.iterator ? [][Symbol.iterator].bind([]) : key === 'then' ? undefined : thing, apply: () => thing, construct: () => thing });
+    return thing;
+  };
+  const deep = object => new Proxy(object, { get: (target, key) => key in target ? target[key] : anything() });
+  const lenses = [], commands = {};
+  const stand = deep({
+    Range, CodeLens, Uri: { parse: () => uri }, ProgressLocation: { Notification: 15 },
+    WorkspaceEdit: class { replace(at, range, made) { this.text = made; } },
+    commands: deep({ registerCommand: (name, run) => { commands[name] = run; return anything(); } }),
+    languages: deep({ registerCodeLensProvider: (selector, provider) => { lenses.push(provider); return anything(); } }),
+    workspace: deep({
+      isTrusted: true, textDocuments: [document], workspaceFolders: [],
+      getConfiguration: () => ({ get: (key, fallback) => key === 'compiler' ? compiler : key === 'checkForUpdates' ? false : fallback }),
+      openTextDocument: async () => document, applyEdit: async edit => { text = edit.text; return true; },
+    }),
+    window: deep({ createOutputChannel: () => ({ appendLine: () => {} }), withProgress: async (options, work) => work(), showErrorMessage: async message => { throw new Error(message); } }),
+  });
+  const original = Module.prototype.require;
+  Module.prototype.require = function (name) { return name === 'vscode' ? stand : original.apply(this, arguments); };
+  delete require.cache[require.resolve('../extension')];
+  const extension = require('../extension');
+  Module.prototype.require = original;
+  extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
+
+  const shown = lenses.flatMap(provider => provider.provideCodeLenses(document) || []);
+  assert.deepEqual(shown.map(lens => [lens.range.start.line, lens.command.title]), [[5, '$(sparkle) Write this plan'], [5, 'Open in the plan panel']]);
+  await commands[shown[0].command.command](...shown[0].command.arguments);
+  assert.equal(text, 'use lib/languages/def\nuse lib/console\nuse lib/forms\nuse lib/math\n\nsay "hi"\n\ntotal is 0\nrepeat 3 times\n    total is total + 5\nsay total\n');
+  assert.deepEqual(lenses.flatMap(provider => provider.provideCodeLenses(document) || []), [], 'written: no plan left');
+});

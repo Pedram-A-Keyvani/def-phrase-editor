@@ -2,7 +2,7 @@
   "name": "def-phrase",
   "displayName": "def-phrase",
   "description": "The def-phrase language: edit .def programs and TOML configuration, with IntelliSense for library and settings files",
-  "version": "0.95.0",
+  "version": "0.96.0",
   "publisher": "def-phrase",
   "license": "MIT",
   "engines": {
@@ -27,6 +27,7 @@
     "onCommand:def-phrase.run",
     "onCommand:def-phrase.writeLine",
     "onCommand:def-phrase.writeFromPlan",
+    "onCommand:def-phrase.writePlanBlock",
     "onCommand:def-phrase.checkForUpdates",
     "onCommand:def-phrase.newApp",
     "onCommand:def-phrase.addPackage",
@@ -368,6 +369,11 @@
           "default": true,
           "description": "Once a day, and after the extension is installed or updated: offer a newer def-phrase extension from GitHub. Only GitHub sees the request."
         },
+        "def-phrase.planLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show **Write this plan** over a plan written as comments at the end of a file, and **Write from a plan…** in a file with only its `use` lines."
+        },
         "def-phrase.suggestLines": {
           "type": "boolean",
           "default": true,
@@ -560,7 +566,55 @@
         "category": "def-phrase"
       }
     ],
+    "walkthroughs": [
+      {
+        "id": "def-phrase.start",
+        "title": "Start with def-phrase",
+        "description": "Write a program by saying what it does, in plain words.",
+        "steps": [
+          {
+            "id": "app",
+            "title": "Make an app",
+            "description": "A folder with a package.txt and a program.\n[New app\u2026](command:def-phrase.newApp)",
+            "media": { "markdown": "walkthrough/app.md" },
+            "completionEvents": ["onCommand:def-phrase.newApp"]
+          },
+          {
+            "id": "plan",
+            "title": "Write it from a plan",
+            "description": "Say what it does, a step to a line, as comments. **Write this plan** over them, or Ctrl+Space in them, writes the lines.\n[Write from a plan\u2026](command:def-phrase.writeFromPlan)",
+            "media": { "markdown": "walkthrough/plan.md" },
+            "completionEvents": ["onCommand:def-phrase.writeFromPlan", "onCommand:def-phrase.writePlanBlock", "onCommand:def-phrase.writePlanHere"]
+          },
+          {
+            "id": "panel",
+            "title": "Check each step",
+            "description": "The plan panel shows each step's lines, whether they read, and other phrases to use.",
+            "media": { "markdown": "walkthrough/panel.md" }
+          },
+          {
+            "id": "run",
+            "title": "Run it",
+            "description": "Builds the app and runs it in a terminal.\n[Run this program](command:def-phrase.run)",
+            "media": { "markdown": "walkthrough/run.md" },
+            "completionEvents": ["onCommand:def-phrase.run"]
+          }
+        ]
+      }
+    ],
     "menus": {
+      "editor/context": [
+        {
+          "command": "def-phrase.writeFromPlan",
+          "when": "resourceLangId == def-phrase",
+          "group": "1_modification@1"
+        },
+        {
+          "command": "def-phrase.writeLine",
+          "when": "resourceLangId == def-phrase",
+          "group": "1_modification@2"
+        }
+      ],
       "editor/title/run": [
         {
           "command": "def-phrase.run",

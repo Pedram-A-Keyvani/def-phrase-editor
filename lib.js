@@ -1788,6 +1788,22 @@ function planBlockAt(lines, line) {
   return { from, to, indent, plan };
 }
 
+// Where a file shows what a plan can do: over a plan written as comments after its last line of code,
+// where the program goes on ({ line, block }), and in a file with no lines but its `use` lines and
+// comments, where its lines would start ({ line, start: true }). A comment among the lines says what
+// they do, so it is no plan to write.
+function planLenses(lines) {
+  const code = n => lines[n].trim() && !/^\s*\/\//.test(lines[n]);
+  let last = -1, uses = -1;
+  lines.forEach((l, n) => { if (code(n)) last = n; if (/^use\s/.test(l.trim())) uses = n; });
+  for (let n = last + 1; n < lines.length; n++) {
+    const block = /^\s*\/\//.test(lines[n]) ? planBlockAt(lines, n) : null;
+    if (block) return [{ line: block.from, block }];
+  }
+  if (last === uses) return [{ line: Math.min(uses + 1, Math.max(lines.length - 1, 0)), start: true }];
+  return [];
+}
+
 // The lines `def-phrase plan --json` drafted, to write in place of the plan: the `use` lines they need,
 // then the lines of each step; a step no phrase says stays a comment. null when the output is not a plan.
 function planLines(output) {
@@ -1903,7 +1919,7 @@ function writePrompt({ request, file, text, line, index, found, tried = [] }) {
 module.exports = {
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
   missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt,
-  parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines,
+  parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,
   COMPILER_HELP, compilerWordAt,
