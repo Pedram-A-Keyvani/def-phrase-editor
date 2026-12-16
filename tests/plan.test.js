@@ -24,7 +24,7 @@ const output = JSON.stringify({
 test('the steps of `def-phrase plan --json`: the lines of a step it says, a guess of one it does not', () => {
   const steps = lib.parsePlan(output);
   assert.equal(steps.length, 3);
-  assert.deepEqual(steps[0], { step: 'ask for a number', depth: 0, found: true, text: 'ask for number', uses: [], guess: '', left: [], phrases: [], use: true, said: '', define: '', lineFor: '' });
+  assert.deepEqual(steps[0], { step: 'ask for a number', depth: 0, found: true, text: 'ask for number', uses: [], guess: '', left: [], phrases: [], use: true, said: '', define: '', lineFor: '', lineUses: [] });
   assert.equal(steps[1].text, '', 'a step no phrase says has no lines to write');
   assert.equal(steps[1].guess, 'number');
   assert.equal(steps[2].text, 'number > 10?\n    say number');

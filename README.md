@@ -112,11 +112,16 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   the phrases closest to it); **Open this plan in the panel…** opens it in the panel. The plan can be
   said as you would say it (`I give two inputs, one is the height and the other one is the weight, and
   I want you to calculate the BMI`). For a step no phrase says, it proposes a new word and the line that
-  uses it: **Ctrl+Space** on its `def` line, **Define**, writes the def over the program and the line in
-  place of the comment. When GitHub Copilot is signed in, its model then writes the body (the formula),
-  told every phrase and the file; the compiler checks it, up to three tries with what it said, and
-  **Ctrl+Z** takes it back. Else, or to change it, say in its body how it is worked out, in words, and
-  **Ctrl+Space** there writes its lines, with the def's places (`WEIGHT / HEIGHT squared`). This needs def-phrase-lib v0.22.0 or later.
+  uses it, and a value it works out that nothing after uses is said (`say bmi`). When GitHub Copilot is
+  signed in, **Write this plan** goes on to define each new word: Copilot writes it whole, told every
+  phrase, the file and what the plan says of the values (`the numbers are in SI`): a comment with the
+  units and an example (`Example: the bmi of 1.8 and 70` → `21.6`), and the body (the formula). The
+  compiler checks it and the example is run, up to three tries with what went wrong, and **Ctrl+Z** takes
+  it back. Without Copilot, **Ctrl+Space** on the new word's `def` line, **Define**, writes the def over
+  the program and the line in place of the comment. Then, or to change what Copilot wrote, say in its body
+  how it is worked out, in words, and **Ctrl+Space** there writes its lines, with the def's places
+  (`WEIGHT / HEIGHT squared`). This needs def-phrase-lib v0.22.0 or later; the `say` and the `use` line
+  of the new word's line come with the next version.
 
   The plan is easy to find: a file with only its `use` lines shows **Write from a plan…** over its first
   empty line, a plan written as a comment at the end of a file shows **Write this plan** and **Open in the

@@ -1803,7 +1803,7 @@ function parsePlan(output) {
       uses: step.found ? uses : [],
       guess: step.found ? '' : lines.map(l => l.line).join('\n'),
       left: step.left || [], phrases: step.phrases || [], use: true,
-      said: step.said || '', define: step.define || '', lineFor: step.line_for || '',
+      said: step.said || '', define: step.define || '', lineFor: step.line_for || '', lineUses: step.line_uses || [],
     };
   });
 }
@@ -1903,6 +1903,7 @@ function planDraft(steps, { comments = false } = {}) {
       const said = step.said || `no phrase says this yet${step.define ? '; a new word for it, and its line:' : step.phrases.length ? '; the closest:' : ''}`;
       const word = step.define ? [`    def ${step.define}`, `    ${step.lineFor}`, ...(closest.length ? ['or the closest:'] : [])] : [];
       comment(indent, [step.step, said, ...word, ...closest], i, true);
+      if (step.define) for (const use of step.lineUses || []) if (!uses.includes(use)) uses.push(use); // for its line, once the word is defined
       return;
     }
     if (step.commented) { comment(indent, written, i, true); return; }
@@ -2096,28 +2097,99 @@ function writePrompt({ request, file, text, line, index, found, tried = [], befo
   return out.join('\n');
 }
 
-// What a language model is asked for the body of a new word: the lines of `def PHRASE` that do STEP, at
-// line LINE (from 0) of the file's TEXT, its places in capitals the values it is given. The rest as writePrompt.
-function bodyPrompt({ phrase, step, file, text, line, index, tried = [] }) {
+// What a language model is asked for a new word whose body is a plan: `def PHRASE`, which does STEP, whole,
+// at line LINE (from 0) of the file's TEXT, with its comment and an example that is run. REMARKS: what the
+// plan says of the values (`the numbers are in SI`). The rest as writePrompt.
+function bodyPrompt({ phrase, step, remarks = [], file, text, line, index, tried = [] }) {
   const places = phrase.split(/\s+/).filter(w => /^[A-Z][A-Z0-9_]*$/.test(w));
-  const request = [`the body of \`def ${phrase}\`, which does this: ${step.replace(/\s+/g, ' ').trim()}.`,
+  const request = [`The new word \`def ${phrase}\`, which does this: ${step.replace(/\s+/g, ' ').trim()}.`,
     places.length ? `Its places, ${places.join(', ')}, are the values it is given: write them in capitals, as the def does.` : '',
-    'Its last line is the value it gives. Work it out as it is known to be worked out (a formula, the usual units), with the phrases listed.'].filter(Boolean).join(' ');
-  return writePrompt({ request, file, text, line, index, found: [], tried });
+    remarks.length ? `What the plan says of the values: ${remarks.join(' ')}` : '',
+    'Write it whole. Over it, a comment: one sentence saying what it gives, with the units its values are in; then `Example: ` and the phrase with values in place of its places, and under it `         → ` and the value it gives; then a line of --- as long as the longest line of the comment.',
+    `Then \`def ${phrase}\` and its body indented four spaces under it, its last line the value it gives. Work it out as it is known to be worked out (a formula, the usual units), with the phrases listed. The example is run, and must give what it says.`,
+  ].filter(Boolean).join('\n');
+  return writePrompt({ request, file, text, line, index, found: [], tried, answer: 'Answer with the comment and the def, with any `use` lines they need first, in one ```def block. No explanation.' });
 }
 
-// The lines of a model's answer for the body of `def PHRASE`: without the def's own line, if it wrote it,
-// and without their common indentation.
-function bodyFromReply(reply, phrase) {
-  const lines = linesFromReply(reply).filter(l => l.trim() !== `def ${phrase}`);
-  const body = lines.filter(l => l.trim() && !/^use\s/.test(l.trim()));
-  const least = Math.min(...body.map(l => l.length - l.trimStart().length), Infinity);
-  return lines.map(l => (/^use\s/.test(l.trim()) ? l.trim() : l.trim() ? l.slice(Number.isFinite(least) ? least : 0) : ''));
+// A model's answer to bodyPrompt: { uses, comment: its lines over the def, body: the lines under it, without
+// their indentation }. An answer of the body alone is its body.
+function defFromReply(reply, phrase) {
+  const lines = linesFromReply(reply);
+  const uses = lines.filter(l => /^use\s+\S/.test(l));
+  const header = lines.findIndex(l => l.trim() === `def ${phrase}`);
+  if (header < 0) return { uses, comment: [], body: unindented(lines.filter(l => !/^use\s+\S/.test(l))) };
+  let from = header;
+  while (from > 0 && lines[from - 1].trim() && !/^use\s/.test(lines[from - 1])) from--;
+  let end = header + 1;
+  while (end < lines.length && (!lines[end].trim() || /^\s/.test(lines[end]))) end++;
+  return { uses, comment: lines.slice(from, header), body: unindented(lines.slice(header + 1, end)) };
+}
+
+// LINES without the indentation they share, and without empty lines at either end
+function unindented(lines) {
+  const out = [...lines];
+  while (out.length && !out[0].trim()) out.shift();
+  while (out.length && !out.at(-1).trim()) out.pop();
+  const least = Math.min(...out.filter(l => l.trim()).map(l => l.length - l.trimStart().length), Infinity);
+  return out.map(l => (l.trim() ? l.slice(Number.isFinite(least) ? least : 0) : ''));
+}
+
+// The file TEXT with the def at line HEADER (from 0) given DEF (from defFromReply): its body in place of
+// lines from..to, its comment over it, and its `use` lines among the file's. { text, header: its line now }
+function withDefinition(text, header, from, to, def) {
+  const made = withLines(text, from, to, def.body, '    ', def.uses);
+  const rows = made.text.split('\n');
+  const at = header + (made.first - from);
+  rows.splice(at, 0, ...def.comment);
+  return { text: rows.join('\n'), header: at + def.comment.length };
+}
+
+// The example a def's comment gives: { line, gives } of `Example: LINE` and the `→ VALUE` under it, or null
+function exampleOf(comment) {
+  const at = comment.findIndex(l => /^\s*Example:\s*\S/.test(l));
+  const gives = at >= 0 && /^\s*→\s*(.*\S)\s*$/.exec(comment[at + 1] || '');
+  return gives ? { line: comment[at].replace(/^\s*Example:\s*/, '').trim(), gives: gives[1] } : null;
+}
+
+// A program that says what the def at line HEADER (from 0) of TEXT gives for LINE: the file's `use` lines,
+// the def, and `say LINE`
+function exampleProgram(text, header, line) {
+  const rows = text.split('\n');
+  const uses = rows.filter(l => /^use\s+\S/.test(l));
+  if (!uses.includes('use lib/console')) uses.push('use lib/console');
+  let end = header + 1;
+  while (end < rows.length && (!rows[end].trim() || /^\s/.test(rows[end]))) end++;
+  while (end > header + 1 && !rows[end - 1].trim()) end--;
+  return [...uses, '', ...rows.slice(header, end), '', `say ${line}`, ''].join('\n');
+}
+
+// Whether what a program said is the value an example says it gives: a number to as many places as it is
+// written with, else the same text (a text in quotes is said without them)
+function sameValue(said, gives) {
+  const shown = String(said).trim(), wanted = String(gives).trim().replace(/^"(.*)"$/, '$1');
+  const number = /^-?\d+(\.\d+)?$/;
+  if (number.test(wanted) && /^-?\d+(\.\d+)?(e[-+]?\d+)?$/i.test(shown)) {
+    const places = (wanted.split('.')[1] || '').length;
+    return Math.abs(Number(shown) - Number(wanted)) <= 0.5 * 10 ** -places + 1e-12;
+  }
+  return shown === wanted;
+}
+
+// What a file's plans say of the values, kept as comments: `the numbers are in SI`
+function remarksOf(lines) {
+  const comments = commentsOf(lines), out = [];
+  for (const [line, marks] of comments) {
+    if (line + 1 !== marks || lines[line].trim() !== 'this says how the values are: it stays a comment') continue;
+    let from = line;
+    while (from > 0 && comments.get(from - 1) === marks) from--;
+    out.push(...lines.slice(from, line).map(l => l.trim()));
+  }
+  return out;
 }
 
 module.exports = {
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, bodyFromReply, wordPrompt, wordFromReply, withWord, defPlace,
+  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, wordPrompt, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,

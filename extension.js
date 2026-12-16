@@ -1136,7 +1136,7 @@ async function writeLine(args) {
       const tried = await tryLines(compiler, document, from, to, found.map(f => f.text), indent, uses);
       out.push({ by: 'phrase finder', lines: found.map(f => f.text), uses, error: tried.error, made: tried.made });
     }
-    const models = vscode.lm && vscode.lm.selectChatModels ? await vscode.lm.selectChatModels({ vendor: 'copilot' }).then(m => m, () => []) : [];
+    const models = await copilotModels();
     if (!models.length) return out;
     progress.report({ message: models[0].name || 'Copilot' });
     const index = (await run(compiler, ['index', file], folder)).output || '';
@@ -1279,7 +1279,7 @@ async function makeWord(args) {
   const file = document.uri.fsPath, folder = pathNode.dirname(file);
   const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
   if (!compiler) return vscode.window.showErrorMessage('def-phrase: the def-phrase compiler was not found. Set `def-phrase.compiler` to it, or put it on your PATH.');
-  const models = vscode.lm && vscode.lm.selectChatModels ? await vscode.lm.selectChatModels({ vendor: 'copilot' }).then(m => m, () => []) : [];
+  const models = await copilotModels();
   if (!models.length) return vscode.window.showInformationMessage('def-phrase: making a word needs GitHub Copilot, signed in. Without it, write what the line does as a comment and Ctrl+Space there: a step no phrase says gets a new word to define.');
   const name = models[0].name || 'Copilot';
   const from = args.line, to = args.line + 1;
@@ -1322,41 +1322,52 @@ async function makeWord(args) {
   await vscode.workspace.applyEdit(edit);
 }
 
-// A new word written over the program (ARGS: { uri, text, phrase }), then its body by the language model of
-// VS Code (GitHub Copilot's, when it is signed in) in place of the plan in it, when the compiler reads it
+// A new word written over the program (ARGS: { uri, text, phrase }), then, by the language model of VS Code
+// (GitHub Copilot's, when it is signed in), its comment with an example and its body in place of the plan in it.
+// The plan's remarks on the values go with it. The compiler reads it, and the example is run, up to three tries.
 async function defineWord(args) {
-  await writeText(args);
-  const models = vscode.lm && vscode.lm.selectChatModels ? await vscode.lm.selectChatModels({ vendor: 'copilot' }).then(m => m, () => []) : [];
+  if (args.text) await writeText(args);
+  const models = await copilotModels();
   if (!models.length || !vscode.workspace.isTrusted) return;
   const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(args.uri));
   const file = document.uri.fsPath, folder = pathNode.dirname(file);
   const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
   if (!compiler) return;
   const name = models[0].name || 'Copilot';
-  const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-phrase: ${name} writes the body of \`${args.phrase}\``, cancellable: true }, async (progress, token) => {
+  const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-phrase: ${name} writes \`${args.phrase}\``, cancellable: true }, async (progress, token) => {
     const lines = document.getText().split('\n');
     const header = lines.indexOf(`def ${args.phrase}`);
     const block = header >= 0 ? lib.planBlockAt(lines, header + 1) : null;
     if (!block) return null;
     const index = (await run(compiler, ['index', file], folder)).output || '';
-    const text = [...lines.slice(0, block.from), block.indent, ...lines.slice(block.to)].join('\n');
+    const text = [...lines.slice(0, header), '', ...lines.slice(block.to)].join('\n');
+    const remarks = lib.remarksOf(lines);
     const tried = [];
     let error = '';
     for (let attempt = 0; attempt < 3 && !token.isCancellationRequested; attempt++) {
       let reply;
       try {
-        reply = await askModel(models[0], lib.bodyPrompt({ phrase: args.phrase, step: block.plan, file: pathNode.basename(file), text, line: block.from, index, tried }), token);
+        reply = await askModel(models[0], lib.bodyPrompt({ phrase: args.phrase, step: block.plan, remarks, file: pathNode.basename(file), text, line: header, index, tried }), token);
       } catch (failed) {
         log.appendLine(`the language model: ${failed && failed.message || failed}`);
         return { error: 'it gave no answer' };
       }
-      const body = lib.bodyFromReply(reply, args.phrase);
-      if (!body.some(l => l.trim())) return { error: 'it wrote no lines' };
-      const made = lib.withLines(document.getText(), block.from, block.to, body, block.indent);
+      const def = lib.defFromReply(reply, args.phrase);
+      if (!def.body.some(l => l.trim())) return { error: 'it wrote no lines' };
+      const answer = [...def.uses, ...def.comment, `def ${args.phrase}`, ...def.body.map(l => (l ? '    ' + l : l))];
+      const made = lib.withDefinition(document.getText(), header, block.from, block.to, def);
       const problem = await problemWith(compiler, file, made.text);
-      if (!problem) return { made, body };
-      error = problem.message;
-      tried.push({ lines: body, error });
+      if (problem) {
+        error = problem.message;
+        tried.push({ lines: answer, error });
+        continue;
+      }
+      const example = lib.exampleOf(def.comment);
+      if (!example) return { made, def };
+      const said = await runExample(compiler, file, lib.exampleProgram(made.text, made.header, example.line));
+      if (said.error === undefined && lib.sameValue(said.output, example.gives)) return { made, def, example };
+      error = said.error !== undefined ? `its example \`${example.line}\` does not run: ${said.error}` : `its example \`${example.line}\` gives ${said.output}, not ${example.gives}`;
+      tried.push({ lines: answer, error });
     }
     return { error };
   });
@@ -1365,9 +1376,34 @@ async function defineWord(args) {
     const edit = new vscode.WorkspaceEdit();
     edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), done.made.text);
     await vscode.workspace.applyEdit(edit);
-    return vscode.window.showInformationMessage(`def-phrase: ${name} wrote the body of \`${args.phrase}\`, and it reads: ${done.body.filter(l => l.trim() && !/^use\s/.test(l)).map(l => l.trim()).join('; ')}. Check that it works it out as you mean (Ctrl+Z takes it back).`);
+    const body = done.def.body.filter(l => l.trim()).map(l => l.trim()).join('; ');
+    return vscode.window.showInformationMessage(`def-phrase: ${name} wrote \`${args.phrase}\` as ${body}${done.example ? `, and its example \`${done.example.line}\` gives ${done.example.gives}` : ''}. Check that it works it out as you mean (Ctrl+Z takes it back).`);
   }
-  vscode.window.showInformationMessage(`def-phrase: ${name}'s body for \`${args.phrase}\` does not read${done.error ? ` (${done.error})` : ''}: say in its body how it is worked out, in words, and Ctrl+Space there writes its lines.`);
+  vscode.window.showInformationMessage(`def-phrase: ${name}'s \`${args.phrase}\` does not read${done.error ? ` (${done.error})` : ''}: say in its body how it is worked out, in words, and Ctrl+Space there writes its lines.`);
+}
+
+// The language models of GitHub Copilot in VS Code: none when it is not signed in
+async function copilotModels() {
+  try {
+    const models = vscode.lm && vscode.lm.selectChatModels ? await vscode.lm.selectChatModels({ vendor: 'copilot' }) : [];
+    return Array.isArray(models) ? models : [];
+  } catch {
+    return [];
+  }
+}
+
+// What PROGRAM says when it runs, beside FILE: { output: its last line } or { error }
+async function runExample(compiler, file, program) {
+  const folder = pathNode.dirname(file);
+  const trial = pathNode.join(folder, `.${pathNode.basename(file, '.def')}-example-${process.pid}.def`);
+  fsNode.writeFileSync(trial, program);
+  try {
+    const { error, output } = await run(compiler, ['run', trial], folder);
+    if (error) return { error: (output || String(error)).trim().split('\n')[0] };
+    return { output: (output || '').trim().split('\n').pop() || '' };
+  } finally {
+    try { fsNode.unlinkSync(trial); } catch { /* gone already */ }
+  }
 }
 
 // The file at ARGS.uri as ARGS.text: one edit, undone at once
@@ -1455,6 +1491,20 @@ async function writePlanHere(args) {
   const edit = new vscode.WorkspaceEdit();
   edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), made.text);
   await vscode.workspace.applyEdit(edit);
+  // the new words it proposes, defined at once when Copilot is signed in: written over the program, by it
+  const models = await copilotModels();
+  if (!models.length) return;
+  const done = new Set();
+  for (let more = true; more;) {
+    more = false;
+    const lines = document.getText().split('\n');
+    for (let n = 0; n < lines.length && !more; n++) {
+      const word = /^\s+def\s/.test(lines[n]) ? lib.defineNewWord(lines, n) : null;
+      if (!word || done.has(word.phrase)) continue;
+      done.add(word.phrase), more = true;
+      await defineWord({ uri: args.uri, text: word.text, phrase: word.phrase });
+    }
+  }
 }
 
 let planPanel, planTarget;

@@ -45,14 +45,33 @@ test('a plan in the body of a def is given with the def, and comes back without 
   assert.deepEqual(lib.planLines(output, true).lines, ['use lib/math', 'WEIGHT / HEIGHT squared']);
 });
 
-test('a language model is asked for the body of a new word, and its lines are taken without the header', () => {
-  const prompt = lib.bodyPrompt({ phrase: 'the bmi of HEIGHT and WEIGHT', step: 'calculate the BMI\n    from HEIGHT and WEIGHT',
-    file: 'p.def', text: 'def the bmi of HEIGHT and WEIGHT\n    \n\nsay 1', line: 1, index: 'use lib/math\n    NUMBER squared' });
-  assert.match(prompt, /the body of `def the bmi of HEIGHT and WEIGHT`, which does this: calculate the BMI from HEIGHT and WEIGHT\./);
+test('a language model is asked for a new word whole, with the plan\'s remarks, and its comment, example and body are taken', () => {
+  const prompt = lib.bodyPrompt({ phrase: 'the bmi of HEIGHT and WEIGHT', step: 'calculate the BMI\n    from HEIGHT and WEIGHT', remarks: ['the numbers are in SI'],
+    file: 'p.def', text: '\n\nsay 1', line: 0, index: 'use lib/math\n    NUMBER squared' });
+  assert.match(prompt, /The new word `def the bmi of HEIGHT and WEIGHT`, which does this: calculate the BMI from HEIGHT and WEIGHT\./);
   assert.match(prompt, /Its places, HEIGHT, WEIGHT, are the values it is given/);
+  assert.match(prompt, /What the plan says of the values: the numbers are in SI/);
   assert.match(prompt, /<<< HERE >>>\n\nsay 1/);
-  const reply = 'Here:\n```def\nuse lib/math\ndef the bmi of HEIGHT and WEIGHT\n    result is WEIGHT / HEIGHT squared\n\n    result rounded to 1 place\n```';
-  assert.deepEqual(lib.bodyFromReply(reply, 'the bmi of HEIGHT and WEIGHT'),
-    ['use lib/math', 'result is WEIGHT / HEIGHT squared', '', 'result rounded to 1 place']);
-  assert.deepEqual(lib.bodyFromReply('```def\nWEIGHT / HEIGHT squared\n```', 'x'), ['WEIGHT / HEIGHT squared']);
+  const reply = 'Here:\n```def\nuse lib/math\n\nThe body mass index, in kg/m², of HEIGHT meters and WEIGHT kilograms.\nExample: the bmi of 1.8 and 70\n         → 21.6\n---\ndef the bmi of HEIGHT and WEIGHT\n    result is WEIGHT / HEIGHT squared\n\n    result rounded to 1 place\n```';
+  const def = lib.defFromReply(reply, 'the bmi of HEIGHT and WEIGHT');
+  assert.deepEqual(def, { uses: ['use lib/math'],
+    comment: ['The body mass index, in kg/m², of HEIGHT meters and WEIGHT kilograms.', 'Example: the bmi of 1.8 and 70', '         → 21.6', '---'],
+    body: ['result is WEIGHT / HEIGHT squared', '', 'result rounded to 1 place'] });
+  assert.deepEqual(lib.exampleOf(def.comment), { line: 'the bmi of 1.8 and 70', gives: '21.6' });
+  assert.deepEqual(lib.defFromReply('```def\n    WEIGHT / HEIGHT squared\n```', 'x').body, ['WEIGHT / HEIGHT squared'], 'the body alone');
+});
+
+test('the def is written with its comment over it, and its example is a program that says it', () => {
+  const text = 'use lib/console\n\ndef the bmi of HEIGHT and WEIGHT\n    calculate the BMI from HEIGHT and WEIGHT\n    ---\n\nask for height\n';
+  const def = { uses: ['use lib/math'], comment: ['The BMI.', 'Example: the bmi of 2 and 80', '         → 20', '---'], body: ['WEIGHT / HEIGHT squared'] };
+  const made = lib.withDefinition(text, 2, 3, 5, def);
+  assert.deepEqual(made.text.split('\n'), ['use lib/console', 'use lib/math', '', 'The BMI.', 'Example: the bmi of 2 and 80', '         → 20', '---',
+    'def the bmi of HEIGHT and WEIGHT', '    WEIGHT / HEIGHT squared', '', 'ask for height', '']);
+  assert.equal(made.header, 7);
+  assert.equal(lib.exampleProgram(made.text, made.header, 'the bmi of 2 and 80'),
+    'use lib/console\nuse lib/math\n\ndef the bmi of HEIGHT and WEIGHT\n    WEIGHT / HEIGHT squared\n\nsay the bmi of 2 and 80\n');
+  assert.ok(lib.sameValue('21.604938271604937', '21.6'));
+  assert.ok(!lib.sameValue('21.7', '21.6'));
+  assert.ok(lib.sameValue('healthy', '"healthy"'));
+  assert.deepEqual(lib.remarksOf(['the numbers are in SI', 'this says how the values are: it stays a comment', '---', '', 'say 1']), ['the numbers are in SI']);
 });
