@@ -1311,10 +1311,13 @@ async function makeWord(args) {
       error = problem.message;
       tried.push({ lines: [...word.uses, ...word.comment, ...word.def, '', ...word.lines], error });
     }
-    return { error };
+    return { error, last: tried.length ? tried[tried.length - 1].lines : [] };
   });
   if (!done) return;
-  if (!done.made) return vscode.window.showInformationMessage(`def-phrase: ${name}'s word for the line does not read${done.error ? ` (${done.error})` : ''}. "Write this line another way…" asks it for the line alone.`);
+  if (!done.made) {
+    return vscode.window.showInformationMessage(`def-phrase: ${name}'s word for the line does not read${done.error ? `: ${done.error}` : ''}`,
+      { modal: true, detail: done.last.length ? `What it wrote last:\n\n${done.last.join('\n')}\n\n"Write this line another way…" asks it for the line alone.` : '"Write this line another way…" asks it for the line alone.' });
+  }
   const shown = [...done.word.comment, ...done.word.def, '', ...done.word.lines].join('\n');
   const picked = await vscode.window.showInformationMessage(`${name} made a new word for the line, and the compiler reads it:`, { modal: true, detail: shown }, 'Write it');
   if (picked !== 'Write it') return;

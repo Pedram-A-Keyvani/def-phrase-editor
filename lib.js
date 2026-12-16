@@ -1961,6 +1961,18 @@ function wordPrompt({ written, problem, file, text, line, index, tried = [] }) {
   return writePrompt({ request, file, text, line, index, found: [], tried, answer: 'Answer as said under # Write, in one ```def block. No explanation.' });
 }
 
+// A comment as a model wrote it, as def-phrase writes one: its plain lines, then --- as long as the longest;
+// none when it has no plain lines. Marks over its lines, or a line of them alone, are left out.
+function tidyComment(lines) {
+  const plain = lines.filter(l => l.trim() && !MARKS.test(l)).map(l => l.trimEnd());
+  return plain.length ? [...plain, '-'.repeat(Math.max(3, ...plain.map(l => [...l.trim()].length)))] : [];
+}
+
+// LINES of a body as a model wrote it, without a line of marks that no comment line is over
+function withoutStrayMarks(lines) {
+  return lines.filter((l, n) => !MARKS.test(l) || (n > 0 && lines[n - 1].trim() && !MARKS.test(lines[n - 1])));
+}
+
 // A model's answer to wordPrompt: { uses, comment, def: its line and body, lines: those that use it }, or null.
 function wordFromReply(reply) {
   const lines = linesFromReply(reply);
@@ -1968,12 +1980,12 @@ function wordFromReply(reply) {
   if (header < 0) return null;
   let end = header + 1;
   while (end < lines.length && (!lines[end].trim() || /^\s/.test(lines[end]))) end++;
-  const def = lines.slice(header, end);
+  const def = [lines[header], ...withoutStrayMarks(lines.slice(header + 1, end))];
   while (def.length && !def.at(-1).trim()) def.pop();
   const before = lines.slice(0, header), uses = before.filter(l => /^use\s+\S/.test(l));
   let from = before.length;
-  while (from > 0 && before[from - 1].trim() && !/^use\s/.test(before[from - 1])) from--;
-  const comment = before.slice(from);
+  while (from > 0 && !/^use\s/.test(before[from - 1])) from--;
+  const comment = tidyComment(before.slice(from));
   const rest = lines.slice(end);
   const use = rest.filter(l => /^use\s+\S/.test(l));
   const after = rest.filter(l => !/^use\s+\S/.test(l));
@@ -2119,10 +2131,10 @@ function defFromReply(reply, phrase) {
   const header = lines.findIndex(l => l.trim() === `def ${phrase}`);
   if (header < 0) return { uses, comment: [], body: unindented(lines.filter(l => !/^use\s+\S/.test(l))) };
   let from = header;
-  while (from > 0 && lines[from - 1].trim() && !/^use\s/.test(lines[from - 1])) from--;
+  while (from > 0 && !/^use\s/.test(lines[from - 1])) from--;
   let end = header + 1;
   while (end < lines.length && (!lines[end].trim() || /^\s/.test(lines[end]))) end++;
-  return { uses, comment: lines.slice(from, header), body: unindented(lines.slice(header + 1, end)) };
+  return { uses, comment: tidyComment(lines.slice(from, header)), body: unindented(withoutStrayMarks(lines.slice(header + 1, end))) };
 }
 
 // LINES without the indentation they share, and without empty lines at either end
@@ -2215,7 +2227,7 @@ function joinedSpans(spans, line) {
 }
 
 module.exports = {
-  joinedSpans,
+  joinedSpans, tidyComment,
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
   missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, wordPrompt, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,

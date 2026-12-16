@@ -55,7 +55,7 @@ test('a language model is asked for a new word whole, with the plan\'s remarks, 
   const reply = 'Here:\n```def\nuse lib/math\n\nThe body mass index, in kg/m², of HEIGHT meters and WEIGHT kilograms.\nExample: the bmi of 1.8 and 70\n         → 21.6\n---\ndef the bmi of HEIGHT and WEIGHT\n    result is WEIGHT / HEIGHT squared\n\n    result rounded to 1 place\n```';
   const def = lib.defFromReply(reply, 'the bmi of HEIGHT and WEIGHT');
   assert.deepEqual(def, { uses: ['use lib/math'],
-    comment: ['The body mass index, in kg/m², of HEIGHT meters and WEIGHT kilograms.', 'Example: the bmi of 1.8 and 70', '         → 21.6', '---'],
+    comment: ['The body mass index, in kg/m², of HEIGHT meters and WEIGHT kilograms.', 'Example: the bmi of 1.8 and 70', '         → 21.6', '-'.repeat(69)],
     body: ['result is WEIGHT / HEIGHT squared', '', 'result rounded to 1 place'] });
   assert.deepEqual(lib.exampleOf(def.comment), { line: 'the bmi of 1.8 and 70', gives: '21.6' });
   assert.deepEqual(lib.defFromReply('```def\n    WEIGHT / HEIGHT squared\n```', 'x').body, ['WEIGHT / HEIGHT squared'], 'the body alone');

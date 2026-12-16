@@ -16,7 +16,7 @@ const reply = [
 test('a model\'s new word is read as its uses, comment, def and the lines that use it', () => {
   assert.deepEqual(lib.wordFromReply(reply), {
     uses: ['use lib/forms', 'use lib/math', 'use lib/comparison'],
-    comment: ['The verdict on a BMI of WEIGHT over HEIGHT: "good" above 25, else "bad".', '---'],
+    comment: ['The verdict on a BMI of WEIGHT over HEIGHT: "good" above 25, else "bad".', '-'.repeat(72)],
     def: ['def the verdict of WEIGHT and HEIGHT', '    "good" if WEIGHT / HEIGHT > 25 otherwise "bad"'],
     lines: ['BMI is the verdict of weight and hight'],
   });
@@ -29,7 +29,7 @@ test('the word goes over the program, with its uses, and the line takes its plac
   const made = lib.withWord(file, 5, 6, lib.wordFromReply(reply));
   assert.equal(made.phrase, 'the verdict of WEIGHT and HEIGHT');
   assert.deepEqual(made.text.split('\n'), ['use lib/languages/def', 'use lib/console', 'use lib/forms', 'use lib/math', 'use lib/comparison', '',
-    'The verdict on a BMI of WEIGHT over HEIGHT: "good" above 25, else "bad".', '---',
+    'The verdict on a BMI of WEIGHT over HEIGHT: "good" above 25, else "bad".', '-'.repeat(72),
     'def the verdict of WEIGHT and HEIGHT', '    "good" if WEIGHT / HEIGHT > 25 otherwise "bad"', '',
     'ask for weight', 'ask for hight', 'BMI is the verdict of weight and hight', 'say BMI', '']);
   const prompt = lib.wordPrompt({ written: 'BMI is "good" if x', problem: 'if is not set', file: 'a.def', text: 'say 1\n', line: 1, index: '' });
@@ -49,4 +49,14 @@ test('the word it makes reads and runs', { skip: !ready && 'no def-phrase and de
   const file = 'use lib/languages/def\nuse lib/console\n\nask for weight\nask for hight\nBMI is "good" if weight / hight is bigger than 25 otherwise is "bad"\nsay BMI\n';
   fs.writeFileSync(path.join(app, 'a.def'), lib.withWord(file, 5, 6, lib.wordFromReply(reply)).text);
   assert.match(execFileSync(compiler, ['run', path.join(app, 'a.def')], { input: '80\n2\n' }).toString(), /good/);
+});
+
+test('a comment the model writes with marks over it, or apart from it, is written as def-phrase writes one', () => {
+  const over = lib.wordFromReply('```def\nuse lib/console\n\n---\nAsks for the height, in meters.\n---\ndef the height in SI\n    ask for height\n\nheight is the height in SI\n```');
+  assert.deepEqual(over.comment, ['Asks for the height, in meters.', '-'.repeat(31)]);
+  const apart = lib.wordFromReply('```def\nAsks for the height, in meters.\n\n---\ndef the height in SI\n    ---\n    ask for height\n\nheight is the height in SI\n```');
+  assert.deepEqual(apart.comment, ['Asks for the height, in meters.', '-'.repeat(31)]);
+  assert.deepEqual(apart.def, ['def the height in SI', '    ask for height'], 'marks under nothing in the body are left out');
+  assert.deepEqual(lib.tidyComment(['---']), [], 'marks alone are no comment');
+  assert.deepEqual(lib.defFromReply('```def\n---\nThe BMI.\n---\ndef b\n    1\n```', 'b').comment, ['The BMI.', '--------']);
 });
