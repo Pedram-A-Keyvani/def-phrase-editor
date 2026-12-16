@@ -55,12 +55,13 @@ test('codes', () => {
   assert.strictEqual(lib.colorOfCode(';107'), '#e5e5e5');
 });
 test('hex colors', () => {
-  const hex = lib.indexText('/nowhere/b.def', `// not "#123456" in a comment
+  const hex = lib.indexText('/nowhere/b.def', `not "#123456" in a comment
+──────────────────────────
 page is "<p style='color: #0dbc79'>hi</p>"
 dim is "#fff8"
 text is "&#123; #include #12345 #abcdefg"`);
   const found = lib.colorsIn(hex, [hex], new Map()).map(c => `${c.line}|${c.name}|${c.color}|${c.alpha.toFixed(2)}`);
-  assert.deepStrictEqual(found, ['1|#0dbc79|#0dbc79|1.00', '2|#fff8|#ffffff|0.53']);
+  assert.deepStrictEqual(found, ['2|#0dbc79|#0dbc79|1.00', '3|#fff8|#ffffff|0.53']);
 });
 test('a word is a whole argument up to the next phrase, however the line is grouped', () => {
   const t = lib.indexText('/nowhere/c.def', `def TEXT in (COLOR as written)

@@ -199,12 +199,12 @@ const linesOf = file => { try { return fs.readFileSync(file, 'utf8').split(/\r?\
 
 // The first comment of a library file, before its first definition.
 function libraryHelp(index) {
-  const found = [];
   for (let n = 0; n < index.lines.length; n++) {
-    if (index.commentLines.has(n)) found.push(index.lines[n].replace(/^\s*\/\/ ?/, ''));
-    else if (found.length || !/^(use\s.*)?$/.test(index.lines[n])) break;
+    const drawn = index.commentLines.get(n);
+    if (drawn !== undefined) return lib.commentOver(index.lines, index.commentLines, drawn + 1).join('\n').trim();
+    if (!/^(use\s.*)?$/.test(index.lines[n])) break;
   }
-  return found.join('\n').trim();
+  return '';
 }
 
 // The entries a file declares, each with the comment just above it: `statement prefer`, ...
@@ -213,8 +213,7 @@ function entriesOf(index) {
   for (let n = 0; n < index.lines.length; n++) {
     const m = /^(language|modifier|statement|flag|mistake)\s+(.+?)\s*$/.exec(index.lines[n]);
     if (!m) continue;
-    const said = [];
-    for (let k = n - 1; k >= 0 && index.commentLines.has(k); k--) said.unshift(index.lines[k].replace(/^\s*\/\/ ?/, ''));
+    const said = lib.commentOver(index.lines, index.commentLines, n);
     found.push({ kind: m[1], name: m[2], help: said.join(' ').trim().split(/(?<=[.:])\s+(?=[A-Z`])/)[0] }); // its first sentence
   }
   return found;

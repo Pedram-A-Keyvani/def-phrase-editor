@@ -111,12 +111,12 @@ test('an inside flag says what it does', () => {
 });
 
 test('a block place is the lines below, not a word of the line', () => {
-  const i = lib.indexText('/nowhere/f.def', '// loops\nmachine[block BODY] repeat COUNT times BODY\n    given int\n        for (int64_t i = 0; i < COUNT; i++) BODY\n\n// choices\nmachine[block THEN ELSE, decides QUESTION] if QUESTION THEN otherwise ELSE\n    given bool\n        if (QUESTION) THEN else ELSE');
+  const i = lib.indexText('/nowhere/f.def', 'loops\n───\nmachine[block BODY] repeat COUNT times BODY\n    given int\n        for (int64_t i = 0; i < COUNT; i++) BODY\n\nchoices\n───\nmachine[block THEN ELSE, decides QUESTION] if QUESTION THEN otherwise ELSE\n    given bool\n        if (QUESTION) THEN else ELSE');
   const [loop] = lib.findDefinitions('repeat 3 times', 2, [i]);
-  assert.strictEqual(loop.line, 1);
+  assert.strictEqual(loop.line, 2);
   assert.strictEqual(loop.pattern, 'repeat A0 times');
   const [choice] = lib.findDefinitions('if x > 2', 1, [i]);
-  assert.strictEqual(choice.line, 6);
+  assert.strictEqual(choice.line, 8);
   assert.strictEqual(lib.descriptionOf(i, choice.line), 'choices');
 });
 
@@ -134,8 +134,8 @@ test('a use of a folder lists its files and their entries', () => {
   const top = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-'));
   fs.mkdirSync(path.join(top, 'statements'));
   fs.writeFileSync(path.join(top, 'statements', 'prefer.def'),
-    '// How an entry and its hooks are written: see def-phrase\'s KERNEL.md.\n\n// `prefer A`: the lines after it take A\'s word. More here.\nstatement prefer\n    words prefer FILES\n');
-  fs.writeFileSync(path.join(top, 'statements', 'shared.def'), '// A shared name.\nstatement shared\n    words shared NAME\n');
+    'How an entry and its hooks are written: see def-phrase\'s KERNEL.md.\n═══\n\n`prefer A`: the lines after it take A\'s word. More here.\n───\nstatement prefer\n    words prefer FILES\n');
+  fs.writeFileSync(path.join(top, 'statements', 'shared.def'), 'A shared name.\n───\nstatement shared\n    words shared NAME\n');
   const file = path.join(top, 'app.def');
   const here = lib.indexText(file, 'use statements\n');
   const said = help.explainAt(here, 0, 6, [here]).markdown;

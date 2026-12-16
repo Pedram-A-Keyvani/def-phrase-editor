@@ -43,23 +43,22 @@ test('a phrase taken for a step: its words to fill in, and the `use` it needs', 
 
 test('the draft: the lines of each step under its depth, a step no phrase says as a comment, and the `use` lines', () => {
   const steps = lib.parsePlan(output);
+  const unsaid = ['', 'remove it', 'no phrase says this yet; the closest:', '    remove ITEM from LIST            use lib/lists', '──────────────────────────────────────────────────'];
   assert.deepEqual(lib.planDraft(steps).lines, [
-    'ask for number',
-    '// remove it', '// no phrase says this yet; the closest:', '//     remove ITEM from LIST            use lib/lists',
+    'ask for number', ...unsaid, '',
     '    number > 10?', '        say number',
   ], 'the lines say what they do: no comment over them');
   const draft = lib.planDraft(steps, { comments: true });
   assert.deepEqual(draft.lines, [
-    '// ask for a number', 'ask for number',
-    '// remove it', '// no phrase says this yet; the closest:', '//     remove ITEM from LIST            use lib/lists',
-    '    // if it is big, say it', '    number > 10?', '        say number',
+    'ask for a number', '────────────────', 'ask for number', ...unsaid, '',
+    '    if it is big, say it', '    ────────────────────', '    number > 10?', '        say number',
   ]);
-  assert.deepEqual(draft.owners, [0, 0, 1, 1, 1, 2, 2, 2]);
+  assert.deepEqual(draft.owners, [0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2]);
   assert.deepEqual(draft.uses, ['use lib/comparison']);
-  // without the plan as comments; a step left out; a step that does not read, as comments
+  // without the plan as comments; a step left out; a step that does not read, as a comment
   steps[0].use = false, steps[2].commented = true;
   assert.deepEqual(lib.planDraft(steps, { comments: false }), {
-    lines: ['// remove it', '// no phrase says this yet; the closest:', '//     remove ITEM from LIST            use lib/lists', '    // number > 10?', '    //     say number'], owners: [1, 1, 1, 2, 2], uses: [],
+    lines: [...unsaid.slice(1), '', '    number > 10?', '        say number', '    ──────────────'], owners: [1, 1, 1, 1, 1, 2, 2, 2], uses: [],
   });
   assert.equal(lib.stepOfProblem([0, 0, 1], 5, 6), 0);
   assert.equal(lib.stepOfProblem([0, 0, 1], 5, 7), 1);
@@ -85,7 +84,7 @@ test('Write from a plan: the selected plan is written a step at a time, checked,
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-plan-'));
   fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
   const file = path.join(app, 'a.def');
-  let text = 'use lib/languages/def\nuse lib/console\n\n// ask for the height and the weight\n// the bmi is the weight divided by the height squared\n// say the bmi rounded to 1 place\nsay "done"\n';
+  let text = 'use lib/languages/def\nuse lib/console\n\nask for the height and the weight\nthe bmi is the weight divided by the height squared\nsay the bmi rounded to 1 place\n───────────────────────────────────────────────────\nsay "done"\n';
   fs.writeFileSync(file, text);
   const lines = () => text.split('\n');
   const uri = { fsPath: file, toString: () => file, scheme: 'file' };
@@ -118,7 +117,7 @@ test('Write from a plan: the selected plan is written a step at a time, checked,
     WorkspaceEdit: class { replace(at, range, made) { this.text = made; } },
     commands: deep({ registerCommand: (name, run) => { commands[name] = run; return anything(); } }),
     window: deep({
-      activeTextEditor: { document, selection: { start: { line: 3, character: 0 }, end: { line: 6, character: 0 }, isEmpty: false } },
+      activeTextEditor: { document, selection: { start: { line: 3, character: 0 }, end: { line: 7, character: 0 }, isEmpty: false } },
       createWebviewPanel: () => panel,
       showTextDocument: async () => ({ revealRange: () => {} }),
       showInformationMessage: async message => { throw new Error(message); },
@@ -140,7 +139,7 @@ test('Write from a plan: the selected plan is written a step at a time, checked,
   extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
 
   await commands['def-phrase.writeFromPlan']();
-  assert.match(html, /ask for the height and the weight\\nthe bmi/, 'the selected comments are the plan, without their slashes');
+  assert.match(html, /ask for the height and the weight\\nthe bmi/, 'the selected comment is the plan, without its drawn line');
   await receive({ suggest: 'ask for the height and the weight\nthe bmi is the weight divided by the height squared\nsay the bmi rounded to 1 place\nkeep the numbers that are odd' });
   const steps = posted.pop().steps;
   assert.deepEqual(steps.map(s => s.text), ['ask for height\nask for weight', 'bmi is weight / height squared', 'say bmi rounded to 1 place', '']);
@@ -163,30 +162,31 @@ test('Write from a plan: the selected plan is written a step at a time, checked,
   assert.deepEqual(logged.filter(line => /plan panel/.test(line)), [], 'nothing failed');
 });
 
-test('the plan at the cursor: the block of comments it is on, or just above it; not the comment over a word', () => {
-  const lines = ['use lib/console', '', '    // ask for a number', '    //   say it', '    // say it twice', '', '// Gives N.', 'def twice N', '    N * 2'];
-  assert.deepEqual(lib.planBlockAt(lines, 3), { from: 2, to: 5, indent: '    ', plan: 'ask for a number\n  say it\nsay it twice' });
-  assert.deepEqual(lib.planBlockAt(lines, 5), lib.planBlockAt(lines, 3), 'the empty line below it');
+test('the plan at the cursor: the comment it is on, or just above it; not the comment over a word', () => {
+  const lines = ['use lib/console', '', '    ask for a number', '      say it', '    say it twice', '    ───', '', 'Gives N.', '───', 'def twice N', '    N * 2'];
+  assert.deepEqual(lib.planBlockAt(lines, 3), { from: 2, to: 6, indent: '    ', plan: 'ask for a number\n  say it\nsay it twice' });
+  assert.deepEqual(lib.planBlockAt(lines, 6), lib.planBlockAt(lines, 3), 'the empty line below it');
   assert.equal(lib.planBlockAt(lines, 0), null);
   assert.equal(lib.planBlockAt(lines, 1), null);
-  assert.equal(lib.planBlockAt(lines, 6), null, 'what a word does');
-  assert.equal(lib.planBlockAt(['// Adds one.', '// Example: 1 + 1', ''], 0), null);
-  assert.equal(lib.planBlockAt(['// ask for a number', 'ask for number'], 0), null, 'a step written already');
-  assert.equal(lib.planBlockAt(['say 1', '// ask for a number'], 1).plan, 'ask for a number', 'at the end of the file');
+  assert.equal(lib.planBlockAt(lines, 7), null, 'what a word does');
+  assert.equal(lib.planBlockAt(['Adds one.', 'Example: 1 + 1', '───', ''], 0), null);
+  assert.equal(lib.planBlockAt(['ask for a number', '───', 'ask for number'], 0), null, 'a step written already');
+  assert.equal(lib.planBlockAt(['say 1', '', 'ask for a number', '───'], 2).plan, 'ask for a number', 'at the end of the file');
+  assert.equal(lib.planBlockAt(['What the file is.', '═══', ''], 0), null, 'what the file is');
 });
 
 test('the lines a plan drafted: the `use` lines they need, then the lines of each step', () => {
   const drafted = lib.planLines(output);
-  assert.deepEqual(drafted.lines, ['use lib/comparison', 'ask for number', '// remove it', '// no phrase says this yet; the closest:', '//     remove ITEM from LIST            use lib/lists', '    number > 10?', '        say number']);
+  assert.deepEqual(drafted.lines, ['use lib/comparison', 'ask for number', '', 'remove it', 'no phrase says this yet; the closest:', '    remove ITEM from LIST            use lib/lists', '──────────────────────────────────────────────────', '', '    number > 10?', '        say number']);
   assert.deepEqual([drafted.steps, drafted.unsaid], [3, 1]);
   assert.equal(lib.planLines('no command'), null);
 });
 
-test('Ctrl+Space on a plan written as comments offers it written as lines, and the panel', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+test('Ctrl+Space on a plan written as a comment offers it written as lines, and the panel', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-plan-'));
   fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
   const file = path.join(app, 'a.def');
-  let text = 'use lib/languages/def\nuse lib/console\n\n// ask for the height and the weight\n// say the weight divided by the height squared\n\nsay "done"\n';
+  let text = 'use lib/languages/def\nuse lib/console\n\nask for the height and the weight\nsay the weight divided by the height squared\n────────────────────────────────────────────\n\nsay "done"\n';
   fs.writeFileSync(file, text);
   const lines = () => text.split('\n');
   const uri = { fsPath: file, toString: () => file, scheme: 'file' };
@@ -228,7 +228,7 @@ test('Ctrl+Space on a plan written as comments offers it written as lines, and t
   const typing = providers.find(p => p.characters.includes(' '));
   const token = { isCancellationRequested: false };
   assert.deepEqual(await typing.provider.provideCompletionItems(document, new Position(4, 10), token, { triggerKind: 1 }), [], 'typing in a comment asks nothing');
-  const items = await typing.provider.provideCompletionItems(document, new Position(5, 0), token, { triggerKind: 0 });
+  const items = await typing.provider.provideCompletionItems(document, new Position(6, 0), token, { triggerKind: 0 });
   assert.deepEqual(items.map(i => i.label), ['Write this plan: 2 steps', 'Open this plan in the panel…']);
   assert.equal(items[0].detail, 'def-phrase plan: the lines in place of the plan · adds use lib/math');
   assert.match(items[0].documentation.value, /say weight \/ height squared/);
@@ -240,11 +240,11 @@ test('Ctrl+Space on a plan written as comments offers it written as lines, and t
 });
 
 test('a plan shows what it can do where the program goes on, and in a file with only its `use` lines', () => {
-  assert.deepEqual(lib.planLenses(['use lib/console', '', 'say 1', '', '// ask for a number', '// say it', '']),
-    [{ line: 4, block: { from: 4, to: 6, indent: '', plan: 'ask for a number\nsay it' } }]);
+  assert.deepEqual(lib.planLenses(['use lib/console', '', 'say 1', '', 'ask for a number', 'say it', '───', '']),
+    [{ line: 4, block: { from: 4, to: 7, indent: '', plan: 'ask for a number\nsay it' } }]);
   assert.deepEqual(lib.planLenses(['use lib/languages/def', 'use lib/console', '']), [{ line: 2, start: true }]);
-  assert.deepEqual(lib.planLenses(['// Chance.', '', 'use lib/console', '', 'say 1']), [], 'a comment over the lines says what they do');
-  assert.deepEqual(lib.planLenses(['use lib/console', '// the rest', 'say 1', '']), []);
+  assert.deepEqual(lib.planLenses(['Chance.', '═══', '', 'use lib/console', '', 'say 1']), [], 'what the file is');
+  assert.deepEqual(lib.planLenses(['use lib/console', 'the rest', '───', 'say 1', '']), [], 'a comment over the lines says what they do');
   // none in a library or a sample: their comments say what words and lines do
   for (const root of [path.join(__dirname, '..', '..', 'def-phrase-lib'), path.join(__dirname, '..', '..', 'def-phrase-sample')]) {
     if (!fs.existsSync(root)) continue;
@@ -258,7 +258,7 @@ test('Write this plan, over a plan at the end of a file, writes its lines in its
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-plan-'));
   fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
   const file = path.join(app, 'a.def');
-  let text = 'use lib/languages/def\nuse lib/console\n\nsay "hi"\n\n// set total to 0\n// repeat 3 times, add 5 to the total\n// say the total\n';
+  let text = 'use lib/languages/def\nuse lib/console\n\nsay "hi"\n\nset total to 0\nrepeat 3 times, add 5 to the total\nsay the total\n───\n';
   fs.writeFileSync(file, text);
   const uri = { fsPath: file, toString: () => file, scheme: 'file' };
   const document = { uri, languageId: 'def-phrase', isDirty: false, get lineCount() { return text.split('\n').length; }, getText: () => text, lineAt: n => ({ text: text.split('\n')[n] }) };

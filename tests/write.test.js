@@ -44,7 +44,7 @@ test('the model is told the phrases, the file with the place marked, the finder\
   });
   assert.match(prompt, /- `sum of NUMBERS`/);
   assert.match(prompt, /use lib\/console\n<<< HERE >>>\nsay 1/);
-  assert.match(prompt, /say sum of xs {4}\/\/ use lib\/lists/);
+  assert.match(prompt, /`say sum of xs` needs `use lib\/lists`/);
   assert.match(prompt, /say summ of xs\n```\nThe compiler said: no word fits it/);
   assert.match(prompt, /# Write\nsay the sum$/);
 });

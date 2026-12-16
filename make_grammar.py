@@ -98,8 +98,9 @@ grammar = {
     "name": "def-phrase",
     "scopeName": "source.def",
     "patterns": [
-        # no comment rule: comments are colored by the extension, which knows which lines are
-        # bodies in another language
+        # a comment's lines are colored by the extension, which reads the line drawn under them;
+        # the drawn line itself is one here
+        {"match": r"^\s*(?:═{3,}|─{3,})\s*$", "name": "comment.line.drawn.def"},
         {"include": "#language-line"},
         *[{"include": f"#{name}-def"} for name in LANGUAGES],
         {"include": "#machine-def"},

@@ -4,6 +4,10 @@
   "scopeName": "source.def",
   "patterns": [
     {
+      "match": "^\\s*(?:═{3,}|─{3,})\\s*$",
+      "name": "comment.line.drawn.def"
+    },
+    {
       "include": "#language-line"
     },
     {

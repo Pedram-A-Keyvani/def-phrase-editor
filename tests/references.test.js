@@ -20,7 +20,8 @@ test('a def: its definition and every use of its fixed words', () => {
       'def start the website with the settings in A0',
       '    say A0',
       '',
-      '// Example: start the website with the settings in "settings.toml"',
+      'Example: start the website with the settings in "settings.toml"',
+      '───',
     ].join('\n')],
   ]);
   const def = indexes[1].defs.find(d => d.pattern === 'start the website with the settings in A0');
@@ -50,7 +51,7 @@ test('two defs with almost the same name do not share references', () => {
 
 test('a variable: where it gets its value and where it is used', () => {
   const indexes = indexFiles([
-    ['main.def', ['shared port is 8000', 'say port', 'port is 9000', '// port is a comment'].join('\n')],
+    ['main.def', ['shared port is 8000', 'say port', 'port is 9000', '', 'port is a comment', '───'].join('\n')],
   ]);
   assert.deepEqual(places(lib.referencesForVariable('port', 'main.def', indexes)),
     ['main.def:1:7', 'main.def:2:4', 'main.def:3:0']);

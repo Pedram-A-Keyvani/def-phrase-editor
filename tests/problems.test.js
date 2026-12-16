@@ -25,8 +25,9 @@ test('a use line goes after the last use', () => {
   assert.deepEqual(lib.useInsertion('use lib/console\nuse lib/forms\n\nsay 1\n', 'use lib/languages/def'), { line: 2, text: 'use lib/languages/def\n' });
 });
 
-test('with no use, after the opening comments, and a blank line before code', () => {
-  assert.deepEqual(lib.useInsertion('// Hello.\n// More.\nsay 1\n', 'use lib/console'), { line: 2, text: 'use lib/console\n\n' });
+test('with no use, after what the file is, and a blank line before code', () => {
+  assert.deepEqual(lib.useInsertion('Hello.\nMore.\n══════\nsay 1\n', 'use lib/console'), { line: 3, text: 'use lib/console\n\n' });
+  assert.deepEqual(lib.useInsertion('Hello.\n══════\n\nsay 1\n', 'use lib/console'), { line: 3, text: 'use lib/console\n\n' }, 'after the empty line under it');
   assert.deepEqual(lib.useInsertion('say 1\n', 'use lib/console'), { line: 0, text: 'use lib/console\n\n' });
   assert.deepEqual(lib.useInsertion('', 'use lib/console'), { line: 0, text: 'use lib/console\n' });
 });

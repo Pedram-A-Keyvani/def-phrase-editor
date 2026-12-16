@@ -88,7 +88,7 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   lines, marked as reading or not, and the one you pick takes the place of the line, with the `use` lines
   it needs. Nothing leaves VS Code but what Copilot is sent, and only when it is signed in.
 - **Write from a plan…**: say what the program does in plain words, a step to a sentence or a line, with a
-  line indented under the one it is a part of. Select a plan written as comments first, and it is the plan;
+  line indented under the one it is a part of. Select a plan written as a comment first, and it is the plan;
   the lines go in its place, else at the cursor. `def-phrase plan` writes each step as the phrases say it
   (`it` and `them` are the last thing named), and a panel beside the file shows a card for each step: its
   lines, which you can change, whether the compiler reads them in the file, and the phrases closest to
@@ -98,13 +98,14 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   only if you tick **Keep the plan as comments**. A step no phrase says stays a comment. It needs
   def-phrase-lib v0.18.0 or later.
 
-  Or write the plan as comments in the file, with an empty line after it, and press **Ctrl+Space** in it
+  Or write the plan as a comment in the file (its lines, with `───` under them), with an empty line
+  after it, and press **Ctrl+Space** in it
   (or on the empty line below it): **Write this plan** writes the lines in place of the plan, with the
   `use` lines they need, and shows them before you take it (a step no phrase says stays a comment, with
   the phrases closest to it); **Open this plan in the panel…** opens it in the panel.
 
   The plan is easy to find: a file with only its `use` lines shows **Write from a plan…** over its first
-  empty line, a plan written as comments at the end of a file shows **Write this plan** and **Open in the
+  empty line, a plan written as a comment at the end of a file shows **Write this plan** and **Open in the
   plan panel** over it (setting `def-phrase.planLens` turns these off), the right-click menu has **Write
   from a plan…**, and **Get Started: Start with def-phrase** walks through a new app, a plan and a run.
 - **Check for updates**: looks for a newer def-phrase extension.
@@ -166,10 +167,16 @@ trusted workspace; setting `def-phrase.suggestLines` turns it off.
   (`... with "{style}" replaced by site style`) and to what that names. A field the browser fills
   from the answer (`{visits}`) leads to the `put ... in data at "visits"` that sends it. When
   nothing does either, the hover says so.
+- **Comments**: a comment is plain lines with a line drawn under them, `═══` under what the file
+  is and `───` under any other (three marks are enough). Type `---` or `===` under the lines and
+  press Enter: it is drawn as wide as they are. **Ctrl+/** (Cmd+/ on a Mac) draws the line under
+  the selected lines, with an empty line over them when a line of code would join them; on a
+  comment, it takes the line away. A line of code right over a comment joins it, and is colored
+  as one.
 - **Colors**, including the C of `machine` and `cshared` bodies, and bodies in another language
   (HTML, CSS, JavaScript, …).
 - **Hover and Ctrl+click** (or F12) on a phrase go to its definition and show its
-  description: the comment lines right above it. They also work on variables, on the file after
+  description: the comment right above it. They also work on variables, on the file after
   `use`, on entry names (`shared` in `shared port is 8000`), on flags, on a language name, and on
   the language's own keys: entry kinds, the lines under an entry (`words`, `hook`), and `self`.
 - **Find All References** (Shift+F12) on a phrase, variable or entry name lists every use of it

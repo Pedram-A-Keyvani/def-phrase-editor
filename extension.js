@@ -1022,6 +1022,33 @@ vscode.postMessage({});
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writeFromPlan', command('write from a plan', writeFromPlan)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writePlanHere', command('write the plan', writePlanHere)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writePlanBlock', command('write the plan', writePlanBlock)));
+  // a comment is plain lines with a line drawn under them: Ctrl+/ draws it, or takes it away
+  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.toggleComment', command('comment the lines', async () => {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || editor.document.languageId !== 'def-phrase') return;
+    const { document, selection } = editor;
+    const from = selection.start.line, to = selection.isEmpty ? from + 1 : selection.end.line + (selection.end.character ? 1 : 0);
+    const lines = document.getText().split(/\r?\n/);
+    const edits = lib.toggleComment(lines, from, Math.max(to, from + 1));
+    await editor.edit(change => {
+      for (const edit of edits) {
+        if (edit.remove) change.delete(document.lineAt(edit.line).rangeIncludingLineBreak);
+        else if (edit.line < document.lineCount) change.insert(new vscode.Position(edit.line, 0), edit.insert + '\n');
+        else change.insert(document.lineAt(document.lineCount - 1).range.end, '\n' + edit.insert);
+      }
+    });
+  })));
+  // `---` or `===` and Enter: the line is drawn, as wide as the lines over it
+  context.subscriptions.push(vscode.workspace.onDidChangeTextDocument(event => {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || editor.document !== event.document || event.document.languageId !== 'def-phrase' || event.reason) return;
+    for (const change of event.contentChanges) {
+      if (!/^\r?\n/.test(change.text)) continue;
+      const line = change.range.start.line;
+      const drawn = lib.drawnLineFor(event.document.getText().split(/\r?\n/), line);
+      if (drawn) editor.edit(edit => edit.replace(event.document.lineAt(line).range, drawn), { undoStopBefore: false, undoStopAfter: false });
+    }
+  }));
   // what a plan can do, where one is written or a program is about to be: over a plan written as comments
   // at the end of the file, and in a file with only its `use` lines (setting "def-phrase.planLens")
   const lensesChanged = new vscode.EventEmitter();
@@ -1097,7 +1124,7 @@ async function writeLine(args) {
   const indent = /^\s*/.exec(document.lineAt(from).text)[0];
   const request = await vscode.window.showInputBox({
     prompt: 'What should the line do? Plain words; a sentence or a paragraph',
-    value: written.trim().startsWith('//') ? written.trim().replace(/^\/\/\s*/, '') : written.trim(),
+    value: written.split('\n').filter(l => !lib.DRAWN.test(l)).join('\n').trim(), // a comment's words, without its drawn line
     placeHolder: 'add 3 to the list and then say the sum of it',
   });
   if (!request) return;
@@ -1256,11 +1283,11 @@ async function writeFromPlan(args) {
   const file = document.uri.fsPath;
   const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
   if (!compiler) return vscode.window.showErrorMessage('def-phrase: the def-phrase compiler was not found. Set `def-phrase.compiler` to it, or put it on your PATH.');
-  // where the lines go: in place of the selected lines (a plan written as comments, say), else at the cursor
+  // where the lines go: in place of the selected lines (a plan written as a comment, say), else at the cursor
   const selection = args && args.uri ? { start: { line: args.from }, end: { line: args.to, character: 0 }, isEmpty: false } : editor.selection;
   const from = selection.start.line, to = selection.isEmpty ? from : selection.end.line + (selection.end.character ? 1 : 0);
   const selected = selection.isEmpty ? '' : document.getText().split('\n').slice(from, to).join('\n');
-  const plan = selected.split('\n').map(line => line.replace(/^(\s*)\/\/ ?/, '$1')).join('\n');
+  const plan = selected.split('\n').filter(line => !lib.DRAWN.test(line)).join('\n'); // a comment's words, without its drawn line
   const base = Math.min(...plan.split('\n').filter(l => l.trim()).map(l => /^\s*/.exec(l)[0].length), Infinity);
   planTarget = { uri: document.uri, from, to, indent: selection.isEmpty ? /^\s*/.exec(document.lineAt(from).text)[0] : ' '.repeat(Number.isFinite(base) ? base : 0), compiler };
   const plain = Number.isFinite(base) ? plan.split('\n').map(l => l.slice(base)).join('\n').trim() : '';
