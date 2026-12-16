@@ -200,8 +200,8 @@ const linesOf = file => { try { return fs.readFileSync(file, 'utf8').split(/\r?\
 // The first comment of a library file, before its first definition.
 function libraryHelp(index) {
   for (let n = 0; n < index.lines.length; n++) {
-    const drawn = index.commentLines.get(n);
-    if (drawn !== undefined) return lib.commentOver(index.lines, index.commentLines, drawn + 1).join('\n').trim();
+    const marks = index.commentLines.get(n);
+    if (marks !== undefined) return lib.commentOver(index.lines, index.commentLines, marks + 1).join('\n').trim();
     if (!/^(use\s.*)?$/.test(index.lines[n])) break;
   }
   return '';

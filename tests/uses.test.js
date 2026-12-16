@@ -65,6 +65,6 @@ test('the compiler names three `use` lines: one quick fix adds the three, after 
 });
 
 test('a comment over a use line is not part of the file', () => {
-  const i = lib.indexText('/nowhere/a.def', 'use lib/math\nuse lib/console\n\nuse total from counter: shared\n───\nuse total from counter\nsay 1 + 2');
+  const i = lib.indexText('/nowhere/a.def', 'use lib/math\nuse lib/console\n\nuse total from counter: shared\n---\nuse total from counter\nsay 1 + 2');
   assert.deepStrictEqual(i.sequence, [['import', 'lib/math'], ['import', 'lib/console'], ['import', 'counter']]);
 });

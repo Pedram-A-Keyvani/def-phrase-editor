@@ -1022,7 +1022,7 @@ vscode.postMessage({});
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writeFromPlan', command('write from a plan', writeFromPlan)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writePlanHere', command('write the plan', writePlanHere)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writePlanBlock', command('write the plan', writePlanBlock)));
-  // a comment is plain lines with a line drawn under them: Ctrl+/ draws it, or takes it away
+  // a comment is plain lines with --- under them: Ctrl+/ puts it there, or takes it away
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.toggleComment', command('comment the lines', async () => {
     const editor = vscode.window.activeTextEditor;
     if (!editor || editor.document.languageId !== 'def-phrase') return;
@@ -1038,17 +1038,7 @@ vscode.postMessage({});
       }
     });
   })));
-  // `---` or `===` and Enter: the line is drawn, as wide as the lines over it
-  context.subscriptions.push(vscode.workspace.onDidChangeTextDocument(event => {
-    const editor = vscode.window.activeTextEditor;
-    if (!editor || editor.document !== event.document || event.document.languageId !== 'def-phrase' || event.reason) return;
-    for (const change of event.contentChanges) {
-      if (!/^\r?\n/.test(change.text)) continue;
-      const line = change.range.start.line;
-      const drawn = lib.drawnLineFor(event.document.getText().split(/\r?\n/), line);
-      if (drawn) editor.edit(edit => edit.replace(event.document.lineAt(line).range, drawn), { undoStopBefore: false, undoStopAfter: false });
-    }
-  }));
+
   // what a plan can do, where one is written or a program is about to be: over a plan written as comments
   // at the end of the file, and in a file with only its `use` lines (setting "def-phrase.planLens")
   const lensesChanged = new vscode.EventEmitter();
@@ -1124,7 +1114,7 @@ async function writeLine(args) {
   const indent = /^\s*/.exec(document.lineAt(from).text)[0];
   const request = await vscode.window.showInputBox({
     prompt: 'What should the line do? Plain words; a sentence or a paragraph',
-    value: written.split('\n').filter(l => !lib.DRAWN.test(l)).join('\n').trim(), // a comment's words, without its drawn line
+    value: written.split('\n').filter(l => !lib.DRAWN.test(l)).join('\n').trim(), // a comment's words, without its marks
     placeHolder: 'add 3 to the list and then say the sum of it',
   });
   if (!request) return;
@@ -1287,7 +1277,7 @@ async function writeFromPlan(args) {
   const selection = args && args.uri ? { start: { line: args.from }, end: { line: args.to, character: 0 }, isEmpty: false } : editor.selection;
   const from = selection.start.line, to = selection.isEmpty ? from : selection.end.line + (selection.end.character ? 1 : 0);
   const selected = selection.isEmpty ? '' : document.getText().split('\n').slice(from, to).join('\n');
-  const plan = selected.split('\n').filter(line => !lib.DRAWN.test(line)).join('\n'); // a comment's words, without its drawn line
+  const plan = selected.split('\n').filter(line => !lib.DRAWN.test(line)).join('\n'); // a comment's words, without its marks
   const base = Math.min(...plan.split('\n').filter(l => l.trim()).map(l => /^\s*/.exec(l)[0].length), Infinity);
   planTarget = { uri: document.uri, from, to, indent: selection.isEmpty ? /^\s*/.exec(document.lineAt(from).text)[0] : ' '.repeat(Number.isFinite(base) ? base : 0), compiler };
   const plain = Number.isFinite(base) ? plan.split('\n').map(l => l.slice(base)).join('\n').trim() : '';

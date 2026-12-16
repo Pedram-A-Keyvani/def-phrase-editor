@@ -2,7 +2,7 @@
   "name": "def-phrase",
   "displayName": "def-phrase",
   "description": "The def-phrase language: edit .def programs and TOML configuration, with IntelliSense for library and settings files",
-  "version": "0.97.0",
+  "version": "0.98.0",
   "publisher": "def-phrase",
   "license": "MIT",
   "engines": {
@@ -600,7 +600,7 @@
           {
             "id": "plan",
             "title": "Write it from a plan",
-            "description": "Say what it does, a step to a line, with a line drawn under it (a comment). **Write this plan** over it, or Ctrl+Space in them, writes the lines.\n[Write from a plan…](command:def-phrase.writeFromPlan)",
+            "description": "Say what it does, a step to a line, with --- under it (a comment). **Write this plan** over it, or Ctrl+Space in them, writes the lines.\n[Write from a plan…](command:def-phrase.writeFromPlan)",
             "media": {
               "markdown": "walkthrough/plan.md"
             },

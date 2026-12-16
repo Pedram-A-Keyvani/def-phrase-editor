@@ -98,7 +98,7 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   only if you tick **Keep the plan as comments**. A step no phrase says stays a comment. It needs
   def-phrase-lib v0.18.0 or later.
 
-  Or write the plan as a comment in the file (its lines, with `───` under them), with an empty line
+  Or write the plan as a comment in the file (its lines, with `---` under them), with an empty line
   after it, and press **Ctrl+Space** in it
   (or on the empty line below it): **Write this plan** writes the lines in place of the plan, with the
   `use` lines they need, and shows them before you take it (a step no phrase says stays a comment, with
@@ -167,11 +167,10 @@ trusted workspace; setting `def-phrase.suggestLines` turns it off.
   (`... with "{style}" replaced by site style`) and to what that names. A field the browser fills
   from the answer (`{visits}`) leads to the `put ... in data at "visits"` that sends it. When
   nothing does either, the hover says so.
-- **Comments**: a comment is plain lines with a line drawn under them, `═══` under what the file
-  is and `───` under any other (three marks are enough). Type `---` or `===` under the lines and
-  press Enter: it is drawn as wide as they are. **Ctrl+/** (Cmd+/ on a Mac) draws the line under
-  the selected lines, with an empty line over them when a line of code would join them; on a
-  comment, it takes the line away. A line of code right over a comment joins it, and is colored
+- **Comments**: a comment is plain lines with `---` under them, or `===` under what the file is
+  (three marks are enough). **Ctrl+/** (Cmd+/ on a Mac) puts `---` under the selected lines, with
+  an empty line over them when a line of code would join them; on a comment, it takes the `---`
+  away. A line of code right over a comment joins it, and is colored
   as one.
 - **Colors**, including the C of `machine` and `cshared` bodies, and bodies in another language
   (HTML, CSS, JavaScript, …).

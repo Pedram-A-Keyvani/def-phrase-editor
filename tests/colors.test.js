@@ -56,7 +56,7 @@ test('codes', () => {
 });
 test('hex colors', () => {
   const hex = lib.indexText('/nowhere/b.def', `not "#123456" in a comment
-──────────────────────────
+--------------------------
 page is "<p style='color: #0dbc79'>hi</p>"
 dim is "#fff8"
 text is "&#123; #include #12345 #abcdefg"`);

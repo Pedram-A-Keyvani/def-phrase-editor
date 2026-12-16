@@ -158,12 +158,11 @@ function compile(made) {
 
 // Everything a file defines: def lines in any language, entries, and which lines are bodies
 // in another language.
-// A comment is plain lines with a line drawn under them, of three marks or more: ═══ under what the
-// file is, ─── under any other. Its lines are the ones just above the drawn line, back to an empty
-// line or a line less indented than it.
-const DRAWN = /^\s*(?:═{3,}|─{3,})\s*$/;
+// A comment is plain lines with --- under them, or === under what the file is; three marks or more.
+// Its lines are the ones just above the marks, back to an empty line or a line less indented than them.
+const DRAWN = /^\s*(?:={3,}|-{3,})\s*$/;
 
-// The comments of LINES: each line of one, and each drawn line, to the number of its drawn line.
+// The comments of LINES: each line of one, and each line of marks, to the number of its line of marks.
 function commentsOf(lines) {
   const under = new Map();
   const margin = line => line.length - line.trimStart().length;
@@ -175,42 +174,30 @@ function commentsOf(lines) {
   return under;
 }
 
-// The lines of the comment whose drawn line is just over line LINE, without its indentation; [] when none.
+// The lines of the comment whose marks are just over line LINE, without its indentation; [] when none.
 function commentOver(lines, comments, line) {
-  const drawn = line - 1;
-  if (comments.get(drawn) !== drawn || !DRAWN.test(lines[drawn] || '')) return [];
-  const margin = lines[drawn].length - lines[drawn].trimStart().length;
+  const marks = line - 1;
+  if (comments.get(marks) !== marks || !DRAWN.test(lines[marks] || '')) return [];
+  const margin = lines[marks].length - lines[marks].trimStart().length;
   const found = [];
-  for (let n = drawn - 1; n >= 0 && comments.get(n) === drawn; n--) found.unshift(lines[n].slice(margin));
+  for (let n = marks - 1; n >= 0 && comments.get(n) === marks; n--) found.unshift(lines[n].slice(margin));
   return found;
 }
 
-// The line drawn under the lines just over line LINE, when LINE is typed as `---` or `===`: ─ or ═, as
-// wide as the widest of them and at their indent; null when it is no such line or has nothing over it.
-function drawnLineFor(lines, line) {
-  const typed = /^(\s*)(-{3,}|={3,})\s*$/.exec(lines[line] || '');
-  if (!typed) return null;
-  const indent = typed[1], said = [];
-  const margin = text => text.length - text.trimStart().length;
-  for (let n = line - 1; n >= 0 && lines[n].trim() && !DRAWN.test(lines[n]) && margin(lines[n]) >= indent.length; n--) said.push(lines[n].slice(indent.length).trimEnd());
-  if (!said.length) return null;
-  return indent + (typed[2][0] === '=' ? '═' : '─').repeat(Math.max(3, ...said.map(text => [...text].length)));
-}
-
-// Ctrl+/ on lines FROM to TO (not included): the edits that make them a comment, with a line drawn under
-// them and an empty line over them when the line over them would join it, or that make the comments
+// Ctrl+/ on lines FROM to TO (not included): the edits that make them a comment, with --- under them
+// and an empty line over them when the line over them would join it, or that make the comments
 // they are in lines again. [{ line, insert } | { line, remove: true }], each at a line of LINES as it is.
 function toggleComment(lines, from, to) {
   const comments = commentsOf(lines);
-  const drawn = new Set();
-  for (let n = from; n < to; n++) if (comments.has(n)) drawn.add(comments.get(n));
-  if (drawn.size) return [...drawn].map(line => ({ line, remove: true }));
+  const marks = new Set();
+  for (let n = from; n < to; n++) if (comments.has(n)) marks.add(comments.get(n));
+  if (marks.size) return [...marks].map(line => ({ line, remove: true }));
   const said = lines.slice(from, to).filter(l => l.trim());
   if (!said.length) return [];
   const margin = text => text.length - text.trimStart().length;
   const least = Math.min(...said.map(margin));
   const indent = said.find(l => margin(l) === least).slice(0, least);
-  const edits = [{ line: to, insert: indent + '─'.repeat(Math.max(3, ...said.map(l => [...l.slice(least).trimEnd()].length))) }];
+  const edits = [{ line: to, insert: indent + '-'.repeat(Math.max(3, ...said.map(l => [...l.slice(least).trimEnd()].length))) }];
   if (from > 0 && lines[from - 1].trim() && margin(lines[from - 1]) >= least) edits.push({ line: from, insert: '' });
   return edits;
 }
@@ -220,7 +207,7 @@ function indexText(file, text, languages = languageNames([text])) {
   const entries = [];
   const lines = text.split(/\r?\n/);
   const argumentName = 'A'; // a word's places, numbered: A0, A1, ...
-  const commentLines = commentsOf(lines); // a line of a comment, or the line drawn under one -> the drawn line
+  const commentLines = commentsOf(lines); // a line of a comment, or its line of marks -> the line of marks
   let inBody = false;
   let inHtml = null;           // the def or field line of the HTML body being read
   let entryBody = null;        // the entry field whose body is being read
@@ -769,7 +756,7 @@ function parseProblems(output) {
   return { file, line: Number(line) - 1, message, fixes: fixes ? fixes.split('|') : [] };
 }
 
-// Where a `use` line goes in a file: after its last `use`, else after what the file is, over ═══.
+// Where a `use` line goes in a file: after its last `use`, else after what the file is, over ===.
 // { line (from 0, the line to insert before), text (what to insert, with its newline) }
 function useInsertion(text, useLine) {
   const lines = text.split('\n');
@@ -777,7 +764,7 @@ function useInsertion(text, useLine) {
   lines.forEach((l, n) => { if (/^use\s/.test(l)) last = n; });
   if (last >= 0) return { line: last + 1, text: useLine + '\n' };
   let n = 0;
-  lines.forEach((l, k) => { if (/^═{3,}\s*$/.test(l)) n = k + 1; });
+  lines.forEach((l, k) => { if (/^={3,}\s*$/.test(l)) n = k + 1; });
   if (n && n < lines.length && !lines[n].trim()) n++;
   return { line: n, text: useLine + (n < lines.length && lines[n].trim() ? '\n\n' : '\n') };
 }
@@ -1814,7 +1801,7 @@ function parsePlan(output) {
 
 // The plan written as a comment at line LINE (from 0) of a file's LINES: the comment it is on, or the one
 // just above it when the line is empty, with an empty line or the end of the file after it: a comment
-// over lines says what they do. { from, to (after its drawn line), indent, plan }, or null.
+// over lines says what they do. { from, to (after its line of marks), indent, plan }, or null.
 function planBlockAt(lines, line) {
   const comments = commentsOf(lines);
   let at = line;
@@ -1822,13 +1809,13 @@ function planBlockAt(lines, line) {
     if ((lines[at] || '').trim() || !comments.has(at - 1)) return null;
     at--;
   }
-  const drawn = comments.get(at);
-  if ((lines[drawn + 1] || '').trim()) return null; // a comment over lines says what they do: the plan is written already, or is not one
-  const indent = /^\s*/.exec(lines[drawn])[0];
-  const said = commentOver(lines, comments, drawn + 1);
+  const marks = comments.get(at);
+  if ((lines[marks + 1] || '').trim()) return null; // a comment over lines says what they do: the plan is written already, or is not one
+  const indent = /^\s*/.exec(lines[marks])[0];
+  const said = commentOver(lines, comments, marks + 1);
   const plan = said.join('\n');
-  if (!plan.trim() || /^\s*Example:/m.test(plan) || /^═/.test(lines[drawn].trim())) return null;
-  return { from: drawn - said.length, to: drawn + 1, indent, plan };
+  if (!plan.trim() || /^\s*Example:/m.test(plan) || /^=/.test(lines[marks].trim())) return null;
+  return { from: marks - said.length, to: marks + 1, indent, plan };
 }
 
 // Where a file shows what a plan can do: over a plan written as a comment after its last line of code,
@@ -1869,10 +1856,10 @@ function withPhrase(step, phrase) {
 function planDraft(steps, { comments = false } = {}) {
   const lines = [], owners = [], uses = [];
   const put = (line, owner) => { lines.push(line); owners.push(owner); };
-  const comment = (indent, said, owner, apart) => { // an empty line over it, and a line drawn under it
+  const comment = (indent, said, owner, apart) => { // an empty line over it, and --- under it
     if (lines.length && lines[lines.length - 1].trim()) put('', owner);
     for (const text of said) put(indent + text, owner);
-    put(indent + '─'.repeat(Math.max(3, ...said.map(text => [...text].length))), owner);
+    put(indent + '-'.repeat(Math.max(3, ...said.map(text => [...text].length))), owner);
     if (apart) put('', owner);
   };
   steps.forEach((step, i) => {
@@ -1955,7 +1942,7 @@ function lineCompletions(found, typed) {
 function writePrompt({ request, file, text, line, index, found, tried = [] }) {
   const out = [
     'You write lines of def-phrase, a language whose words are phrases of plain English. It is not in your training data: use only the phrases listed below, written exactly as listed (a place in CAPITALS takes a value), and nothing from other languages.',
-    'Rules: a file starts with its `use` lines, and a phrase needs the `use` line it is listed under. Text is in double quotes. A question is a line ending in `?` with its lines indented four spaces under it. Parenthesize a phrase inside another when unsure how it groups: a phrase that starts with a word takes all that follows. A comment is plain lines with a line of ─── drawn under them (═══ under what the file is), never at the end of a line; there is no //.',
+    'Rules: a file starts with its `use` lines, and a phrase needs the `use` line it is listed under. Text is in double quotes. A question is a line ending in `?` with its lines indented four spaces under it. Parenthesize a phrase inside another when unsure how it groups: a phrase that starts with a word takes all that follows. A comment is plain lines with a line of --- marks under them (=== under what the file is), never at the end of a line; there is no //.',
     'Answer with only the lines to write at the place marked in the file, in one ```def block, with any `use` lines they need first in the block. No explanation.',
     '', '# Phrases', index.trim(), '',
     `# The file (${file}); the lines go where it says <<< HERE >>>`,
@@ -1980,6 +1967,6 @@ module.exports = {
   indexText, findDefinitions, findEntry, findVariable, findLinks, sourceOf, headerOf, descriptionOf, splitDescription, readableToRegex,
   appFolder, startOf, filesIn, packageWordAt, packageTarget, PACKAGE_HELP, packageWords, packageFolder, programFolder, resolveImport, resolveImports, libraryFiles, packagesFor, packageOf, visibleIndexes, wordAt, phrasesIn, defOrder, orderStarts, structureAt,
   completionsAt, defSnippet, patternParts, importNames, formatText, formatTextWith, bodyLanguageAt,
-  variableNames, variablesIn, languageNames, findLanguage, isComment, DRAWN, commentsOf, commentOver, drawnLineFor, toggleComment, htmlReferenceAt, resolveHtmlReference,
+  variableNames, variablesIn, languageNames, findLanguage, isComment, DRAWN, commentsOf, commentOver, toggleComment, htmlReferenceAt, resolveHtmlReference,
   referencesForPhrase, referencesForVariable, referencesForWord, referencesForHtml,
 };

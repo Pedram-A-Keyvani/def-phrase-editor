@@ -98,9 +98,9 @@ grammar = {
     "name": "def-phrase",
     "scopeName": "source.def",
     "patterns": [
-        # a comment's lines are colored by the extension, which reads the line drawn under them;
-        # the drawn line itself is one here
-        {"match": r"^\s*(?:═{3,}|─{3,})\s*$", "name": "comment.line.drawn.def"},
+        # a comment's lines are colored by the extension, which reads the --- or === under them;
+        # the line of marks itself is one here
+        {"match": r"^\s*(?:={3,}|-{3,})\s*$", "name": "comment.line.marks.def"},
         {"include": "#language-line"},
         *[{"include": f"#{name}-def"} for name in LANGUAGES],
         {"include": "#machine-def"},
