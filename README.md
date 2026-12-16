@@ -96,6 +96,11 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   said, and the steps after it are checked without it. **Write into FILE** writes the steps that are
   ticked, with the `use` lines they need, and the plan as comments if you keep them. It needs
   def-phrase-lib v0.18.0 or later.
+
+  Or write the plan as comments in the file, with an empty line after it, and press **Ctrl+Space** in it
+  (or on the empty line below it): **Write this plan** writes each step's lines under its comment, with
+  the `use` lines they need, and shows them before you take it; **Open this plan in the panel…** opens it
+  in the panel.
 - **Check for updates**: looks for a newer def-phrase extension.
 
 ### Suggestions while typing

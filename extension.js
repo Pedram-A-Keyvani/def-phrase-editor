@@ -606,8 +606,12 @@ function activate(context) {
   // `use` lines it needs. A space asks too, so the list follows the words as they are typed.
   const found = new Map(); // file + line text -> what the finder wrote
   context.subscriptions.push(vscode.languages.registerCompletionItemProvider(selector, {
-    provideCompletionItems: logged('line suggestions', async (document, position, token) => {
+    provideCompletionItems: logged('line suggestions', async (document, position, token, completion) => {
       if (!vscode.workspace.isTrusted || !vscode.workspace.getConfiguration('def-phrase').get('suggestLines', true)) return [];
+      if (completion && completion.triggerKind === vscode.CompletionTriggerKind.Invoke) { // Ctrl+Space in a plan written as comments
+        const items = await planCompletions(document, position, token);
+        if (items) return items;
+      }
       const text = document.lineAt(position.line).text;
       const typed = text.slice(0, position.character).trim();
       // two words at least, and not a comment, a header, a `use` line or a body in another language
@@ -1016,6 +1020,7 @@ vscode.postMessage({});
   })));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writeLine', command('write a line', writeLine)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writeFromPlan', command('write from a plan', writeFromPlan)));
+  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writePlanHere', command('write the plan', writePlanHere)));
 }
 
 // ---- writing a line from words: the compiler's finder writes it as the phrases say it, and a
@@ -1168,19 +1173,55 @@ async function checkPlan(compiler, target, steps, comments) {
   return { statuses, note };
 }
 
+// Ctrl+Space on a plan written as comments: the plan written as lines, each step under its comment, and the
+// plan in the panel. undefined when the cursor is on no plan, so the other suggestions are listed.
+async function planCompletions(document, position, token) {
+  const block = lib.planBlockAt(document.getText().split('\n'), position.line);
+  if (!block) return undefined;
+  const file = document.uri.fsPath;
+  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+  if (!compiler) return undefined;
+  const { output } = await run(compiler, ['plan', '--json', block.plan, file], pathNode.dirname(file));
+  const drafted = lib.planLines(output || '');
+  if (token.isCancellationRequested || !drafted) return undefined;
+  const here = new vscode.Range(position, position); // nothing typed is replaced: the command writes the lines
+  const target = { uri: document.uri.toString(), from: block.from, to: block.to, indent: block.indent };
+  const write = new vscode.CompletionItem(`Write this plan: ${drafted.steps} step${drafted.steps === 1 ? '' : 's'}${drafted.unsaid ? `, ${drafted.unsaid} no phrase says` : ''}`, vscode.CompletionItemKind.Snippet);
+  write.insertText = '', write.range = here, write.filterText = '', write.sortText = '\u0000', write.preselect = true;
+  const adds = drafted.uses.filter(use => !document.getText().split('\n').some(l => l.trim() === use));
+  write.detail = 'def-phrase plan: each step under its comment' + (adds.length ? ' · adds ' + adds.join(', ') : '');
+  write.documentation = new vscode.MarkdownString().appendCodeblock(drafted.lines.join('\n'), 'def-phrase');
+  write.command = { command: 'def-phrase.writePlanHere', title: 'Write this plan', arguments: [{ ...target, lines: drafted.lines }] };
+  const panel = new vscode.CompletionItem('Open this plan in the panel…', vscode.CompletionItemKind.Event);
+  panel.insertText = '', panel.range = here, panel.filterText = '', panel.sortText = '\u0001';
+  panel.detail = 'def-phrase: a card for each step, its lines checked, and other phrases to use';
+  panel.command = { command: 'def-phrase.writeFromPlan', title: 'Write from a plan', arguments: [target] };
+  return [write, panel];
+}
+
+// The lines a plan drafted, in place of the plan: ARGS { uri, from, to, indent, lines }
+async function writePlanHere(args) {
+  const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(args.uri));
+  const made = lib.withLines(document.getText(), args.from, args.to, args.lines, args.indent);
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), made.text);
+  await vscode.workspace.applyEdit(edit);
+}
+
 let planPanel, planTarget;
-async function writeFromPlan() {
+// ARGS: { uri, from, to } of a plan written as comments (from Ctrl+Space); else the selection is the plan
+async function writeFromPlan(args) {
   const editor = vscode.window.activeTextEditor;
-  const document = editor && editor.document;
+  const document = args && args.uri ? await vscode.workspace.openTextDocument(vscode.Uri.parse(args.uri)) : editor && editor.document;
   if (!document || document.languageId !== 'def-phrase') return vscode.window.showInformationMessage('Open a .def file first: the lines are written into it.');
   if (!vscode.workspace.isTrusted) return vscode.window.showInformationMessage('def-phrase: writing from a plan runs the compiler, which needs a trusted workspace.');
   const file = document.uri.fsPath;
   const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
   if (!compiler) return vscode.window.showErrorMessage('def-phrase: the def-phrase compiler was not found. Set `def-phrase.compiler` to it, or put it on your PATH.');
   // where the lines go: in place of the selected lines (a plan written as comments, say), else at the cursor
-  const selection = editor.selection;
+  const selection = args && args.uri ? { start: { line: args.from }, end: { line: args.to, character: 0 }, isEmpty: false } : editor.selection;
   const from = selection.start.line, to = selection.isEmpty ? from : selection.end.line + (selection.end.character ? 1 : 0);
-  const selected = selection.isEmpty ? '' : document.getText(new vscode.Range(from, 0, to, 0)).replace(/\n$/, '');
+  const selected = selection.isEmpty ? '' : document.getText().split('\n').slice(from, to).join('\n');
   const plan = selected.split('\n').map(line => line.replace(/^(\s*)\/\/ ?/, '$1')).join('\n');
   const base = Math.min(...plan.split('\n').filter(l => l.trim()).map(l => /^\s*/.exec(l)[0].length), Infinity);
   planTarget = { uri: document.uri, from, to, indent: selection.isEmpty ? /^\s*/.exec(document.lineAt(from).text)[0] : ' '.repeat(Number.isFinite(base) ? base : 0), compiler };

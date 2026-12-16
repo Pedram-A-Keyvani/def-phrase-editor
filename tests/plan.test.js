@@ -157,3 +157,78 @@ test('Write from a plan: the selected plan is written a step at a time, checked,
   assert.deepEqual(fs.readdirSync(app).sort(), ['a.def', 'package.txt'], 'the tried files are gone');
   assert.deepEqual(logged.filter(line => /plan panel/.test(line)), [], 'nothing failed');
 });
+
+test('the plan at the cursor: the block of comments it is on, or just above it; not the comment over a word', () => {
+  const lines = ['use lib/console', '', '    // ask for a number', '    //   say it', '    // say it twice', '', '// Gives N.', 'def twice N', '    N * 2'];
+  assert.deepEqual(lib.planBlockAt(lines, 3), { from: 2, to: 5, indent: '    ', plan: 'ask for a number\n  say it\nsay it twice' });
+  assert.deepEqual(lib.planBlockAt(lines, 5), lib.planBlockAt(lines, 3), 'the empty line below it');
+  assert.equal(lib.planBlockAt(lines, 0), null);
+  assert.equal(lib.planBlockAt(lines, 1), null);
+  assert.equal(lib.planBlockAt(lines, 6), null, 'what a word does');
+  assert.equal(lib.planBlockAt(['// Adds one.', '// Example: 1 + 1', ''], 0), null);
+  assert.equal(lib.planBlockAt(['// ask for a number', 'ask for number'], 0), null, 'a step written already');
+  assert.equal(lib.planBlockAt(['say 1', '// ask for a number'], 1).plan, 'ask for a number', 'at the end of the file');
+});
+
+test('the lines a plan drafted: its `use` lines, then each step under its comment', () => {
+  const drafted = lib.planLines(JSON.stringify({ draft: 'use lib/math\n\n// say 2 squared\nsay 2 squared\n', uses: ['use lib/math'], steps: [{ found: true }, { found: false }] }));
+  assert.deepEqual(drafted, { lines: ['use lib/math', '// say 2 squared', 'say 2 squared'], steps: 2, unsaid: 1, uses: ['use lib/math'] });
+  assert.equal(lib.planLines('no command'), null);
+});
+
+test('Ctrl+Space on a plan written as comments offers it written as lines, and the panel', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-plan-'));
+  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  const file = path.join(app, 'a.def');
+  let text = 'use lib/languages/def\nuse lib/console\n\n// ask for the height and the weight\n// say the weight divided by the height squared\n\nsay "done"\n';
+  fs.writeFileSync(file, text);
+  const lines = () => text.split('\n');
+  const uri = { fsPath: file, toString: () => file, scheme: 'file' };
+  const document = {
+    uri, fileName: file, languageId: 'def-phrase', isDirty: false, version: 1, get lineCount() { return lines().length; },
+    getText: () => text, lineAt: n => ({ text: lines()[n] }),
+  };
+  class Range { constructor(a, b, c, d) { this.start = a; this.end = b; } }
+  class Position { constructor(line, character) { this.line = line; this.character = character; } }
+  class CompletionItem { constructor(label, kind) { this.label = label; this.kind = kind; } }
+  class MarkdownString { appendCodeblock(code) { this.value = code; return this; } }
+  const anything = () => {
+    const thing = new Proxy(function () {}, { get: (t, key) => key === Symbol.iterator ? [][Symbol.iterator].bind([]) : key === 'then' ? undefined : thing, apply: () => thing, construct: () => thing });
+    return thing;
+  };
+  const deep = object => new Proxy(object, { get: (target, key) => key in target ? target[key] : anything() });
+  const providers = [], commands = {};
+  const stand = deep({
+    Range, Position, CompletionItem, MarkdownString, CompletionItemKind: { Snippet: 27, Event: 22 }, CompletionTriggerKind: { Invoke: 0, TriggerCharacter: 1 },
+    Uri: { parse: () => uri },
+    WorkspaceEdit: class { replace(at, range, made) { this.text = made; } },
+    commands: deep({ registerCommand: (name, run) => { commands[name] = run; return anything(); } }),
+    languages: deep({ registerCompletionItemProvider: (selector, provider, ...characters) => { providers.push({ provider, characters }); return anything(); } }),
+    workspace: deep({
+      isTrusted: true, textDocuments: [document], workspaceFolders: [],
+      getConfiguration: () => ({ get: (key, fallback) => key === 'compiler' ? compiler : key === 'checkForUpdates' ? false : fallback }),
+      findFiles: async () => [], openTextDocument: async () => document,
+      applyEdit: async edit => { text = edit.text; return true; },
+    }),
+    window: deep({ createOutputChannel: () => ({ appendLine: () => {} }), visibleTextEditors: [] }),
+  });
+  const original = Module.prototype.require;
+  Module.prototype.require = function (name) { return name === 'vscode' ? stand : original.apply(this, arguments); };
+  delete require.cache[require.resolve('../extension')];
+  const extension = require('../extension');
+  Module.prototype.require = original;
+  extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
+
+  const typing = providers.find(p => p.characters.includes(' '));
+  const token = { isCancellationRequested: false };
+  assert.deepEqual(await typing.provider.provideCompletionItems(document, new Position(4, 10), token, { triggerKind: 1 }), [], 'typing in a comment asks nothing');
+  const items = await typing.provider.provideCompletionItems(document, new Position(5, 0), token, { triggerKind: 0 });
+  assert.deepEqual(items.map(i => i.label), ['Write this plan: 2 steps', 'Open this plan in the panel…']);
+  assert.equal(items[0].detail, 'def-phrase plan: each step under its comment · adds use lib/math');
+  assert.match(items[0].documentation.value, /say weight \/ height squared/);
+  assert.equal(items[1].command.command, 'def-phrase.writeFromPlan');
+  await commands[items[0].command.command](...items[0].command.arguments);
+  assert.equal(text, 'use lib/languages/def\nuse lib/console\nuse lib/math\n\n// ask for the height and the weight\nask for height\nask for weight\n// say the weight divided by the height squared\nsay weight / height squared\n\nsay "done"\n');
+  // on a line of code, Ctrl+Space lists the other suggestions
+  assert.deepEqual(await typing.provider.provideCompletionItems(document, new Position(10, 3), token, { triggerKind: 0 }), []);
+});

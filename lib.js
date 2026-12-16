@@ -1767,6 +1767,36 @@ function parsePlan(output) {
   });
 }
 
+// The plan written as comments at line LINE (from 0) of a file's LINES: the block of `//` lines it is on, or
+// the one just above it when it is empty, all under the same indent, and with an empty line or the end of
+// the file after it: a comment over lines, a word's header among them, says what they do. { from, to (not included), indent, plan (without the slashes) }, or null.
+function planBlockAt(lines, line) {
+  const comment = n => n >= 0 && n < lines.length && /^\s*\/\//.test(lines[n]);
+  let at = line;
+  if (!comment(at)) {
+    if ((lines[at] || '').trim() || !comment(at - 1)) return null;
+    at--;
+  }
+  const indent = /^\s*/.exec(lines[at])[0];
+  const same = n => comment(n) && /^\s*/.exec(lines[n])[0] === indent;
+  let from = at, to = at + 1;
+  while (same(from - 1)) from--;
+  while (same(to)) to++;
+  if ((lines[to] || '').trim()) return null; // a comment over lines says what they do: the plan is written already, or is not one
+  const plan = lines.slice(from, to).map(l => l.slice(indent.length).replace(/^\/\/ ?/, '')).join('\n');
+  if (!plan.trim() || /^\s*Example:/m.test(plan)) return null;
+  return { from, to, indent, plan };
+}
+
+// The lines `def-phrase plan --json` drafted, to write in place of the plan: its `use` lines, then each
+// step under its comment. null when the output is not a plan.
+function planLines(output) {
+  let plan;
+  try { plan = JSON.parse(output); } catch { return null; }
+  if (!plan || typeof plan.draft !== 'string' || !Array.isArray(plan.steps)) return null;
+  return { lines: plan.draft.split('\n').filter(l => l.trim()), steps: plan.steps.length, unsaid: plan.steps.filter(s => !s.found).length, uses: plan.uses || [] };
+}
+
 // A phrase taken for a step: its words, places in capitals to fill, and the `use` line it needs.
 function withPhrase(step, phrase) {
   return { ...step, text: phrase.phrase, uses: phrase.use ? [phrase.use] : [], found: true, use: true };
@@ -1868,7 +1898,7 @@ function writePrompt({ request, file, text, line, index, found, tried = [] }) {
 module.exports = {
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
   missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt,
-  parsePlan, withPhrase, planDraft, stepOfProblem,
+  parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,
   COMPILER_HELP, compilerWordAt,
