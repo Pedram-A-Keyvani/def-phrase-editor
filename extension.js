@@ -108,7 +108,8 @@ async function underlineAt(document, position, solid, dotted) {
   const shape = document.languageId === 'def-phrase' && current && help.shapeAt(current, position.line, position.character);
   const spans = list => list.map(([start, end]) => new vscode.Range(position.line, start, position.line, end));
   const found = shape || (read && read.solid.length ? read : null); // how the compiler reads it
-  showUnderline(document, found ? spans(found.solid) : solid, found ? spans(found.dotted) : dotted);
+  const words = found && lib.joinedSpans(found.solid, document.lineAt(position.line).text); // its fixed words, one line
+  showUnderline(document, found ? spans(words) : solid, found ? spans(found.dotted) : dotted);
 }
 
 // What help.js says about the place under the cursor, with the indexes it read; or null.

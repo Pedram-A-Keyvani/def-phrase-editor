@@ -2202,7 +2202,20 @@ function remarksOf(lines) {
   return out;
 }
 
+// SPANS ([start, end] in LINE) with those only spaces part joined, so that a phrase's words are one line:
+// `ask for` of `ask for height`
+function joinedSpans(spans, line) {
+  const out = [];
+  for (const [start, end] of [...spans].sort((a, b) => a[0] - b[0])) {
+    const last = out[out.length - 1];
+    if (last && start >= last[1] && !line.slice(last[1], start).trim()) last[1] = Math.max(last[1], end);
+    else out.push([start, end]);
+  }
+  return out;
+}
+
 module.exports = {
+  joinedSpans,
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
   missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, wordPrompt, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,

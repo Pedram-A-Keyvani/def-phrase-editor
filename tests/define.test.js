@@ -84,3 +84,8 @@ test('the steps a written plan left unsaid are found, from the last up, but not 
     { from: 11, to: 14, indent: '', step: 'say it loud' },
     { from: 1, to: 4, indent: '    ', step: 'BMI is "good" if WEIGHT / hight is bigger than 25 otherwise "bad"' }]);
 });
+
+test('a phrase\'s fixed words are underlined as one line, the spaces between them included', () => {
+  assert.deepEqual(lib.joinedSpans([[4, 7], [0, 3]], 'ask for height'), [[0, 7]]);
+  assert.deepEqual(lib.joinedSpans([[0, 3], [6, 17]], 'say a joined with b'), [[0, 3], [6, 17]], 'a place between them');
+});
