@@ -1173,8 +1173,8 @@ async function checkPlan(compiler, target, steps, comments) {
   return { statuses, note };
 }
 
-// Ctrl+Space on a plan written as comments: the plan written as lines, each step under its comment, and the
-// plan in the panel. undefined when the cursor is on no plan, so the other suggestions are listed.
+// Ctrl+Space on a plan written as comments: the plan written as lines in its place (a step no phrase says
+// stays a comment), and the plan in the panel. undefined when the cursor is on no plan, so the other suggestions are listed.
 async function planCompletions(document, position, token) {
   const block = lib.planBlockAt(document.getText().split('\n'), position.line);
   if (!block) return undefined;
@@ -1189,7 +1189,7 @@ async function planCompletions(document, position, token) {
   const write = new vscode.CompletionItem(`Write this plan: ${drafted.steps} step${drafted.steps === 1 ? '' : 's'}${drafted.unsaid ? `, ${drafted.unsaid} no phrase says` : ''}`, vscode.CompletionItemKind.Snippet);
   write.insertText = '', write.range = here, write.filterText = '', write.sortText = '\u0000', write.preselect = true;
   const adds = drafted.uses.filter(use => !document.getText().split('\n').some(l => l.trim() === use));
-  write.detail = 'def-phrase plan: each step under its comment' + (adds.length ? ' · adds ' + adds.join(', ') : '');
+  write.detail = 'def-phrase plan: the lines in place of the plan' + (adds.length ? ' · adds ' + adds.join(', ') : '');
   write.documentation = new vscode.MarkdownString().appendCodeblock(drafted.lines.join('\n'), 'def-phrase');
   write.command = { command: 'def-phrase.writePlanHere', title: 'Write this plan', arguments: [{ ...target, lines: drafted.lines }] };
   const panel = new vscode.CompletionItem('Open this plan in the panel…', vscode.CompletionItemKind.Event);

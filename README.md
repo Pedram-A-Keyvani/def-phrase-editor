@@ -94,13 +94,14 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   lines, which you can change, whether the compiler reads them in the file, and the phrases closest to
   it, each with what it does and an example, to use instead. A step the compiler stops at says what it
   said, and the steps after it are checked without it. **Write into FILE** writes the steps that are
-  ticked, with the `use` lines they need, and the plan as comments if you keep them. It needs
+  ticked, with the `use` lines they need; the lines say what they do, so the plan is kept as comments
+  only if you tick **Keep the plan as comments**. A step no phrase says stays a comment. It needs
   def-phrase-lib v0.18.0 or later.
 
   Or write the plan as comments in the file, with an empty line after it, and press **Ctrl+Space** in it
-  (or on the empty line below it): **Write this plan** writes each step's lines under its comment, with
-  the `use` lines they need, and shows them before you take it; **Open this plan in the panel…** opens it
-  in the panel.
+  (or on the empty line below it): **Write this plan** writes the lines in place of the plan, with the
+  `use` lines they need, and shows them before you take it (a step no phrase says stays a comment, with
+  the phrases closest to it); **Open this plan in the panel…** opens it in the panel.
 - **Check for updates**: looks for a newer def-phrase extension.
 
 ### Suggestions while typing

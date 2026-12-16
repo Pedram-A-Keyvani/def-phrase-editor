@@ -1788,13 +1788,13 @@ function planBlockAt(lines, line) {
   return { from, to, indent, plan };
 }
 
-// The lines `def-phrase plan --json` drafted, to write in place of the plan: its `use` lines, then each
-// step under its comment. null when the output is not a plan.
+// The lines `def-phrase plan --json` drafted, to write in place of the plan: the `use` lines they need,
+// then the lines of each step; a step no phrase says stays a comment. null when the output is not a plan.
 function planLines(output) {
-  let plan;
-  try { plan = JSON.parse(output); } catch { return null; }
-  if (!plan || typeof plan.draft !== 'string' || !Array.isArray(plan.steps)) return null;
-  return { lines: plan.draft.split('\n').filter(l => l.trim()), steps: plan.steps.length, unsaid: plan.steps.filter(s => !s.found).length, uses: plan.uses || [] };
+  const steps = parsePlan(output);
+  if (!steps) return null;
+  const draft = planDraft(steps);
+  return { lines: [...draft.uses, ...draft.lines], steps: steps.length, unsaid: steps.filter(s => !s.found).length, uses: draft.uses };
 }
 
 // A phrase taken for a step: its words, places in capitals to fill, and the `use` line it needs.
@@ -1802,10 +1802,11 @@ function withPhrase(step, phrase) {
   return { ...step, text: phrase.phrase, uses: phrase.use ? [phrase.use] : [], found: true, use: true };
 }
 
-// The lines STEPS make, each under its depth: the step as a comment (with COMMENTS, or when no phrase
-// says it), then its lines; a step not used makes none, and a step set `commented` makes its lines
-// comments. { lines, owners (the step of each line), uses (the `use` lines of those written) }
-function planDraft(steps, { comments = true } = {}) {
+// The lines STEPS make, each under its depth: its lines, which say what they do (and the step as a comment
+// over them with COMMENTS); a step no phrase says, as a comment with the phrases closest to it, which is
+// what is left to write. A step not used makes none, and a step set `commented` makes its lines comments.
+// { lines, owners (the step of each line), uses (the `use` lines of those written) }
+function planDraft(steps, { comments = false } = {}) {
   const lines = [], owners = [], uses = [];
   const put = (line, owner) => { lines.push(line); owners.push(owner); };
   steps.forEach((step, i) => {
@@ -1813,7 +1814,11 @@ function planDraft(steps, { comments = true } = {}) {
     const indent = ' '.repeat(4 * step.depth);
     const written = (step.text || '').split('\n').filter(l => l.trim());
     if (comments || !written.length) put(`${indent}// ${step.step}`, i);
-    if (!written.length) return put(`${indent}// no phrase says this yet`, i);
+    if (!written.length) {
+      put(`${indent}// no phrase says this yet${step.phrases.length ? '; the closest:' : ''}`, i);
+      for (const phrase of step.phrases) put(`${indent}//     ${phrase.phrase.padEnd(32)}${phrase.use ? ' ' + phrase.use : ''}`.trimEnd(), i);
+      return;
+    }
     for (const line of written) put(indent + (step.commented ? '// ' : '') + line, i);
     if (!step.commented) for (const use of step.uses) if (!uses.includes(use)) uses.push(use);
   });

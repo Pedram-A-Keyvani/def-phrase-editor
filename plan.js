@@ -58,7 +58,7 @@ footer { position: fixed; bottom: 0; left: 0; right: 0; padding: 8px 1.5em; back
 <div id="steps"></div>
 <footer>
   <span id="summary" class="hint"></span>
-  <label><input type="checkbox" id="comments" checked> Keep the plan as comments</label>
+  <label><input type="checkbox" id="comments"> Keep the plan as comments</label>
   <button id="insert" class="primary" disabled>Write into ${escapeHtml(file)}</button>
 </footer>
 <script nonce="${nonce}">

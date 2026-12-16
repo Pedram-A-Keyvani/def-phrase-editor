@@ -41,20 +41,25 @@ test('a phrase taken for a step: its words to fill in, and the `use` it needs', 
   assert.equal(taken.found, true);
 });
 
-test('the draft: each step a comment, its lines under its depth, and the `use` lines of those written', () => {
+test('the draft: the lines of each step under its depth, a step no phrase says as a comment, and the `use` lines', () => {
   const steps = lib.parsePlan(output);
-  const draft = lib.planDraft(steps);
+  assert.deepEqual(lib.planDraft(steps).lines, [
+    'ask for number',
+    '// remove it', '// no phrase says this yet; the closest:', '//     remove ITEM from LIST            use lib/lists',
+    '    number > 10?', '        say number',
+  ], 'the lines say what they do: no comment over them');
+  const draft = lib.planDraft(steps, { comments: true });
   assert.deepEqual(draft.lines, [
     '// ask for a number', 'ask for number',
-    '// remove it', '// no phrase says this yet',
+    '// remove it', '// no phrase says this yet; the closest:', '//     remove ITEM from LIST            use lib/lists',
     '    // if it is big, say it', '    number > 10?', '        say number',
   ]);
-  assert.deepEqual(draft.owners, [0, 0, 1, 1, 2, 2, 2]);
+  assert.deepEqual(draft.owners, [0, 0, 1, 1, 1, 2, 2, 2]);
   assert.deepEqual(draft.uses, ['use lib/comparison']);
   // without the plan as comments; a step left out; a step that does not read, as comments
   steps[0].use = false, steps[2].commented = true;
   assert.deepEqual(lib.planDraft(steps, { comments: false }), {
-    lines: ['// remove it', '// no phrase says this yet', '    // number > 10?', '    //     say number'], owners: [1, 1, 2, 2], uses: [],
+    lines: ['// remove it', '// no phrase says this yet; the closest:', '//     remove ITEM from LIST            use lib/lists', '    // number > 10?', '    //     say number'], owners: [1, 1, 1, 2, 2], uses: [],
   });
   assert.equal(lib.stepOfProblem([0, 0, 1], 5, 6), 0);
   assert.equal(lib.stepOfProblem([0, 0, 1], 5, 7), 1);
@@ -170,9 +175,10 @@ test('the plan at the cursor: the block of comments it is on, or just above it; 
   assert.equal(lib.planBlockAt(['say 1', '// ask for a number'], 1).plan, 'ask for a number', 'at the end of the file');
 });
 
-test('the lines a plan drafted: its `use` lines, then each step under its comment', () => {
-  const drafted = lib.planLines(JSON.stringify({ draft: 'use lib/math\n\n// say 2 squared\nsay 2 squared\n', uses: ['use lib/math'], steps: [{ found: true }, { found: false }] }));
-  assert.deepEqual(drafted, { lines: ['use lib/math', '// say 2 squared', 'say 2 squared'], steps: 2, unsaid: 1, uses: ['use lib/math'] });
+test('the lines a plan drafted: the `use` lines they need, then the lines of each step', () => {
+  const drafted = lib.planLines(output);
+  assert.deepEqual(drafted.lines, ['use lib/comparison', 'ask for number', '// remove it', '// no phrase says this yet; the closest:', '//     remove ITEM from LIST            use lib/lists', '    number > 10?', '        say number']);
+  assert.deepEqual([drafted.steps, drafted.unsaid], [3, 1]);
   assert.equal(lib.planLines('no command'), null);
 });
 
@@ -224,11 +230,11 @@ test('Ctrl+Space on a plan written as comments offers it written as lines, and t
   assert.deepEqual(await typing.provider.provideCompletionItems(document, new Position(4, 10), token, { triggerKind: 1 }), [], 'typing in a comment asks nothing');
   const items = await typing.provider.provideCompletionItems(document, new Position(5, 0), token, { triggerKind: 0 });
   assert.deepEqual(items.map(i => i.label), ['Write this plan: 2 steps', 'Open this plan in the panel…']);
-  assert.equal(items[0].detail, 'def-phrase plan: each step under its comment · adds use lib/math');
+  assert.equal(items[0].detail, 'def-phrase plan: the lines in place of the plan · adds use lib/math');
   assert.match(items[0].documentation.value, /say weight \/ height squared/);
   assert.equal(items[1].command.command, 'def-phrase.writeFromPlan');
   await commands[items[0].command.command](...items[0].command.arguments);
-  assert.equal(text, 'use lib/languages/def\nuse lib/console\nuse lib/math\n\n// ask for the height and the weight\nask for height\nask for weight\n// say the weight divided by the height squared\nsay weight / height squared\n\nsay "done"\n');
+  assert.equal(text, 'use lib/languages/def\nuse lib/console\nuse lib/math\n\nask for height\nask for weight\nsay weight / height squared\n\nsay "done"\n');
   // on a line of code, Ctrl+Space lists the other suggestions
-  assert.deepEqual(await typing.provider.provideCompletionItems(document, new Position(10, 3), token, { triggerKind: 0 }), []);
+  assert.deepEqual(await typing.provider.provideCompletionItems(document, new Position(8, 3), token, { triggerKind: 0 }), []);
 });
