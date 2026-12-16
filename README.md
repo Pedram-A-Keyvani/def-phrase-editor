@@ -174,8 +174,8 @@ trusted workspace; setting `def-phrase.suggestLines` turns it off.
   as one.
 - **Describe a def**: on the header of a `def` with no comment over it, or on the empty line over
   it, **Ctrl+Space** offers **Describe this def**: `def-phrase describe` drafts what it does, a line
-  for each of its lines (`N * 2` is said `N times 2`), and writes it over the def with `---` under it.
-  Say why it is there and add an `Example:`. It needs def-phrase-lib v0.21.0 or later; with an older
+  for each of its lines (`N * 2` is said `N times 2`), or the values it gives with an example, and
+  writes it over the def with `---` under it. Say why it is there, and add an `Example:` when it has none. It needs def-phrase-lib v0.21.0 or later; with an older
   one, the item says so.
 - **Colors**, including the C of `machine` and `cshared` bodies, and bodies in another language
   (HTML, CSS, JavaScript, …).

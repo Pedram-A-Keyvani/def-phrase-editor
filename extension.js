@@ -1270,7 +1270,7 @@ async function describeCompletions(document, position, token) {
   item.insertText = '', item.range = here, item.filterText = '', item.sortText = '\u0000', item.preselect = true;
   item.detail = 'def-phrase describe: what it does, a line for each of its lines, as a comment over it';
   item.documentation = new vscode.MarkdownString().appendCodeblock(described.lines.join('\n'), 'def-phrase')
-    .appendMarkdown('\nSay why it is there, and add an `Example:`.');
+    .appendMarkdown('\nSay why it is there, and add an `Example:` when it has none.');
   item.additionalTextEdits = [vscode.TextEdit.insert(new vscode.Position(target.header, 0), (target.apart ? '\n' : '') + described.lines.join('\n') + '\n')];
   return [item];
 }
