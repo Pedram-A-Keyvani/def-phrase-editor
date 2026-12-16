@@ -1,0 +1,52 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const lib = require('../lib');
+
+const reply = [
+  'Here is a word:', '```def', 'use lib/forms', 'use lib/math', 'use lib/comparison', '',
+  'The verdict on a BMI of WEIGHT over HEIGHT: "good" above 25, else "bad".', '---',
+  'def the verdict of WEIGHT and HEIGHT', '    "good" if WEIGHT / HEIGHT > 25 otherwise "bad"', '',
+  'BMI is the verdict of weight and hight', '```',
+].join('\n');
+
+test('a model\'s new word is read as its uses, comment, def and the lines that use it', () => {
+  assert.deepEqual(lib.wordFromReply(reply), {
+    uses: ['use lib/forms', 'use lib/math', 'use lib/comparison'],
+    comment: ['The verdict on a BMI of WEIGHT over HEIGHT: "good" above 25, else "bad".', '---'],
+    def: ['def the verdict of WEIGHT and HEIGHT', '    "good" if WEIGHT / HEIGHT > 25 otherwise "bad"'],
+    lines: ['BMI is the verdict of weight and hight'],
+  });
+  assert.equal(lib.wordFromReply('```def\nsay 1\n```'), null, 'no def');
+  assert.equal(lib.wordFromReply('```def\ndef twice N\n    N * 2\n```'), null, 'no line that uses it');
+});
+
+test('the word goes over the program, with its uses, and the line takes its place', () => {
+  const file = 'use lib/languages/def\nuse lib/console\n\nask for weight\nask for hight\nBMI is "good" if weight / hight is bigger than 25 otherwise is "bad"\nsay BMI\n';
+  const made = lib.withWord(file, 5, 6, lib.wordFromReply(reply));
+  assert.equal(made.phrase, 'the verdict of WEIGHT and HEIGHT');
+  assert.deepEqual(made.text.split('\n'), ['use lib/languages/def', 'use lib/console', 'use lib/forms', 'use lib/math', 'use lib/comparison', '',
+    'The verdict on a BMI of WEIGHT over HEIGHT: "good" above 25, else "bad".', '---',
+    'def the verdict of WEIGHT and HEIGHT', '    "good" if WEIGHT / HEIGHT > 25 otherwise "bad"', '',
+    'ask for weight', 'ask for hight', 'BMI is the verdict of weight and hight', 'say BMI', '']);
+  const prompt = lib.wordPrompt({ written: 'BMI is "good" if x', problem: 'if is not set', file: 'a.def', text: 'say 1\n', line: 1, index: '' });
+  assert.match(prompt, /A new word for what these lines say/);
+  assert.match(prompt, /The compiler said of them: if is not set/);
+  assert.match(prompt, /Answer as said under # Write/);
+  assert.doesNotMatch(prompt, /Answer with only the lines/);
+});
+
+const compiler = path.join(__dirname, '..', '..', 'def-phrase', 'def-phrase');
+const library = path.join(__dirname, '..', '..', 'def-phrase-lib');
+const ready = fs.existsSync(compiler) && fs.existsSync(library);
+
+test('the word it makes reads and runs', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, () => {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-word-'));
+  fs.writeFileSync(path.join(app, 'package.txt'), `needs github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  const file = 'use lib/languages/def\nuse lib/console\n\nask for weight\nask for hight\nBMI is "good" if weight / hight is bigger than 25 otherwise is "bad"\nsay BMI\n';
+  fs.writeFileSync(path.join(app, 'a.def'), lib.withWord(file, 5, 6, lib.wordFromReply(reply)).text);
+  assert.match(execFileSync(compiler, ['run', path.join(app, 'a.def')], { input: '80\n2\n' }).toString(), /good/);
+});

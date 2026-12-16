@@ -88,6 +88,12 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   line that does not read goes back to the model with the error, up to three times. You pick from the
   lines, marked as reading or not, and the one you pick takes the place of the line, with the `use` lines
   it needs. Nothing leaves VS Code but what Copilot is sent, and only when it is signed in.
+- **Make a new word for this line with Copilot**: on a line that does not read, the quick fix or
+  **Ctrl+Space** asks Copilot for a word that does what the line says (`def the verdict of WEIGHT and
+  HEIGHT`, with its comment and body) and the line written with it (`BMI is the verdict of weight and
+  hight`). It is told every phrase, the file and what the compiler said; the compiler checks what it
+  makes, up to three tries, and it is shown before it is written: the word over the program, the `use`
+  lines it needs, and the line in place of yours.
 - **Write from a plan…**: say what the program does in plain words, a step to a sentence or a line, with a
   line indented under the one it is a part of. Select a plan written as a comment first, and it is the plan;
   the lines go in its place, else at the cursor. `def-phrase plan` writes each step as the phrases say it

@@ -1933,14 +1933,65 @@ function defineNewWord(lines, line) {
   const plan = places.length && !/ from /.test(step) ? `${step} from ${places.join(' and ')}` : step;
   const def = [`def ${phrase}`, `    ${plan}`, '    ' + '-'.repeat(Math.max(3, [...plan].length)), ''];
   const out = [...lines.slice(0, from), indent + call, ...lines.slice(marks + 1)];
-  // over the program's first line, and over the comment on it; else over the line that uses it
-  const after = commentsOf(out);
-  let at = out.findIndex((l, n) => l.trim() && !/^\s/.test(l) && !after.has(n) && !/^use\s/.test(l));
-  if (at < 0) at = from;
-  while (at > 0 && after.has(at - 1) && !/^=/.test(out[after.get(at - 1)].trim())) at--;
+  const at = defPlace(out, from);
   if (at > 0 && out[at - 1].trim()) def.unshift('');
   out.splice(at, 0, ...def);
   return { text: out.join('\n'), phrase };
+}
+
+// Where a new def goes in LINES: over the program's first line, and over the comment on it; else at line ELSE.
+function defPlace(lines, otherwise) {
+  const comments = commentsOf(lines);
+  let at = lines.findIndex((l, n) => l.trim() && !/^\s/.test(l) && !comments.has(n) && !/^use\s/.test(l));
+  if (at < 0) at = otherwise;
+  while (at > 0 && comments.has(at - 1) && !/^=/.test(lines[comments.get(at - 1)].trim())) at--;
+  return at;
+}
+
+// What a model is asked for a new word that does what WRITTEN, the lines at line LINE of the file's TEXT,
+// say: the word with its comment, and the lines that use it. PROBLEM: what the compiler said of them.
+function wordPrompt({ written, problem, file, text, line, index, tried = [] }) {
+  const request = [
+    'A new word for what these lines say, and the lines written with it:', '```def', ...written.split('\n'), '```',
+    problem ? `The compiler said of them: ${problem}` : '',
+    'Answer in one ```def block with: the `use` lines the word and the lines need; a comment of one sentence saying what the word gives or does, with a line of --- as long as it under it; the word as `def PHRASE`, a short phrase of plain words, its places in CAPITALS for the values it is given, with its body indented four spaces under it and its last line the value it gives; an empty line; then the lines to write at <<< HERE >>>, which use the new word with the names of the file.',
+    'Keep what the lines mean, and the names as the file spells them.',
+  ].filter(Boolean).join('\n');
+  return writePrompt({ request, file, text, line, index, found: [], tried, answer: 'Answer as said under # Write, in one ```def block. No explanation.' });
+}
+
+// A model's answer to wordPrompt: { uses, comment, def: its line and body, lines: those that use it }, or null.
+function wordFromReply(reply) {
+  const lines = linesFromReply(reply);
+  const header = lines.findIndex(l => /^def\s+\S/.test(l));
+  if (header < 0) return null;
+  let end = header + 1;
+  while (end < lines.length && (!lines[end].trim() || /^\s/.test(lines[end]))) end++;
+  const def = lines.slice(header, end);
+  while (def.length && !def.at(-1).trim()) def.pop();
+  const before = lines.slice(0, header), uses = before.filter(l => /^use\s+\S/.test(l));
+  let from = before.length;
+  while (from > 0 && before[from - 1].trim() && !/^use\s/.test(before[from - 1])) from--;
+  const comment = before.slice(from);
+  const rest = lines.slice(end);
+  const use = rest.filter(l => /^use\s+\S/.test(l));
+  const after = rest.filter(l => !/^use\s+\S/.test(l));
+  while (after.length && !after[0].trim()) after.shift();
+  while (after.length && !after.at(-1).trim()) after.pop();
+  if (def.length < 2 || !after.length) return null;
+  return { uses: [...uses, ...use], comment, def, lines: after };
+}
+
+// The file TEXT with lines from..to (from 0, `to` not included) replaced by WORD's lines under INDENT,
+// its `use` lines among the file's, and its def with the comment over the program. { text, phrase }
+function withWord(text, from, to, word, indent = '') {
+  const made = withLines(text, from, to, word.lines, indent, word.uses);
+  const rows = made.text.split('\n');
+  const at = defPlace(rows, made.first);
+  const block = [...word.comment, ...word.def, ''];
+  if (at > 0 && rows[at - 1].trim()) block.unshift('');
+  rows.splice(at, 0, ...block);
+  return { text: rows.join('\n'), phrase: word.def[0].replace(/^def\s+/, '').trim() };
 }
 
 // What `def-phrase plan` is given for PLAN written at line LINE of LINES: in the body of a def, the def's
@@ -2026,11 +2077,11 @@ function lineCompletions(found, typed) {
 // What a model is asked: how def-phrase is written, every phrase there is, the file, what the finder
 // wrote, and what to write. BEFORE: the lines as written and what the compiler said of them;
 // TRIED: earlier answers and what the compiler said of each.
-function writePrompt({ request, file, text, line, index, found, tried = [], before = null }) {
+function writePrompt({ request, file, text, line, index, found, tried = [], before = null, answer = '' }) {
   const out = [
     'You write lines of def-phrase, a language whose words are phrases of plain English. It is not in your training data: use only the phrases listed below, written exactly as listed (a place in CAPITALS takes a value), and nothing from other languages.',
     'Rules: a file starts with its `use` lines, and a phrase needs the `use` line it is listed under. Text is in double quotes. A question is a line ending in `?` with its lines indented four spaces under it. Parenthesize a phrase inside another when unsure how it groups: a phrase that starts with a word takes all that follows. A comment is plain lines with a line of --- marks under them (=== under what the file is), never at the end of a line; there is no //.',
-    'Answer with only the lines to write at the place marked in the file, in one ```def block, with any `use` lines they need first in the block. No explanation.',
+    answer || 'Answer with only the lines to write at the place marked in the file, in one ```def block, with any `use` lines they need first in the block. No explanation.',
     '', '# Phrases', index.trim(), '',
     `# The file (${file}); the lines go where it says <<< HERE >>>`,
     '```def', ...text.split('\n').map((l, n) => (n === line ? '<<< HERE >>>' : l)), '```',
@@ -2066,7 +2117,7 @@ function bodyFromReply(reply, phrase) {
 
 module.exports = {
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, bodyFromReply,
+  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, bodyFromReply, wordPrompt, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,

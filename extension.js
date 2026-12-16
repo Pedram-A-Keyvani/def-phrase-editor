@@ -609,7 +609,7 @@ function activate(context) {
     provideCompletionItems: logged('line suggestions', async (document, position, token, completion) => {
       if (!vscode.workspace.isTrusted || !vscode.workspace.getConfiguration('def-phrase').get('suggestLines', true)) return [];
       if (completion && completion.triggerKind === vscode.CompletionTriggerKind.Invoke) { // Ctrl+Space in a plan written as comments, or over a def
-        const items = [...defineCompletions(document, position), ...(await describeCompletions(document, position, token) || []), ...(await planCompletions(document, position, token) || [])];
+        const items = [...defineCompletions(document, position), ...wordCompletions(document, position), ...(await describeCompletions(document, position, token) || []), ...(await planCompletions(document, position, token) || [])];
         if (items.length) return items;
       }
       const text = document.lineAt(position.line).text;
@@ -751,6 +751,10 @@ function watchProblems(context) {
         }
         for (const diagnostic of actions.diagnostics) {
           if (diagnostic.source !== 'def-phrase' || /is not installed/.test(diagnostic.message)) continue;
+          const word = new vscode.CodeAction('Make a new word for this line with Copilot…', vscode.CodeActionKind.QuickFix);
+          word.diagnostics = [diagnostic];
+          word.command = { command: 'def-phrase.makeWord', title: 'Make a new word for this line with Copilot…', arguments: [{ uri: document.uri.toString(), line: diagnostic.range.start.line, problem: diagnostic.message }] };
+          out.push(word);
           const write = new vscode.CodeAction('Write this line another way (with Copilot, when signed in)…', vscode.CodeActionKind.QuickFix);
           write.diagnostics = [diagnostic];
           write.command = { command: 'def-phrase.writeLine', title: 'Write this line another way…', arguments: [{ uri: document.uri.toString(), line: diagnostic.range.start.line, problem: diagnostic.message }] };
@@ -1023,6 +1027,7 @@ vscode.postMessage({});
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writePlanHere', command('write the plan', writePlanHere)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writePlanBlock', command('write the plan', writePlanBlock)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.defineWord', command('define the word', defineWord)));
+  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.makeWord', command('make a word', makeWord)));
   // a comment is plain lines with --- under them: Ctrl+/ puts it there, or takes it away
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.toggleComment', command('comment the lines', async () => {
     const editor = vscode.window.activeTextEditor;
@@ -1250,6 +1255,71 @@ function defineCompletions(document, position) {
   item.documentation = new vscode.MarkdownString('With Copilot signed in, it writes the body too, and the compiler checks it. Else, write in its body how it is worked out, in words (`the weight divided by the height squared`), and **Ctrl+Space** there writes its lines.');
   item.command = { command: 'def-phrase.defineWord', title: 'Define it', arguments: [{ uri: document.uri.toString(), text: made.text, phrase: made.phrase }] };
   return [item];
+}
+
+// Ctrl+Space on a line the compiler does not read: make a new word for it, as the quick fix does
+function wordCompletions(document, position) {
+  const problem = vscode.languages.getDiagnostics(document.uri)
+    .find(d => d.source === 'def-phrase' && d.range.start.line === position.line && !/is not installed/.test(d.message));
+  if (!problem || !document.lineAt(position.line).text.trim()) return [];
+  const item = new vscode.CompletionItem('Make a new word for this line with Copilot', vscode.CompletionItemKind.Snippet);
+  item.insertText = '', item.range = new vscode.Range(position, position), item.filterText = '', item.sortText = '\u0000', item.preselect = true;
+  item.detail = 'def-phrase: a def for what the line says, over the program, and the line written with it';
+  item.documentation = new vscode.MarkdownString(`The compiler says: ${problem.message}\n\nCopilot is told every phrase, the file and this; the compiler checks what it makes, and it is shown before it is written.`);
+  item.command = { command: 'def-phrase.makeWord', title: 'Make a new word', arguments: [{ uri: document.uri.toString(), line: position.line, problem: problem.message }] };
+  return [item];
+}
+
+// ARGS: { uri, line, problem } from a quick fix on a line that does not read: the language model of VS Code
+// (GitHub Copilot's) makes a word for what it says, with its comment, over the program, and writes the line
+// with it. The compiler checks them, up to three tries with what it said; they are shown before they are written.
+async function makeWord(args) {
+  const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(args.uri));
+  if (!vscode.workspace.isTrusted) return vscode.window.showInformationMessage('def-phrase: making a word runs the compiler, which needs a trusted workspace.');
+  const file = document.uri.fsPath, folder = pathNode.dirname(file);
+  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+  if (!compiler) return vscode.window.showErrorMessage('def-phrase: the def-phrase compiler was not found. Set `def-phrase.compiler` to it, or put it on your PATH.');
+  const models = vscode.lm && vscode.lm.selectChatModels ? await vscode.lm.selectChatModels({ vendor: 'copilot' }).then(m => m, () => []) : [];
+  if (!models.length) return vscode.window.showInformationMessage('def-phrase: making a word needs GitHub Copilot, signed in. Without it, write what the line does as a comment and Ctrl+Space there: a step no phrase says gets a new word to define.');
+  const name = models[0].name || 'Copilot';
+  const from = args.line, to = args.line + 1;
+  const written = document.lineAt(from).text, indent = /^\s*/.exec(written)[0];
+  const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-phrase: ${name} makes a word for the line`, cancellable: true }, async (progress, token) => {
+    const index = (await run(compiler, ['index', file], folder)).output || '';
+    const text = document.getText().split('\n');
+    text.splice(from, 1, indent);
+    const tried = [];
+    let error = '';
+    for (let attempt = 0; attempt < 3 && !token.isCancellationRequested; attempt++) {
+      let reply;
+      try {
+        reply = await askModel(models[0], lib.wordPrompt({ written: written.trim(), problem: args.problem, file: pathNode.basename(file), text: text.join('\n'), line: from, index, tried }), token);
+      } catch (failed) {
+        log.appendLine(`the language model: ${failed && failed.message || failed}`);
+        return { error: 'it gave no answer' };
+      }
+      const word = lib.wordFromReply(reply);
+      if (!word) {
+        error = 'it wrote no `def` with lines that use it';
+        tried.push({ lines: lib.linesFromReply(reply), error });
+        continue;
+      }
+      const made = lib.withWord(document.getText(), from, to, word, indent);
+      const problem = await problemWith(compiler, file, made.text);
+      if (!problem) return { word, made };
+      error = problem.message;
+      tried.push({ lines: [...word.uses, ...word.comment, ...word.def, '', ...word.lines], error });
+    }
+    return { error };
+  });
+  if (!done) return;
+  if (!done.made) return vscode.window.showInformationMessage(`def-phrase: ${name}'s word for the line does not read${done.error ? ` (${done.error})` : ''}. "Write this line another way…" asks it for the line alone.`);
+  const shown = [...done.word.comment, ...done.word.def, '', ...done.word.lines].join('\n');
+  const picked = await vscode.window.showInformationMessage(`${name} made a new word for the line, and the compiler reads it:`, { modal: true, detail: shown }, 'Write it');
+  if (picked !== 'Write it') return;
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), done.made.text);
+  await vscode.workspace.applyEdit(edit);
 }
 
 // A new word written over the program (ARGS: { uri, text, phrase }), then its body by the language model of
