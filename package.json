@@ -2,7 +2,7 @@
   "name": "def-phrase",
   "displayName": "def-phrase",
   "description": "The def-phrase language: edit .def programs and TOML configuration, with IntelliSense for library and settings files",
-  "version": "0.99.2",
+  "version": "0.99.3",
   "publisher": "def-phrase",
   "license": "MIT",
   "engines": {

@@ -102,7 +102,12 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   after it, and press **Ctrl+Space** in it
   (or on the empty line below it): **Write this plan** writes the lines in place of the plan, with the
   `use` lines they need, and shows them before you take it (a step no phrase says stays a comment, with
-  the phrases closest to it); **Open this plan in the panel…** opens it in the panel.
+  the phrases closest to it); **Open this plan in the panel…** opens it in the panel. The plan can be
+  said as you would say it (`I give two inputs, one is the height and the other one is the weight, and
+  I want you to calculate the BMI`). For a step no phrase says, it proposes a new word and the line that
+  uses it: **Ctrl+Space** on its `def` line, **Define**, writes the def over the program and the line in
+  place of the comment. Say in its body how it is worked out, in words, and **Ctrl+Space** there writes
+  its lines, with the def's places (`WEIGHT / HEIGHT squared`). This needs def-phrase-lib v0.22.0 or later.
 
   The plan is easy to find: a file with only its `use` lines shows **Write from a plan…** over its first
   empty line, a plan written as a comment at the end of a file shows **Write this plan** and **Open in the

@@ -609,7 +609,7 @@ function activate(context) {
     provideCompletionItems: logged('line suggestions', async (document, position, token, completion) => {
       if (!vscode.workspace.isTrusted || !vscode.workspace.getConfiguration('def-phrase').get('suggestLines', true)) return [];
       if (completion && completion.triggerKind === vscode.CompletionTriggerKind.Invoke) { // Ctrl+Space in a plan written as comments, or over a def
-        const items = [...(await describeCompletions(document, position, token) || []), ...(await planCompletions(document, position, token) || [])];
+        const items = [...defineCompletions(document, position), ...(await describeCompletions(document, position, token) || []), ...(await planCompletions(document, position, token) || [])];
         if (items.length) return items;
       }
       const text = document.lineAt(position.line).text;
@@ -1022,6 +1022,7 @@ vscode.postMessage({});
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writeFromPlan', command('write from a plan', writeFromPlan)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writePlanHere', command('write the plan', writePlanHere)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writePlanBlock', command('write the plan', writePlanBlock)));
+  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writeText', command('define the word', writeText)));
   // a comment is plain lines with --- under them: Ctrl+/ puts it there, or takes it away
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.toggleComment', command('comment the lines', async () => {
     const editor = vscode.window.activeTextEditor;
@@ -1218,8 +1219,9 @@ async function planCompletions(document, position, token) {
   const file = document.uri.fsPath;
   const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
   if (!compiler) return undefined;
-  const { output } = await run(compiler, ['plan', '--json', block.plan, file], pathNode.dirname(file));
-  const drafted = lib.planLines(output || '');
+  const asked = lib.planOfBody(document.getText().split('\n'), block.from, block.plan);
+  const { output } = await planOn(compiler, file, asked);
+  const drafted = lib.planLines(output || '', asked.inDef);
   if (token.isCancellationRequested || !drafted) return undefined;
   const here = new vscode.Range(position, position); // nothing typed is replaced: the command writes the lines
   const target = { uri: document.uri.toString(), from: block.from, to: block.to, indent: block.indent };
@@ -1234,6 +1236,27 @@ async function planCompletions(document, position, token) {
   panel.detail = 'def-phrase: a card for each step, its lines checked, and other phrases to use';
   panel.command = { command: 'def-phrase.writeFromPlan', title: 'Write from a plan', arguments: [target] };
   return [write, panel];
+}
+
+// Ctrl+Space on a new word a plan proposed, the `def PHRASE` line in the comment of a step no phrase says:
+// the def written over the program, the step its body to say how, and the line that uses it in place of the comment.
+function defineCompletions(document, position) {
+  const made = lib.defineNewWord(document.getText().split('\n'), position.line);
+  if (!made) return [];
+  const item = new vscode.CompletionItem(`Define ${made.phrase}`, vscode.CompletionItemKind.Snippet);
+  item.insertText = '', item.range = new vscode.Range(position, position), item.filterText = '', item.sortText = '\u0000', item.preselect = true;
+  item.detail = 'def-phrase: the def over the program, and its line in place of this comment';
+  item.documentation = new vscode.MarkdownString('Write in its body how it is worked out, in words (`the weight divided by the height squared`), and **Ctrl+Space** there writes its lines.');
+  item.command = { command: 'def-phrase.writeText', title: 'Define it', arguments: [{ uri: document.uri.toString(), text: made.text }] };
+  return [item];
+}
+
+// The file at ARGS.uri as ARGS.text: one edit, undone at once
+async function writeText(args) {
+  const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(args.uri));
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), args.text);
+  await vscode.workspace.applyEdit(edit);
 }
 
 // Ctrl+Space on the header of a def with no comment, or on the empty line over it: what `def-phrase
@@ -1275,6 +1298,18 @@ async function describeCompletions(document, position, token) {
   return [item];
 }
 
+// `def-phrase plan --json` of ASKED (lib.planOfBody) beside FILE: the file read as ASKED has it, saved or not
+async function planOn(compiler, file, asked) {
+  const folder = pathNode.dirname(file);
+  const trial = pathNode.join(folder, `.${pathNode.basename(file, '.def')}-plan-${process.pid}.def`);
+  fsNode.writeFileSync(trial, asked.file);
+  try {
+    return await run(compiler, ['plan', '--json', asked.text, trial], folder);
+  } finally {
+    try { fsNode.unlinkSync(trial); } catch { /* gone already */ }
+  }
+}
+
 // A plan written as comments, written as lines in its place: ARGS { uri, from, to, indent }
 async function writePlanBlock(args) {
   const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(args.uri));
@@ -1285,9 +1320,10 @@ async function writePlanBlock(args) {
   const block = lib.planBlockAt(document.getText().split('\n'), args.from);
   if (!block) return vscode.window.showInformationMessage('def-phrase: there is no plan here any more.');
   if (document.isDirty) await document.save();
+  const asked = lib.planOfBody(document.getText().split('\n'), block.from, block.plan);
   const { output, errors } = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'def-phrase: writing the plan' },
-    () => run(compiler, ['plan', '--json', block.plan, file], pathNode.dirname(file)));
-  const drafted = lib.planLines(output || '');
+    () => planOn(compiler, file, asked));
+  const drafted = lib.planLines(output || '', asked.inDef);
   if (!drafted) return vscode.window.showErrorMessage(/no command `def-phrase plan`/.test(`${errors}${output}`)
     ? 'def-phrase: this library has no `def-phrase plan`: it came with def-phrase-lib v0.18.0.' : `def-phrase plan said: ${(errors || output || '').trim()}`);
   await writePlanHere({ uri: args.uri, from: block.from, to: block.to, indent: block.indent, lines: drafted.lines });

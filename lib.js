@@ -1803,6 +1803,7 @@ function parsePlan(output) {
       uses: step.found ? uses : [],
       guess: step.found ? '' : lines.map(l => l.line).join('\n'),
       left: step.left || [], phrases: step.phrases || [], use: true,
+      said: step.said || '', define: step.define || '', lineFor: step.line_for || '',
     };
   });
 }
@@ -1845,9 +1846,10 @@ function planLenses(lines) {
 
 // The lines `def-phrase plan --json` drafted, to write in place of the plan: the `use` lines they need,
 // then the lines of each step; a step no phrase says stays a comment. null when the output is not a plan.
-function planLines(output) {
-  const steps = parsePlan(output);
+function planLines(output, inDef = false) {
+  let steps = parsePlan(output);
   if (!steps) return null;
+  if (inDef) steps = steps.slice(1).map(step => ({ ...step, depth: Math.max(0, step.depth - 1) })); // without the def's own line
   const draft = planDraft(steps);
   return { lines: [...draft.uses, ...draft.lines], steps: steps.length, unsaid: steps.filter(s => !s.found).length, uses: draft.uses };
 }
@@ -1898,7 +1900,9 @@ function planDraft(steps, { comments = false } = {}) {
     const written = (step.text || '').split('\n').filter(l => l.trim());
     if (!written.length) {
       const closest = step.phrases.map(p => '    ' + (p.use ? `${p.phrase.padEnd(32)} ${p.use}` : p.phrase));
-      comment(indent, [step.step, `no phrase says this yet${step.phrases.length ? '; the closest:' : ''}`, ...closest], i, true);
+      const said = step.said || `no phrase says this yet${step.define ? '; a new word for it, and its line:' : step.phrases.length ? '; the closest:' : ''}`;
+      const word = step.define ? [`    def ${step.define}`, `    ${step.lineFor}`, ...(closest.length ? ['or the closest:'] : [])] : [];
+      comment(indent, [step.step, said, ...word, ...closest], i, true);
       return;
     }
     if (step.commented) { comment(indent, written, i, true); return; }
@@ -1908,6 +1912,58 @@ function planDraft(steps, { comments = false } = {}) {
   });
   while (lines.length && !lines[lines.length - 1].trim()) lines.pop(), owners.pop();
   return { lines, owners, uses };
+}
+
+// A new word a plan proposed, at line LINE (from 0) of LINES: the `    def PHRASE` line of the comment of a
+// step no phrase says, with the line that uses it under it. The file with the def written over the
+// program's first line, its body the step as a plan to say how (Ctrl+Space there writes its lines), and
+// the line in place of the comment: { text, phrase }, or null when LINE is no such line.
+function defineNewWord(lines, line) {
+  const comments = commentsOf(lines);
+  const said = /^(\s*)def (\S.*)$/.exec(lines[line] || '');
+  if (!said || !comments.has(line) || !said[1]) return null;
+  const marks = comments.get(line);
+  const call = (lines[line + 1] || '').trim();
+  if (!call || comments.get(line + 1) !== marks || line + 1 === marks) return null;
+  let from = marks;
+  while (from > 0 && comments.get(from - 1) === marks) from--;
+  const indent = /^\s*/.exec(lines[marks])[0];
+  const phrase = said[2].trim(), step = lines[from].trim();
+  const places = phrase.split(/\s+/).filter(w => /^[A-Z][A-Z0-9_]*$/.test(w));
+  const plan = places.length && !/ from /.test(step) ? `${step} from ${places.join(' and ')}` : step;
+  const def = [`def ${phrase}`, `    ${plan}`, '    ' + '-'.repeat(Math.max(3, [...plan].length)), ''];
+  const out = [...lines.slice(0, from), indent + call, ...lines.slice(marks + 1)];
+  // over the program's first line, and over the comment on it; else over the line that uses it
+  const after = commentsOf(out);
+  let at = out.findIndex((l, n) => l.trim() && !/^\s/.test(l) && !after.has(n) && !/^use\s/.test(l));
+  if (at < 0) at = from;
+  while (at > 0 && after.has(at - 1) && !/^=/.test(out[after.get(at - 1)].trim())) at--;
+  if (at > 0 && out[at - 1].trim()) def.unshift('');
+  out.splice(at, 0, ...def);
+  return { text: out.join('\n'), phrase };
+}
+
+// What `def-phrase plan` is given for PLAN written at line LINE of LINES: in the body of a def, the def's
+// line with the plan under it, so that the plan knows its places, and the file to read without that def,
+// which cannot be read while its body is a plan; { text, inDef, file (its text) }.
+function planOfBody(lines, line, plan) {
+  const header = defAround(lines, line);
+  if (!header) return { text: plan, inDef: false, file: lines.join('\n') };
+  let at = line;
+  while (lines[at] !== header) at--;
+  let end = at + 1;
+  while (end < lines.length && (!lines[end].trim() || /^\s/.test(lines[end]))) end++;
+  const file = [...lines.slice(0, at), ...lines.slice(end)].join('\n');
+  return { text: header + '\n' + plan.split('\n').map(l => '    ' + l).join('\n'), inDef: true, file };
+}
+
+// The header of the def whose body has line LINE (from 0) of LINES: its text, or '' when it is in none.
+function defAround(lines, line) {
+  for (let n = line; n >= 0; n--) {
+    if (!lines[n].trim() || /^\s/.test(lines[n])) continue;
+    return /^(naming\s+)?def(\[[^\]]*\])?\s/.test(lines[n]) && n < line ? lines[n] : '';
+  }
+  return '';
 }
 
 // The step a problem is in, when the draft starts on line FIRST of the file: its index, else -1 (the
@@ -1989,7 +2045,7 @@ function writePrompt({ request, file, text, line, index, found, tried = [] }) {
 module.exports = {
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
   missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt,
-  parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines,
+  parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,
   COMPILER_HELP, compilerWordAt,
