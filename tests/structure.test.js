@@ -1,0 +1,22 @@
+// What a hover underlines when the compiler cannot read the file: node --test tests/structure.test.js
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const lib = require('../lib');
+
+const text = ['def say VALUE', '    VALUE', 'def A - B', '    A', 'def A + B', '    A', 'def NUMBER squared', '    NUMBER',
+  'def square root of NUMBER', '    NUMBER'].join('\n');
+const index = lib.indexText('/nowhere/a.def', text);
+const order = lib.defOrder(['/nowhere/a.def'], [index]);
+const marked = (line, column) => {
+  const shape = lib.structureAt(line, column, [index], order);
+  const mark = (spans, ch) => { const out = Array(line.length).fill(' '); for (const [a, b] of spans) for (let i = a; i < b; i++) out[i] = ch; return out.join('').trimEnd(); };
+  return [mark(shape.keywords, '-'), mark(shape.parts, '_')];
+};
+
+test('a value in brackets is the whole value of the phrase next to it, and the brackets around a phrase end its values', () => {
+  const line = '    square root of ((X2 - X1) squared + (Y2 - Y1) squared)';
+  assert.deepEqual(marked(line, 51), [' '.repeat(50) + '-------', ' '.repeat(40) + '_'.repeat(10)]);
+  assert.deepEqual(marked(line, 30), [' '.repeat(30) + '-------', ' '.repeat(20) + '_'.repeat(10)]);
+  assert.deepEqual(marked('say (a + b) squared', 13), [' '.repeat(12) + '-------', ' '.repeat(4) + '_'.repeat(8)]);
+});

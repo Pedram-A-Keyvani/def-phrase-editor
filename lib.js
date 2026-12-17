@@ -439,6 +439,20 @@ function wrapsOnLine(def, start, end, line, inner) {
 // The use of a def under the cursor: its fixed words and the parts that fill its
 // arguments (with the spaces between them), as [start, end] pairs. An argument at the start or end of the pattern
 // stops at the first phrase that binds looser, like the compiler reads the line.
+// For each place in LINE, how many brackets `(` are open there, not counting those in texts
+function bracketDepths(line) {
+  const out = [];
+  let depth = 0, quoted = false;
+  for (let i = 0; i <= line.length; i++) {
+    const c = line[i];
+    if (c === ')' && !quoted) depth = Math.max(0, depth - 1);
+    out.push(depth);
+    if (c === '"') quoted = !quoted;
+    else if (c === '(' && !quoted) depth++;
+  }
+  return out;
+}
+
 function structureAt(line, column, indexes, order) {
   const hit = findDefinitions(line, column, indexes)[0];
   if (!hit) return null;
@@ -456,18 +470,23 @@ function structureAt(line, column, indexes, order) {
   // a phrase stops an argument at the start or end if it binds looser: it wraps this use of the
   // def, or it comes earlier in the order and this def doesn't wrap it
   const [from0, to0] = [keywords[0][0], keywords[keywords.length - 1][1]];
-  const stops = allPhrases(line, indexes).filter(p => !own(p) && (wrapsOnLine(p.def, from0, to0, line, hit.def) ||
+  // only a phrase in the same brackets stops it, and the brackets around it stop it too
+  const depth = bracketDepths(line), level = depth[from0];
+  const stops = allPhrases(line, indexes).filter(p => !own(p) && depth[p.start] === level && (wrapsOnLine(p.def, from0, to0, line, hit.def) ||
     (looser(p.def, hit.def, order) && !wrapsOnLine(hit.def, p.start, p.end, line, p.def))));
   const first = keywords[0][0];
   const last = keywords[keywords.length - 1][1];
+  let open = first, close = last; // the brackets around the phrase
+  while (open > 0 && !(line[open - 1] === '(' && depth[open - 1] === level - 1)) open--;
+  while (close < line.length && !(line[close] === ')' && depth[close] === level - 1)) close++;
   if (hit.def.leadingArgument) {
     const before = stops.filter(p => p.end <= first).map(p => p.end);
-    const start = Math.max(line.search(/\S/), ...before);
+    const start = Math.max(line.search(/\S/), open, ...before);
     add(line[start] === '`' ? start + 1 : start, first);
   }
   if (hit.def.trailingArgument) {
     const after = stops.filter(p => p.start >= last).map(p => p.start);
-    let end = Math.min(line.trimEnd().length, ...after);
+    let end = Math.min(line.trimEnd().length, close, ...after);
     if (line[end - 1] === '`') end--;
     add(last, end);
   }
