@@ -2,7 +2,7 @@
   "name": "def-phrase",
   "displayName": "def-phrase",
   "description": "The def-phrase language: edit .def programs and TOML configuration, with IntelliSense for library and settings files",
-  "version": "0.99.29",
+  "version": "0.99.30",
   "publisher": "def-phrase",
   "license": "MIT",
   "engines": {
@@ -526,6 +526,11 @@
     },
     "commands": [
       {
+        "command": "def-phrase.makeWordForPart",
+        "title": "Make a word for the selection with Copilot…",
+        "category": "def-phrase"
+      },
+      {
         "command": "def-phrase.addSkills",
         "title": "Add the skills to this folder",
         "category": "def-phrase"
@@ -658,6 +663,11 @@
           "command": "def-phrase.writeLine",
           "when": "resourceLangId == def-phrase",
           "group": "1_modification@2"
+        },
+        {
+          "command": "def-phrase.makeWordForPart",
+          "when": "resourceLangId == def-phrase && editorHasSelection",
+          "group": "1_modification@3"
         }
       ],
       "editor/title/run": [
@@ -668,6 +678,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "def-phrase.makeWordForPart",
+          "when": "resourceLangId == def-phrase && editorHasSelection"
+        },
         {
           "command": "def-phrase.run",
           "when": "resourceLangId == def-phrase"

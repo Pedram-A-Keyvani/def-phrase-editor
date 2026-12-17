@@ -768,9 +768,14 @@ function watchProblems(context) {
           write.command = { command: 'def-phrase.writeLine', title: 'Write this line another way…', arguments: [{ uri: document.uri.toString(), line: diagnostic.range.start.line, problem: diagnostic.message }] };
           out.push(write);
         }
+        if (!range.isEmpty && range.start.line === range.end.line && document.getText(range).trim()) { // a part selected: a word for it
+          const part = new vscode.CodeAction(`Make a word for \`${document.getText(range).trim()}\` with Copilot…`, vscode.CodeActionKind.RefactorRewrite);
+          part.command = { command: 'def-phrase.makeWordForPart', title: 'Make a word for the selection with Copilot…', arguments: [{ uri: document.uri.toString(), line: range.start.line, start: range.start.character, end: range.end.character }] };
+          out.push(part);
+        }
         return out;
       },
-    }, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
+    }, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix, vscode.CodeActionKind.RefactorRewrite] }),
     vscode.commands.registerCommand('def-phrase.installAndCheck', command('install packages', async (uri, folder) => {
       const document = vscode.workspace.textDocuments.find(d => d.uri.toString() === uri);
       const file = document ? document.uri.fsPath : folder;
@@ -1038,6 +1043,7 @@ vscode.postMessage({});
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writePlanBlock', command('write the plan', writePlanBlock)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.defineWord', command('define the word', defineWord)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.makeWord', command('make a word', makeWord)));
+  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.makeWordForPart', command('make a word', args => makeWord(args))));
   // a comment is plain lines with --- under them: Ctrl+/ puts it there, or takes it away
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.toggleComment', command('comment the lines', async () => {
     const editor = vscode.window.activeTextEditor;
@@ -1329,6 +1335,12 @@ function wordCompletions(document, position) {
 // (GitHub Copilot's) makes a word for what it says, with its comment, over the program, and writes the line
 // with it. The compiler checks them, up to three tries with what it said; they are shown before they are written.
 async function makeWord(args) {
+  if (!args || !args.uri) { // from the menu: the part selected, on one line
+    const editor = vscode.window.activeTextEditor;
+    const selection = editor && editor.selection;
+    if (!selection || selection.isEmpty || selection.start.line !== selection.end.line) return vscode.window.showInformationMessage('def-phrase: select the part of a line to make a word for (`POINT1 x`), on one line.');
+    args = { uri: editor.document.uri.toString(), line: selection.start.line, start: selection.start.character, end: selection.end.character };
+  }
   const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(args.uri));
   if (!vscode.workspace.isTrusted) return vscode.window.showInformationMessage('def-phrase: making a word runs the compiler, which needs a trusted workspace.');
   const file = document.uri.fsPath, folder = pathNode.dirname(file);
@@ -1339,9 +1351,12 @@ async function makeWord(args) {
   const name = models[0].name || 'Copilot';
   const from = args.line, to = args.line + 1;
   const written = document.lineAt(from).text, indent = /^\s*/.exec(written)[0];
+  const part = args.end > args.start ? written.slice(args.start, args.end).trim() : ''; // a part of the line: only it is written with the word
+  if (args.end > args.start && !part) return vscode.window.showInformationMessage('def-phrase: select the words to make a word for.');
+  const what = part ? `\`${part}\`` : 'the line';
   // One answer is taken and written at once (Ctrl+Z takes it back): what of it does not read is left as a comment
   // of its own words, to write or to ask for again.
-  const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-phrase: ${name} makes a word for the line`, cancellable: true }, async (progress, token) => {
+  const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-phrase: ${name} makes a word for ${what}`, cancellable: true }, async (progress, token) => {
     const guide = await languageGuide(compiler, file);
     const text = document.getText().split('\n');
     text.splice(from, 1, indent);
@@ -1350,7 +1365,9 @@ async function makeWord(args) {
     for (let attempt = 0; attempt < 2 && !word && !token.isCancellationRequested; attempt++) { // asked again only when it wrote no word
       let reply;
       try {
-        reply = await askModel(models[0], lib.wordPrompt({ written: written.trim(), problem: args.problem, file: pathNode.basename(file), text: text.join('\n'), line: from, index: '', tried }), token, guide);
+        const asked = part ? lib.partPrompt({ written, start: args.start, end: args.end, file: pathNode.basename(file), text: text.join('\n'), line: from, index: '', tried })
+          : lib.wordPrompt({ written: written.trim(), problem: args.problem, file: pathNode.basename(file), text: text.join('\n'), line: from, index: '', tried });
+        reply = await askModel(models[0], asked, token, guide);
       } catch (failed) {
         log.appendLine(`the language model: ${failed && failed.message || failed}`);
         return { error: 'it gave no answer' };
@@ -1359,8 +1376,10 @@ async function makeWord(args) {
       if (!word) tried.push({ lines: lib.linesFromReply(reply), error: 'it wrote no `def` with lines that use it' });
     }
     if (!word) return { error: 'it wrote no `def` with lines that use it' };
+    if (part) word = { ...word, lines: [lib.withPart(written, args.start, args.end, word.lines[0]).trim()] }; // the rest of the line as it is
     let made = lib.withWord(document.getText(), from, to, word, indent).text;
-    const ours = new Set([...word.comment, ...word.def, ...word.lines].map(l => l.trim()).filter(Boolean)), left = [];
+    // the word's lines are checked; with a part, the line it is in is yours, and need not read yet
+    const ours = new Set([...word.comment, ...word.def, ...(part ? [] : word.lines)].map(l => l.trim()).filter(Boolean)), left = [];
     for (let checks = 0; checks < 20; checks++) {
       const problem = await problemWith(compiler, file, made);
       if (!problem || !ours.has((made.split('\n')[problem.line] || '').trim())) break; // the file's own lines are its own
@@ -1386,12 +1405,13 @@ async function makeWord(args) {
     return { word, made, left };
   });
   if (!done) return;
-  if (!done.made) return vscode.window.showInformationMessage(`def-phrase: ${name} made no word for the line${done.error ? `: ${done.error}` : ''}. "Write this line another way…" asks it for the line alone.`);
+  if (!done.made) return vscode.window.showInformationMessage(`def-phrase: ${name} made no word for ${what}${done.error ? `: ${done.error}` : ''}. "Write this line another way…" asks it for the line alone.`);
   const edit = editTo(document, done.made);
   await vscode.workspace.applyEdit(edit);
   const phrase = done.word.def[0].trim();
   vscode.window.showInformationMessage(done.left.length
-    ? `def-phrase: ${name} wrote \`${phrase}\` for the line; ${done.left.length > 1 ? `${done.left.length} parts do not read and are` : 'a part does not read and is'} left as a comment of its own words, to write or ask for again: ${done.left.map(l => `\`${l.part}\` (${l.said})`).join('; ')}. Ctrl+Z takes it all back.`
+    ? `def-phrase: ${name} wrote \`${phrase}\` for ${what}; ${done.left.length > 1 ? `${done.left.length} parts do not read and are` : 'a part does not read and is'} left as a comment of its own words, to write or ask for again: ${done.left.map(l => `\`${l.part}\` (${l.said})`).join('; ')}. Ctrl+Z takes it all back.`
+    : part ? `def-phrase: ${name} wrote \`${phrase}\` for ${what}, and the compiler reads the word. Check that it does what you mean (Ctrl+Z takes it back).`
     : `def-phrase: ${name} wrote \`${phrase}\` for the line, and the compiler reads it. Check that it does what you mean (Ctrl+Z takes it back).`);
 }
 

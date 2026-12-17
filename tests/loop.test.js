@@ -219,7 +219,7 @@ for (const [name, reply] of [['first', first], ['later', later]]) {
 }
 
 // Make a new word for line LINE of TEXT with Copilot, the model answering REPLY: what the file is after, and what was said
-async function wordMade(text, line, reply) {
+async function wordMade(text, line, reply, part = {}) {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-word-'));
   fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
   const file = path.join(app, 'a.def');
@@ -262,7 +262,7 @@ async function wordMade(text, line, reply) {
   extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
   const edits = [];
   stand.workspace.applyEdit = async edit => { edits.push(edit); text = edit.applied(text); return true; };
-  await commands['def-phrase.makeWord']({ uri: file, line, problem: 'cannot read this line' });
+  await commands[part.start !== undefined ? 'def-phrase.makeWordForPart' : 'def-phrase.makeWord']({ uri: file, line, problem: 'cannot read this line', ...part });
   return { text, said, file, edits };
 }
 
@@ -290,4 +290,21 @@ test('Make a new word for this line: what Copilot writes goes into the file at o
   assert.match(left.text, /\n\nThe area of W by H\.\ndef area of W by H\n    W blended with H\n-+\n/, 'the def that does not read, a comment of its own words');
   assert.match(left.said[0], /left as a comment of its own words/);
   assert.doesNotMatch(left.said.join('\n'), /does not read$/, 'no dialog to dismiss');
+});
+
+test('Make a word for the selection: a part of a line, a comment too, gets a word, and the rest of the line stays as it is', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const body = '    square root of ((POINT1 x - POINT2 x) squared + (POINT1 y - POINT2 y) squared)';
+  const start = ['use lib/languages/def', 'use lib/console', 'use lib/math', '',
+    'def distance between POINT1 and POINT2', body, '-'.repeat(body.length), '',
+    'ask for x1', '----------', ''].join('\n');
+  const at = body.indexOf('POINT1 x');
+  const reply = '```def\nuse lib/tables\nThe x of the point POINT.\n-------------------------\ndef x of POINT\n    POINT["x"]\n\nx of POINT1\n```';
+  const made = await wordMade(start, 5, reply, { start: at, end: at + 'POINT1 x'.length });
+  assert.match(made.text, /\nuse lib\/tables\n/, 'its `use` line');
+  assert.match(made.text, /\nThe x of the point POINT\.\n-+\ndef x of POINT\n    POINT\["x"\]\n/, 'the word, with its comment');
+  assert.ok(made.text.includes('\n    square root of ((x of POINT1 - POINT2 x) squared + (POINT1 y - POINT2 y) squared)\n'), 'only the part is written with it; the rest of the line, a comment, stays');
+  assert.match(made.said[0], /wrote `def x of POINT` for `POINT1 x`, and the compiler reads the word/);
+  fs.writeFileSync(made.file, made.text);
+  execFileSync(compiler, ['problems', made.file], { stdio: 'pipe' }); // it reads
+  assert.equal(lib.withPart('say a b c', 4, 7, ' f of a '), 'say f of a c');
 });

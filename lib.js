@@ -2050,6 +2050,26 @@ function wordPrompt({ written, problem, file, text, line, index, tried = [] }) {
   return writePrompt({ request, file, text, line, index, found: [], tried, answer: 'Answer as said under # Write, in one ```def block. No explanation.' });
 }
 
+// What a model is asked for a new word for PART, the text from START to END of WRITTEN, line LINE of the
+// file's TEXT: the word with its comment, and PART written with it. The line itself need not read yet,
+// nor be a line of the program: a part of a comment, or of a def's body still to write, takes a word too.
+function partPrompt({ written, start, end, file, text, line, index, tried = [] }) {
+  const part = written.slice(start, end).trim();
+  const marked = written.slice(0, start) + '<<< ' + written.slice(start, end) + ' >>>' + written.slice(end);
+  const request = [
+    `A new word for \`${part}\`, the part marked in this line:`, '```def', marked.trim(), '```',
+    'Answer in one ```def block with: the `use` lines the word needs; a comment of one sentence saying what the word gives, then `Example: ` and the word with values in its places, and under it `         → ` and the value it gives, with a line of --- as long as its longest line under it; the word as `def PHRASE`, a short phrase of plain words, its places in CAPITALS for the values the part is made of, with its body indented four spaces under it and its last line the value it gives; an empty line; then one line: the marked part alone, written with the new word, its values as the line spells them.',
+    'Write only the word and that part, not the rest of the line.',
+  ].join('\n');
+  return writePrompt({ request, file, text, line, index, found: [], tried, answer: 'Answer as said under # Write, in one ```def block. No explanation.' });
+}
+
+// WRITTEN with its text from START to END replaced by CALL, the part written with the new word
+function withPart(written, start, end, call) {
+  const lead = written.slice(start, end).match(/^\s*/)[0], trail = written.slice(start, end).match(/\s*$/)[0];
+  return written.slice(0, start) + lead + call.trim() + trail + written.slice(end);
+}
+
 // A comment as a model wrote it, as def-phrase writes one: its plain lines, then --- as long as the longest;
 // none when it has no plain lines. Marks over its lines, or a line of them alone, are left out.
 function tidyComment(lines) {
@@ -2548,7 +2568,7 @@ function joinedSpans(spans, line) {
 module.exports = {
   skillsIn, addSkills, joinedSpans, tidyComment,
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, wordFromReply, withWord, defPlace,
+  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, partPrompt, withPart, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, withRewrites, useInsertion,

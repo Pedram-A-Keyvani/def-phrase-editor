@@ -99,6 +99,11 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   between low and high`) gets them in capitals, in its line and its body. It needs def-phrase-lib
   v0.33.0 or later. A part that still does not read is left as a comment of its own
   words, to write or to ask for again, and the message says what the compiler said of it.
+- **Make a word for the selection with Copilot**: select a part of a line (`POINT1 x`), then the
+  light bulb (Ctrl+.) or the context menu. Copilot writes a word for that part alone (`def x of POINT`,
+  with its comment and body) over the program, and the part is written with it (`x of POINT1`); the
+  rest of the line stays as you wrote it. The line may be a comment, or not read yet: only the word is
+  checked. So a program can be built a word at a time, each where it is needed.
 - **Write from a plan…**: say what the program does in plain words, a step to a sentence or a line, with a
   line indented under the one it is a part of. Select a plan written as a comment first, and it is the plan;
   the lines go in its place, else at the cursor. `def-phrase plan` writes each step as the phrases say it
