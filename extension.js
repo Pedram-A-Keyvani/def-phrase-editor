@@ -1330,13 +1330,15 @@ async function makeWord(args) {
   const name = models[0].name || 'Copilot';
   const from = args.line, to = args.line + 1;
   const written = document.lineAt(from).text, indent = /^\s*/.exec(written)[0];
+  // One answer is taken and written at once (Ctrl+Z takes it back): what of it does not read is left as a comment
+  // of its own words, to write or to ask for again.
   const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-phrase: ${name} makes a word for the line`, cancellable: true }, async (progress, token) => {
     const guide = await languageGuide(compiler, file);
     const text = document.getText().split('\n');
     text.splice(from, 1, indent);
     const tried = [];
-    let error = '';
-    for (let attempt = 0; attempt < 3 && !token.isCancellationRequested; attempt++) {
+    let word = null;
+    for (let attempt = 0; attempt < 2 && !word && !token.isCancellationRequested; attempt++) { // asked again only when it wrote no word
       let reply;
       try {
         reply = await askModel(models[0], lib.wordPrompt({ written: written.trim(), problem: args.problem, file: pathNode.basename(file), text: text.join('\n'), line: from, index: '', tried }), token, guide);
@@ -1344,31 +1346,38 @@ async function makeWord(args) {
         log.appendLine(`the language model: ${failed && failed.message || failed}`);
         return { error: 'it gave no answer' };
       }
-      const word = lib.wordFromReply(reply);
-      if (!word) {
-        error = 'it wrote no `def` with lines that use it';
-        tried.push({ lines: lib.linesFromReply(reply), error });
+      word = lib.wordFromReply(reply);
+      if (!word) tried.push({ lines: lib.linesFromReply(reply), error: 'it wrote no `def` with lines that use it' });
+    }
+    if (!word) return { error: 'it wrote no `def` with lines that use it' };
+    let made = lib.withWord(document.getText(), from, to, word, indent).text;
+    const ours = new Set([...word.comment, ...word.def, ...word.lines].map(l => l.trim()).filter(Boolean)), left = [];
+    for (let checks = 0; checks < 20; checks++) {
+      const problem = await problemWith(compiler, file, made);
+      if (!problem || !ours.has((made.split('\n')[problem.line] || '').trim())) break; // the file's own lines are its own
+      const use = problem.fixes.find(fix => /^use\s/.test(fix) && !made.split('\n').some(l => l.trim() === fix));
+      if (use) { // the `use` line it needs, added rather than the part left out
+        const at = lib.useInsertion(made, use), rows = made.split('\n');
+        rows.splice(at.line, 0, ...at.text.split('\n').slice(0, -1));
+        made = rows.join('\n');
         continue;
       }
-      const made = lib.withWord(document.getText(), from, to, word, indent);
-      const problem = await problemWith(compiler, file, made.text);
-      if (!problem) return { word, made };
-      error = problem.message;
-      tried.push({ lines: [...word.uses, ...word.comment, ...word.def, '', ...word.lines], error });
+      const commented = lib.asComment(made, problem.line);
+      if (commented.text === made) break;
+      left.push({ part: commented.removed, said: problem.message });
+      made = commented.text;
     }
-    return { error, last: tried.length ? tried[tried.length - 1].lines : [] };
+    return { word, made, left };
   });
   if (!done) return;
-  if (!done.made) {
-    return vscode.window.showInformationMessage(`def-phrase: ${name}'s word for the line does not read${done.error ? `: ${done.error}` : ''}`,
-      { modal: true, detail: done.last.length ? `What it wrote last:\n\n${done.last.join('\n')}\n\n"Write this line another way…" asks it for the line alone.` : '"Write this line another way…" asks it for the line alone.' });
-  }
-  const shown = [...done.word.comment, ...done.word.def, '', ...done.word.lines].join('\n');
-  const picked = await vscode.window.showInformationMessage(`${name} made a new word for the line, and the compiler reads it:`, { modal: true, detail: shown }, 'Write it');
-  if (picked !== 'Write it') return;
+  if (!done.made) return vscode.window.showInformationMessage(`def-phrase: ${name} made no word for the line${done.error ? `: ${done.error}` : ''}. "Write this line another way…" asks it for the line alone.`);
   const edit = new vscode.WorkspaceEdit();
-  edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), done.made.text);
+  edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), done.made);
   await vscode.workspace.applyEdit(edit);
+  const phrase = done.word.def[0].trim();
+  vscode.window.showInformationMessage(done.left.length
+    ? `def-phrase: ${name} wrote \`${phrase}\` for the line; ${done.left.length > 1 ? `${done.left.length} parts do not read and are` : 'a part does not read and is'} left as a comment of its own words, to write or ask for again: ${done.left.map(l => `\`${l.part}\` (${l.said})`).join('; ')}. Ctrl+Z takes it all back.`
+    : `def-phrase: ${name} wrote \`${phrase}\` for the line, and the compiler reads it. Check that it does what you mean (Ctrl+Z takes it back).`);
 }
 
 // A new word written over the program (ARGS: { uri, text, phrase }), then, by the language model of VS Code
@@ -1525,6 +1534,12 @@ async function copilotPlan(target, plan) {
     if (!ours) { // another word is still to describe, or the rest of the file: the compiler stops there
       note = `checked as far as the compiler goes: ${problem.message}`;
       break;
+    }
+    const use = problem.fixes.find(fix => /^use\s/.test(fix) && !answer.uses.includes(fix));
+    if (use) { // the `use` line it needs, added rather than the part left out
+      answer = { ...answer, uses: [...answer.uses, use] };
+      steps = lib.requestSteps(answer, label, !!inDef);
+      continue;
     }
     const region = whole.text.split('\n').slice(whole.first, whole.first + whole.count).join('\n'); // the answer as checked
     const commented = lib.asComment(region, problem.line - whole.first);

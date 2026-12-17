@@ -202,3 +202,67 @@ for (const [name, reply] of [['first', first], ['later', later]]) {
     }
   });
 }
+
+// Make a new word for line LINE of TEXT with Copilot, the model answering REPLY: what the file is after, and what was said
+async function wordMade(text, line, reply) {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-word-'));
+  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  const file = path.join(app, 'a.def');
+  fs.writeFileSync(file, text);
+  const lines = () => text.split('\n');
+  const uri = { fsPath: file, toString: () => file, scheme: 'file' };
+  const document = { uri, languageId: 'def-phrase', isDirty: false, get lineCount() { return lines().length; }, getText: () => text, lineAt: n => ({ text: lines()[n] }) };
+  const model = { name: 'Stand-in', sendRequest: async () => ({ text: (async function* () { yield reply; })() }) };
+  class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
+  const said = [];
+  const anything = () => {
+    const thing = new Proxy(function () {}, { get: (t, key) => key === Symbol.iterator ? [][Symbol.iterator].bind([]) : key === 'then' ? undefined : thing, apply: () => thing, construct: () => thing });
+    return thing;
+  };
+  const deep = object => new Proxy(object, { get: (target, key) => key in target ? target[key] : anything() });
+  const commands = {};
+  const stand = deep({
+    Range, Uri: { parse: () => uri },
+    LanguageModelChatMessage: { User: t => ({ user: t }), Assistant: t => ({ model: t }) },
+    lm: { selectChatModels: async () => [model] },
+    WorkspaceEdit: class { replace(at, range, made) { this.text = made; } },
+    commands: deep({ registerCommand: (name, run) => { commands[name] = run; return anything(); } }),
+    window: deep({
+      withProgress: async (options, work) => work({ report: () => {} }, { isCancellationRequested: false }),
+      showInformationMessage: async message => { said.push(message); },
+      createOutputChannel: () => ({ appendLine: () => {} }),
+    }),
+    workspace: deep({
+      isTrusted: true, textDocuments: [document], workspaceFolders: [],
+      getConfiguration: () => ({ get: (key, fallback) => key === 'compiler' ? compiler : key === 'checkForUpdates' ? false : fallback }),
+      openTextDocument: async () => document,
+      applyEdit: async edit => { text = edit.text; return true; },
+    }),
+  });
+  const original = Module.prototype.require;
+  Module.prototype.require = function (name) { return name === 'vscode' ? stand : original.apply(this, arguments); };
+  delete require.cache[require.resolve('../extension')];
+  const extension = require('../extension');
+  Module.prototype.require = original;
+  extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
+  await commands['def-phrase.makeWord']({ uri: file, line, problem: 'cannot read this line' });
+  return { text, said, file };
+}
+
+test('Make a new word for this line: what Copilot writes goes into the file at once, a part that does not read as a comment of its own words', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const start = 'use lib/languages/def\nuse lib/console\n\nsay the area of 3 by 4\n';
+  const good = '```def\nThe area of W by H.\nExample: area of 3 by 4\n         → 12\n-----------------------\ndef area of W by H\n    W * H\n\nsay area of 3 by 4\n```';
+  const made = await wordMade(start, 3, good);
+  assert.match(made.text, /def area of W by H\n    W \* H\n/, 'the word, over the program');
+  assert.match(made.text, /\nsay area of 3 by 4\n/, 'the line in place of the one that did not read');
+  assert.match(made.said[0], /wrote `def area of W by H` for the line, and the compiler reads it/);
+  assert.match(made.text, /\nuse lib\/math\n/, 'the `use` line the compiler names is added, not the def left out');
+  fs.writeFileSync(made.file, made.text);
+  execFileSync(compiler, ['problems', made.file], { stdio: 'pipe' }); // it reads
+
+  const wrong = '```def\nThe area of W by H.\n-------------------\ndef area of w by h\n    w * h\n\nsay area of 3 by 4\n```';
+  const left = await wordMade(start, 3, wrong);
+  assert.match(left.text, /\n\nThe area of W by H\.\ndef area of w by h\n    w \* h\n-+\n/, 'the def that does not read, a comment of its own words');
+  assert.match(left.said[0], /left as a comment of its own words/);
+  assert.doesNotMatch(left.said.join('\n'), /does not read$/, 'no dialog to dismiss');
+});
