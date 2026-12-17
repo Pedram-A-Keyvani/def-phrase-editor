@@ -20,3 +20,14 @@ test('a value in brackets is the whole value of the phrase next to it, and the b
   assert.deepEqual(marked(line, 30), [' '.repeat(30) + '-------', ' '.repeat(20) + '_'.repeat(10)]);
   assert.deepEqual(marked('say (a + b) squared', 13), [' '.repeat(12) + '-------', ' '.repeat(4) + '_'.repeat(8)]);
 });
+
+test('a formula as in mathematics: `²` and `√` are words of their own, and a subscript is part of a name', () => {
+  const math = lib.indexText('/nowhere/m.def', ['def A - B', '    A', 'def A + B', '    A', 'def NUMBER²', '    NUMBER', 'def √NUMBER', '    NUMBER'].join('\n'));
+  const order = lib.defOrder(['/nowhere/m.def'], [math]);
+  const line = '    √((X₂ - X₁)² + (Y₂ - Y₁)²)';
+  const shape = column => lib.structureAt(line, column, [math], order);
+  assert.deepEqual(shape(28), { keywords: [[28, 29]], parts: [[19, 28]] }, 'the last `²` squares `(Y₂ - Y₁)`');
+  assert.deepEqual(shape(15), { keywords: [[15, 16]], parts: [[6, 15]] });
+  assert.deepEqual(shape(4), { keywords: [[4, 5]], parts: [[5, 30]] }, '`√` takes all that follows');
+  assert.equal(lib.wordAt(line, 8).text, 'X₂');
+});
