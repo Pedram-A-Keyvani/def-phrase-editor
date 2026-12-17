@@ -39,6 +39,11 @@ reads every line. It does not run the example: run it yourself, with a copy of t
 line is `say` and the example, through `def-phrase run`. When it gives another value, the body or the
 example is wrong; work out which, and say so rather than changing the example to fit.
 
+    def-phrase kinds FILE
+
+says the kinds the compiler worked out for it, as `area of (int) and (int) gives int`: see that it
+takes and gives the kinds you meant (MODELS.md says what each kind is).
+
     def-phrase describe LINE FILE
 
 drafts the comment for the def at LINE from its body: a check that the body does what the comment says.
