@@ -1506,8 +1506,8 @@ async function copilotPlan(target, plan) {
     const said = problem ? await problemsWith(target.compiler, file, whole.text, problem) : [];
     error = said.length ? said[0].message : await examplesWrong(target.compiler, file, whole.text, answer.words);
     if (!error) return { steps };
-    turns.push({ user: said.length > 1
-      ? `The compiler said, for each part that does not read:\n${said.map(p => `- \`${p.at}\`: ${p.message}`).join('\n')}\nWrite it all again so that every part reads, in one \`\`\`def block.`
+    turns.push({ user: said.length > 1 || (said.length && said[0].at.length > 1)
+      ? `The compiler said, for each part that does not read:\n${said.map(p => `- ${lib.partsSaid(p.at)}: ${p.message}`).join('\n')}\nWrite it all again so that every part reads, in one \`\`\`def block.`
       : `The compiler said: ${error}\nWrite it all again so that it reads, in one \`\`\`def block.` });
   }
   const last = turns.filter(turn => turn.model !== undefined).pop();
@@ -1515,13 +1515,17 @@ async function copilotPlan(target, plan) {
 }
 
 // What the compiler says of TEXT, the file beside FILE, after its FIRST problem: each part that does not read,
-// the def or line it is in set aside to check what is after it, MOST of them. [{ at: its first line, message }]
+// the def or line it is in set aside to check what is after it, MOST messages, each with the first lines of the
+// parts it is said of. [{ at: [first line of each part], message }]
 async function problemsWith(compiler, file, text, first, most = 5) {
   const out = [], aside = [];
-  for (let problem = first, checks = 0; problem && out.length < most && checks < 3 * most; checks++) {
+  for (let problem = first, checks = 0; problem && checks < 8 * most; checks++) {
     const echo = lib.usesSetAside(text, problem.line, aside); // it uses a def set aside: what it says is only that
     const without = lib.withoutProblem(text, problem.line);
-    if (!echo) out.push({ at: without.removed || '(the file)', message: problem.message });
+    const said = out.find(p => p.message === problem.message); // said of an earlier part too: one message for all
+    if (!echo && said) said.at.push(without.removed || '(the file)');
+    else if (!echo && out.length === most) break;
+    else if (!echo) out.push({ at: [without.removed || '(the file)'], message: problem.message });
     if (!without.removed) break;
     if (without.word) aside.push(without.word);
     text = without.text;

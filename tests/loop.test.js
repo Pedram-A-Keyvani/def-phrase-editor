@@ -58,8 +58,23 @@ test('in a def\'s body, a new word it needs goes over the def', () => {
   const made = lib.withSteps(text, 3, 5, lib.asChecked(steps), '    ');
   assert.equal(made.text, 'use lib/languages/def\n\nGives N doubled.\n----------------\ndef twice N\n    N * 2\n\ndef heavy WEIGHT\n    twice WEIGHT\n\nsay heavy 2\n');
 });
+// what GPT-4o mini answered later: comments written with `#`, words of other languages, and the compiler's
+// advice for names taken as words to set
+const later = ['```def', 'Calculates the distance between two points.', '===========================================', '',
+  'use lib/languages/def', 'use lib/console', 'use lib/math', '',
+  '# sqrt', '# sqrt is the square root of', '# Example: sqrt of 25', '#          → 5.0', '# ---------------------------------',
+  'set sqrt is the square root of', '',
+  '# Gives', '# Gives is a phrase for describing output.', '# Example: Gives the result', '#          → result', '# ---------------------------------',
+  'set Gives is a phrase for describing output', '',
+  '# point structure', '# x is the x coordinate of a point.', '# y is the y coordinate of a point.', '# ---------------------------------',
+  'set x is the x coordinate of a point', 'set y is the y coordinate of a point', 'def point with X and Y', '    {x: X, y: Y}', '',
+  '# distance between two points', '# ---------------------------------',
+  'def distance between point1 and point2', '    sqrt((point2.x - point1.x) squared + (point2.y - point1.y) squared)', '',
+  'ask for X1', 'ask for Y1', 'ask for X2', 'ask for Y2', 'point1 is point with X1 and Y1', 'point2 is point with X2 and Y2',
+  'distance is distance between point1 and point2', 'say "The distance between the points is " distance', '```'].join('\n');
 
-test('Write this plan with Copilot: one conversation after the language page; the compiler and the examples check it; the words are left to describe', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+// The plan panel of a.def, with REPLIES as what the model answers in turn: what was sent, posted and written
+async function asked(replies) {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-request-'));
   fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
   const file = path.join(app, 'a.def');
@@ -71,8 +86,7 @@ test('Write this plan with Copilot: one conversation after the language page; th
     uri, languageId: 'def-phrase', isDirty: false, get lineCount() { return lines().length; },
     getText: () => text, lineAt: n => ({ text: lines()[n] }),
   };
-  const wrong = answer.replace('Example: distance from 0 0 to 3 4\n         → 5', 'Example: distance from 0 0 to 3 4\n         → 7');
-  const replies = [first, wrong, answer], sent = [];
+  const sent = [];
   const model = {
     name: 'Stand-in',
     sendRequest: async messages => {
@@ -125,6 +139,12 @@ test('Write this plan with Copilot: one conversation after the language page; th
 
   await commands['def-phrase.writeFromPlan']({ uri: file, from: 3, to: 5, copilot: true });
   await receive({ suggest: request });
+  return { sent, posted, logged, file, receive, text: () => text, write: made => { text = made; } };
+}
+
+test('Write this plan with Copilot: one conversation after the language page; the compiler and the examples check it; the words are left to describe', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const wrong = answer.replace('Example: distance from 0 0 to 3 4\n         → 5', 'Example: distance from 0 0 to 3 4\n         → 7');
+  const { sent, posted, logged, file, receive, text: written } = await asked([first, wrong, answer]);
   const { steps } = posted.pop();
   assert.equal(sent.length, 3, 'what does not read is said back, and an example that gives another value');
   assert.match(sent[0][0].user, /^# The kernel\n[\s\S]*\n# Writing def-phrase\n[\s\S]*\n# Phrases\n/, 'the kernel\'s page, the language\'s and the phrases come first');
@@ -147,6 +167,7 @@ test('Write this plan with Copilot: one conversation after the language page; th
 
   const taken = steps.map((s, i) => (i === 0 ? { ...s, text: s.whole } : s));
   await receive({ insert: taken, comments: false });
+  const text = written();
   assert.equal(text, ['use lib/languages/def', 'use lib/console', 'use lib/math', 'use lib/forms', 'use lib/joined', '',
     ...steps[0].whole.split('\n'), '',
     'def distance from X1 Y1 to X2 Y2', '    describe how you want to work out the distance from X1 Y1 to X2 Y2', '    ------------------------------------------------------------------', '',
@@ -156,4 +177,14 @@ test('Write this plan with Copilot: one conversation after the language page; th
   fs.writeFileSync(file, text.replace(/ {4}describe how.*\n {4}-+\n/, '    square root of ((X2 - X1) squared + (Y2 - Y1) squared)\n'));
   assert.equal(execFileSync(compiler, ['run', file], { input: '0\n0\n3\n4\n' }).toString().trim(), 'x1?    y1?    x2?    y2? The distance is: 5');
   assert.deepEqual(logged.filter(line => /plan panel|language model/.test(line)), [], 'nothing failed');
+});
+
+test('what does not read is said once for all the parts it is said of, as the language means it', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const { sent, posted } = await asked([later, later, later]);
+  const told = sent[1].at(-1).user;
+  assert.match(told, /^The compiler said, for each part that does not read:\n- `# sqrt`, `# sqrt is the square root of`, `# Example: sqrt of 25` and \d+ more like them: a comment is plain lines with --- under them, or === under what the file is, with no `#`\n/);
+  assert.match(told, /: no word here is written `sqrt\(\.\.\.\)`: a word is a phrase of the listed words/);
+  assert.match(told, /- `set sqrt is the square root of` and `set Gives is a phrase for describing output`: no word here starts with `set`: a line is a phrase of the listed words, or `NAME is VALUE`\n/);
+  assert.doesNotMatch(told, /`(sqrt|Example|Gives|→|set) is \.\.\.`/, 'never told to set what is not a name');
+  assert.match(posted.pop().error, /did not write def-phrase that reads, in three tries/);
 });

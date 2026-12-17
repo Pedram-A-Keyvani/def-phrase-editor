@@ -2261,6 +2261,13 @@ function withoutProblem(text, line) {
   return { text: rows.join('\n'), removed, word: word && !/^[A-Z][A-Z0-9_]*$/.test(word) ? word : '' };
 }
 
+// The parts a message is said of, as the model is told them: the first lines of the first three, and how many more
+function partsSaid(ats) {
+  const shown = ats.slice(0, 3).map(at => `\`${at}\``);
+  const more = ats.length - shown.length;
+  return more ? `${shown.join(', ')} and ${more} more like them` : shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}` : shown[0];
+}
+
 // Whether line LINE of TEXT uses a word set aside, one of WORDS: what it says of it is only that it is gone
 function usesSetAside(text, line, words) {
   const row = text.split('\n')[line] || '';
@@ -2385,7 +2392,7 @@ function joinedSpans(spans, line) {
 module.exports = {
   joinedSpans, tidyComment,
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, usesSetAside, wordPrompt, wordFromReply, withWord, defPlace,
+  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, usesSetAside, partsSaid, wordPrompt, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,
