@@ -152,7 +152,7 @@ test('Write this plan with Copilot: one conversation after the language page; th
   const shown = lib.requestsOf(sent[0][0].user);
   assert.equal(shown.length, 2, 'the page answers two requests');
   assert.deepEqual(sent[0].slice(1, 5), [{ user: `# Write\n${shown[0].request}` }, { model: '```def\n' + shown[0].program + '```' }, { user: `# Write\n${shown[1].request}` }, { model: '```def\n' + shown[1].program + '```' }], 'asked and answered, before this request');
-  assert.match(sent[0].at(-1).user, /# Write\ntake two points from user[\s\S]*every line a phrase from the page\. No explanation\.$/, 'what an answer is, last');
+  assert.match(sent[0].at(-1).user, /# Write\ntake two points from user[\s\S]*every line a phrase from the page\. Comments have no `#`\. No explanation\.$/, 'what an answer is, last');
   assert.equal(sent[1].at(-2).model, first, 'the conversation goes on');
   const told = sent[1].at(-1).user;
   assert.match(told, /^The compiler said, for each part that does not read:\n/);
@@ -182,7 +182,8 @@ test('Write this plan with Copilot: one conversation after the language page; th
 test('what does not read is said once for all the parts it is said of, as the language means it', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
   const { sent, posted } = await asked([later, later, later]);
   const told = sent[1].at(-1).user;
-  assert.match(told, /^The compiler said, for each part that does not read:\n- `# sqrt`, `# sqrt is the square root of`, `# Example: sqrt of 25` and \d+ more like them: a comment is plain lines with --- under them, or === under what the file is, with no `#`\n/);
+  assert.match(told, /^The compiler said, for each part that does not read:\n- `# sqrt`, `# sqrt is the square root of`, `# Example: sqrt of 25` and \d+ more like them: a comment is plain lines with --- under them, or === under what the file is: take the `#` off each line, the `---` line too\n/);
+  assert.match(told, /- `def point with X and Y`: no value here is written `\{x: \.\.\.\}`: keep each part as a name of its own/);
   assert.match(told, /: no word here is written `sqrt\(\.\.\.\)`: a word is a phrase of the listed words/);
   assert.match(told, /- `set sqrt is the square root of` and `set Gives is a phrase for describing output`: no word here starts with `set`: a line is a phrase of the listed words, or `NAME is VALUE`\n/);
   assert.doesNotMatch(told, /`(sqrt|Example|Gives|→|set) is \.\.\.`/, 'never told to set what is not a name');

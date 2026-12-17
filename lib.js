@@ -2290,10 +2290,10 @@ function requestPrompt({ request, file, text, line, index = '', inDef = '', trie
       ? `It says how \`${inDef}\` works out what it gives: write its body, its places in capitals as the def has them, its last line the value it gives. A word the body needs that no phrase is, write whole first, not indented, then the body's lines.`
       : "Write the whole program: each new word it needs first, then the program's lines.",
     'Write only def-phrase, as the pages show it: a line of another language does not read here (`let`, `set`, `x = ...`, `sqrt(x)`, `x ^ 2`, texts joined with `+`), and neither does pseudo-code.',
-    'Use a listed phrase wherever one says what is needed; write a new word only where none does. Each new word is whole: over it a comment, one sentence saying what it gives with the units of its values, `Example:` with values in its places, `         → ` and the value it gives under that, and a line of --- under the comment; then the def and its body. The compiler checks every line and runs every example.',
+    'Use a listed phrase wherever one says what is needed; write a new word only where none does. Each new word is whole: over it a comment of plain lines with no `#`, one sentence saying what it gives with the units of its values, `Example:` with values in its places, `         → ` and the value it gives under that, and a line of --- under the comment; then the def and its body. The compiler checks every line and runs every example.',
   ].join('\n');
   return writePrompt({ request: ask, file, text, line, index, found: [], tried, answer: 'Answer in one ```def block, the `use` lines first. No explanation.' })
-    + '\n\nAnswer as the requests on the page are answered: one ```def block, the `use` lines first, then each new word with its comment, then the lines, every line a phrase from the page. No explanation.';
+    + '\n\nAnswer as the requests on the page are answered: one ```def block, the `use` lines first, then each new word with its comment, then the lines, every line a phrase from the page. Comments have no `#`. No explanation.';
 }
 
 // A model's answer to requestPrompt: { uses, words: [{ header, phrase, comment, body }], lines }: each new word
