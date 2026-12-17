@@ -24,7 +24,7 @@ const output = JSON.stringify({
 test('the steps of `def-phrase plan --json`: the lines of a step it says, a guess of one it does not', () => {
   const steps = lib.parsePlan(output);
   assert.equal(steps.length, 3);
-  assert.deepEqual(steps[0], { step: 'ask for a number', depth: 0, found: true, text: 'ask for number', uses: [], guess: '', left: [], phrases: [], use: true, said: '', define: '', lineFor: '', lineUses: [] });
+  assert.deepEqual(steps[0], { step: 'ask for a number', depth: 0, found: true, text: 'ask for number', uses: [], guess: '', left: [], phrases: [], use: true, said: '', define: '', lineFor: '', lineUses: [], literal: '', describe: '' });
   assert.equal(steps[1].text, '', 'a step no phrase says has no lines to write');
   assert.equal(steps[1].guess, 'number');
   assert.equal(steps[2].text, 'number > 10?\n    say number');
@@ -294,4 +294,22 @@ test('Write this plan, over a plan at the end of a file, writes its lines in its
   await commands[shown[0].command.command](...shown[0].command.arguments);
   assert.equal(text, 'use lib/languages/def\nuse lib/console\nuse lib/forms\nuse lib/math\n\nsay "hi"\n\ntotal is 0\nrepeat 3 times\n    total is total + 5\nsay total\n');
   assert.deepEqual(lenses.flatMap(provider => provider.provideCodeLenses(document) || []), [], 'written: no plan left');
+});
+
+test('a new word a plan proposes is a def over the program, its body what to describe, and its line in the step\'s place', () => {
+  const output = JSON.stringify({
+    plan: 'ask for the height and the weight, and calculate the BMI', draft: '', uses: [],
+    steps: [
+      { step: 'ask for the height and the weight', depth: 0, found: true, lines: [{ line: 'ask for height', uses: [] }, { line: 'ask for weight', uses: [] }], left: [], phrases: [] },
+      { step: 'calculate the BMI', depth: 0, found: false, lines: [], left: ['BMI'], phrases: [], define: 'BMI of HEIGHT and WEIGHT', line_for: 'bmi is BMI of height and weight', line_uses: ['use lib/flags'], literal: 'BMI', describe: 'describe how you want to calculate BMI' },
+      { step: 'say the BMI', depth: 0, found: true, lines: [{ line: 'say "The BMI is: " bmi', uses: ['use lib/joined'] }], left: [], phrases: [] },
+    ],
+  });
+  const planned = lib.planLines(output);
+  assert.deepEqual(planned.lines, [
+    'use lib/flags', 'use lib/joined',
+    'def[literal BMI] BMI of HEIGHT and WEIGHT', '    describe how you want to calculate BMI', '    --------------------------------------', '',
+    'ask for height', 'ask for weight', 'bmi is BMI of height and weight', 'say "The BMI is: " bmi',
+  ]);
+  assert.equal(planned.unsaid, 0, 'the new word is written: its body is described in the def');
 });

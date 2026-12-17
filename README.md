@@ -112,20 +112,27 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   the phrases closest to it); **Open this plan in the panel…** opens it in the panel. The plan can be
   said as you would say it (`I give two inputs, one is the height and the other one is the weight, and
   I want you to calculate the BMI`). For a step no phrase says, it proposes a new word and the line that
-  uses it, and a value it works out that nothing after uses is said (`say bmi`). When GitHub Copilot is
-  signed in, **Write this plan** goes on to define each new word: Copilot writes it whole, told every
-  phrase, the file and what the plan says of the values (`the numbers are in SI`): a comment with the
-  units and an example (`Example: the bmi of 1.8 and 70` → `21.6`), and the body (the formula). The
-  compiler checks it and the example is run, up to three tries with what went wrong, and **Ctrl+Z** takes
-  it back. A step no phrase says and no new word is proposed for is tried as written, then, with
-  Copilot, written by it from the step's words; the compiler checks each (`BMI is "good" if weight / hight
-  is bigger than 25 otherwise "bad"` under `def the bmi of HEIGHT and WEIGHT` becomes `"good" if WEIGHT /
-  HEIGHT is bigger than 25 otherwise "bad"`), and one it does not read stays a comment. Without Copilot,
-  **Ctrl+Space** on the new word's `def` line, **Define**, writes the def over
-  the program and the line in place of the comment. Then, or to change what Copilot wrote, say in its body
-  how it is worked out, in words, and **Ctrl+Space** there writes its lines, with the def's places
-  (`WEIGHT / HEIGHT squared`). This needs def-phrase-lib v0.22.0 or later; the `say` and the `use` line
-  of the new word's line come with the next version.
+  uses it, and a value it works out that nothing after uses is said. From the BMI plan above it writes:
+
+  ```
+  def[literal BMI] BMI of HEIGHT and WEIGHT
+      describe how you want to calculate BMI
+      --------------------------------------
+
+  ask for height
+  ask for weight
+  bmi is BMI of height and weight
+  say "The BMI is: " bmi
+  ```
+
+  The new word's body is what is left to say: write in its place how it is worked out, in words (`the
+  weight divided by the height squared`), and **Ctrl+Space** there writes its lines, with the def's places
+  (`WEIGHT / HEIGHT squared`); a part it cannot write stays a comment, and **Ctrl+Space** on it goes on,
+  until the program is whole. With GitHub Copilot signed in, **Ctrl+Space** there also offers Copilot's
+  lines. A step no phrase says and no new word is proposed for is tried as written, then, with Copilot,
+  written by it from the step's words; the compiler checks each, and one it does not read stays a comment.
+  This needs def-phrase-lib v0.24.0 or later; with an earlier one, the new word is a comment, and
+  **Ctrl+Space** on its `def` line, **Define**, writes it.
 
   With GitHub Copilot signed in, **Ctrl+Space** on a plan also offers **Write this plan with Copilot…**:
   it opens the plan panel with Copilot's answer, told every phrase and the file. Copilot writes what it is

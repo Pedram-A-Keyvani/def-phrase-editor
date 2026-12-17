@@ -1803,7 +1803,7 @@ function parsePlan(output) {
       uses: step.found ? uses : [],
       guess: step.found ? '' : lines.map(l => l.line).join('\n'),
       left: step.left || [], phrases: step.phrases || [], use: true,
-      said: step.said || '', define: step.define || '', lineFor: step.line_for || '', lineUses: step.line_uses || [],
+      said: step.said || '', define: step.define || '', lineFor: step.line_for || '', lineUses: step.line_uses || [], literal: step.literal || '', describe: step.describe || '',
     };
   });
 }
@@ -1845,13 +1845,15 @@ function planLenses(lines) {
 }
 
 // The lines `def-phrase plan --json` drafted, to write in place of the plan: the `use` lines they need,
-// then the lines of each step; a step no phrase says stays a comment. null when the output is not a plan.
+// then the new words' defs, then the lines of each step; a step no phrase says stays a comment. null when
+// the output is not a plan.
 function planLines(output, inDef = false) {
   let steps = parsePlan(output);
   if (!steps) return null;
   if (inDef) steps = steps.slice(1).map(step => ({ ...step, depth: Math.max(0, step.depth - 1) })); // without the def's own line
   const draft = planDraft(steps);
-  return { lines: [...draft.uses, ...draft.lines], steps: steps.length, unsaid: steps.filter(s => !s.found).length, uses: draft.uses };
+  const unsaid = steps.filter(s => !s.found && !(s.define && s.describe)).length; // a new word's def is written: its body is described there
+  return { lines: [...draft.uses, ...draft.lines], steps: steps.length, unsaid, uses: draft.uses };
 }
 
 // Where Ctrl+Space on line LINE (from 0) of LINES drafts what a def does: on the header of a def with no
@@ -1894,10 +1896,22 @@ function planDraft(steps, { comments = false } = {}) {
     put(indent + '-'.repeat(Math.max(3, ...said.map(text => [...text].length))), owner);
     if (apart) put('', owner);
   };
+  steps.forEach((step, i) => { // the new words first: a def whose body says what to describe there
+    if (!step.use || !step.define || !step.describe || (step.text || '').trim()) return;
+    put(`def${step.literal ? `[literal ${step.literal}]` : ''} ${step.define}`, i);
+    put(`    ${step.describe}`, i);
+    put('    ' + '-'.repeat(Math.max(3, [...step.describe].length)), i);
+    put('', i);
+  });
   steps.forEach((step, i) => {
     if (!step.use) return;
     const indent = ' '.repeat(4 * step.depth);
     const written = (step.text || '').split('\n').filter(l => l.trim());
+    if (!written.length && step.define && step.describe) { // its line, which uses the new word
+      put(indent + step.lineFor, i);
+      for (const use of step.lineUses || []) if (!uses.includes(use)) uses.push(use);
+      return;
+    }
     if (!written.length) {
       const closest = step.phrases.map(p => '    ' + (p.use ? `${p.phrase.padEnd(32)} ${p.use}` : p.phrase));
       if (step.suggestion) { comment(indent, [step.step], i, true); return; } // a part still to write: a plan of its own
@@ -2232,7 +2246,7 @@ function copilotSteps(reply) {
     part.push(l);
   });
   if (part.length) parts.push(part);
-  const step = (fields) => ({ depth: 0, found: false, text: '', uses: [], guess: '', left: [], phrases: [], use: true, said: '', define: '', lineFor: '', lineUses: [], ...fields });
+  const step = (fields) => ({ depth: 0, found: false, text: '', uses: [], guess: '', left: [], phrases: [], use: true, said: '', define: '', lineFor: '', lineUses: [], literal: '', describe: '', ...fields });
   const steps = [];
   for (const lines of parts) {
     while (lines.length && !lines.at(-1).trim()) lines.pop();

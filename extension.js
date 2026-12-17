@@ -1198,7 +1198,7 @@ async function problemWith(compiler, file, text) {
 // { statuses: for each step null (it reads), what is wrong, or undefined (nothing to check), note }
 async function checkPlan(compiler, target, steps, comments) {
   const document = await vscode.workspace.openTextDocument(target.uri);
-  const work = steps.map(step => ({ ...step, commented: false }));
+  const work = steps.map(step => ({ ...step, commented: false, describe: step.text.trim() ? step.describe : '' })); // a new word still to describe is checked as a comment
   const statuses = steps.map(step => (step.use && step.text.trim() ? null : undefined));
   let note = '';
   for (let round = 0; round <= steps.length; round++) {
