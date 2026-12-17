@@ -170,6 +170,7 @@ test('Write this plan with Copilot: one answer, after the language page; the com
   fs.writeFileSync(file, text.replace(/ {4}describe how.*\n {4}-+\n/, '    square root of ((X2 - X1) squared + (Y2 - Y1) squared)\n'));
   assert.equal(execFileSync(compiler, ['run', file], { input: '0\n0\n3\n4\n' }).toString().trim(), 'x1?    y1?    x2?    y2? The distance is: 5');
   assert.deepEqual(logged.filter(line => /plan panel|language model/.test(line)), [], 'nothing failed');
+  assert.ok(logged.some(line => line.startsWith('Stand-in answered, ') && line.includes('def distance from X1 Y1 to X2 Y2')), 'the answer is in the output, as it was');
 });
 
 test('an example that gives another value is said, and the answer is kept', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {

@@ -1134,6 +1134,8 @@ async function askModel(model, prompt, token, guide = '') {
   const response = await model.sendRequest(messages, {}, token);
   let text = '';
   for await (const part of response.text) text += part;
+  // what it answered, as it answered, in the def-phrase output: to see what was made of it
+  log.appendLine(`${model.name || model.id || 'Copilot'} answered, ${new Date().toLocaleTimeString()}:\n${text.trimEnd()}\n`);
   return text;
 }
 

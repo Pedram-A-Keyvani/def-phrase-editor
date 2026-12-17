@@ -104,6 +104,9 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   with its comment and body) over the program, and the part is written with it (`x of POINT1`); the
   rest of the line stays as you wrote it. The line may be a comment, or not read yet: only the word is
   checked. So a program can be built a word at a time, each where it is needed.
+
+Each answer Copilot gives is written, as it gave it, to the **def-phrase** output (View → Output),
+so you can see what it wrote and what the extension took from it.
 - **Write from a plan…**: say what the program does in plain words, a step to a sentence or a line, with a
   line indented under the one it is a part of. Select a plan written as a comment first, and it is the plan;
   the lines go in its place, else at the cursor. `def-phrase plan` writes each step as the phrases say it
