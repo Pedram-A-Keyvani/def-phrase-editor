@@ -1366,9 +1366,9 @@ async function makeWord(args) {
     })) || '').trim();
     if (!call || call === part) return;
     const line = ((await vscode.window.showInputBox({
-      title: 'def-phrase: the new word', value: `def ${lib.phraseOfCall(call, part, document.getText().split(/\r?\n/))}`,
+      title: 'def-phrase: the new word', value: `def ${lib.phraseOfCall(call, part)}`,
       prompt: 'Its line: `def` and its phrase, its places in capitals for the values it is given',
-      validateInput: value => (/^def\s+\S/.test(value.trim()) ? undefined : 'a word\'s line is `def` and its phrase'),
+      validateInput: value => lib.wordLineProblem(value) || undefined,
     })) || '').trim();
     if (!line) return;
     said = line.replace(/^def\s+/, '');
@@ -1384,7 +1384,7 @@ async function makeWord(args) {
     for (let attempt = 0; attempt < 2 && !word && !token.isCancellationRequested; attempt++) { // asked again only when it wrote no word
       let reply;
       try {
-        const asked = part ? lib.bodyPrompt({ phrase: said, step: `what \`${part}\` says in the line \`${written.trim()}\``, file: pathNode.basename(file), text: text.join('\n'), line: from, index: '', tried })
+        const asked = part ? lib.bodyPrompt({ phrase: said, step: `gives what \`${part}\` stands for in the line \`${written.trim()}\`, and only that, not the rest of the line: it takes the place of \`${part}\` there, written \`${call}\``, file: pathNode.basename(file), text: text.join('\n'), line: from, index: '', tried })
           : lib.wordPrompt({ written: written.trim(), problem: args.problem, file: pathNode.basename(file), text: text.join('\n'), line: from, index: '', tried });
         reply = await askModel(models[0], asked, token, guide);
       } catch (failed) {

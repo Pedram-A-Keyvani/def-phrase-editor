@@ -2051,15 +2051,11 @@ function wordPrompt({ written, problem, file, text, line, index, tried = [] }) {
 }
 
 // The phrase of a new word, from CALL, the part as you write it with the word (`x of POINT1` for `POINT1 x`):
-// what in it is a value of the PART, a place already (POINT1), a name the file's LINES set, a number or a
-// text, is one of its places, in capitals; the rest are its words. `x of POINT1` → `x of POINT1`,
-// `gap between low and high` with low and high set → `gap between LOW and HIGH`.
-function phraseOfCall(call, part, lines = []) {
-  const said = new Set(part.match(/"[^"]*"|[^\s()[\],]+/g) || []), names = new Set();
-  for (const line of lines) {
-    const set = /^\s*([a-z_][a-z0-9_]*)\s+is\s/.exec(line) || /^\s*ask for\s+([a-z_][a-z0-9_]*)\s*$/.exec(line);
-    if (set) names.add(set[1]);
-  }
+// what in it is a value of the PART, a place already (POINT1), a number or a text, is one of its places, in
+// capitals; the rest are its words, as written. `x of POINT1` → `x of POINT1`, `twice 3` → `twice NUMBER`.
+// A name in small letters stays a word: you make it a place, in capitals, when it is one.
+function phraseOfCall(call, part) {
+  const said = new Set(part.match(/"[^"]*"|[^\s()[\],]+/g) || []);
   const used = new Set(), place = base => {
     let name = base, n = 2;
     while (used.has(name)) name = base + n++;
@@ -2071,9 +2067,17 @@ function phraseOfCall(call, part, lines = []) {
     if (/^[A-Z][A-Z0-9_]*$/.test(token)) return place(token);
     if (/^-?\d+(\.\d+)?$/.test(token)) return place('NUMBER');
     if (/^"/.test(token)) return place('TEXT');
-    if (names.has(token)) return place(token.toUpperCase());
     return token;
   }).join(' ');
+}
+
+// What is wrong with LINE as a new word's line, or '' when nothing is: `def` and its phrase, with a word
+// in small letters (a phrase of capitals alone is places alone)
+function wordLineProblem(line) {
+  const phrase = /^def(\[[^\]]*\])?\s+(.*\S)/.exec(line.trim());
+  if (!phrase) return 'a word\'s line is `def` and its phrase';
+  if (!phrase[2].split(/\s+/).some(w => /[a-z]/.test(w) && !/^"/.test(w))) return 'its phrase needs a word in small letters: the words in capitals are its places, the values it is given';
+  return '';
 }
 
 // WRITTEN with its text from START to END replaced by CALL, the part written with the new word
@@ -2584,7 +2588,7 @@ function joinedSpans(spans, line) {
 module.exports = {
   skillsIn, addSkills, joinedSpans, tidyComment,
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, phraseOfCall, withPart, wordFromReply, withWord, defPlace,
+  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, phraseOfCall, wordLineProblem, withPart, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, withRewrites, useInsertion,

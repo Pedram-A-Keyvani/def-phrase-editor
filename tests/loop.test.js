@@ -330,9 +330,16 @@ test('Make a word for the selection: you say how the part is written and the wor
   assert.equal(none.text, start);
 });
 
+test('a new word\'s line needs a word in small letters', () => {
+  assert.equal(lib.wordLineProblem('def x of POINT'), '');
+  assert.match(lib.wordLineProblem('def X OF POINT'), /a word in small letters/);
+  assert.match(lib.wordLineProblem('x of POINT'), /`def` and its phrase/);
+});
+
 test('the phrase of a new word, from the part as you write it with the word: its values are its places', () => {
   assert.equal(lib.phraseOfCall('x of POINT1', 'POINT1 x'), 'x of POINT1');
-  assert.equal(lib.phraseOfCall('gap between low and high', 'high - low', ['low is 1', 'ask for high']), 'gap between LOW and HIGH');
+  assert.equal(lib.phraseOfCall('x of POINT', 'POINT x'), 'x of POINT', 'a word in small letters stays one');
+  assert.equal(lib.phraseOfCall('gap between low and high', 'high - low'), 'gap between low and high', 'a name is made a place by you');
   assert.equal(lib.phraseOfCall('twice 3', '3 * 2'), 'twice NUMBER');
   assert.equal(lib.phraseOfCall('greeting for "Ann"', '"Hi " "Ann"'), 'greeting for TEXT');
 });
