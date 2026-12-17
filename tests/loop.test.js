@@ -114,7 +114,7 @@ test('Write this plan with Copilot: one conversation after the language page; th
   await receive({ suggest: request });
   const { steps } = posted.pop();
   assert.equal(sent.length, 2, 'an example that gives another value is said back');
-  assert.match(sent[0][0].user, /^# Writing def-phrase/, 'the language page comes first');
+  assert.match(sent[0][0].user, /^# The kernel\n[\s\S]*\n# Writing def-phrase\n[\s\S]*\n# Phrases\n/, 'the kernel\'s page, the language\'s and the phrases come first');
   assert.equal(sent[1][0].user, sent[0][0].user, 'the same page, read once');
   assert.match(sent[0][1].user, /# Write\ntake two points from user/);
   assert.equal(sent[1][2].model, wrong, 'the conversation goes on');

@@ -137,8 +137,8 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
 
   With GitHub Copilot signed in, **Ctrl+Space** on a plan also offers **Write this plan with Copilot…**:
   the plan panel, with what Copilot makes of the plan, said as you would say it (`take two points from
-  user and show him the distance between them`). It is told how the language reads and every phrase,
-  read once from the library, and the file, and works out what is asked for, what is worked out and
+  user and show him the distance between them`). It is told the kernel's page (KERNEL.md), how the
+  language reads and every phrase, read once from the library, and the file, and works out what is asked for, what is worked out and
   what is said, whatever the words. It writes the whole program, each new word whole, with a comment and
   an example (a square root it needs is a few lines of its own). The compiler checks it all and runs
   each example, and what went wrong goes back to it in the same conversation, up to three tries. The
