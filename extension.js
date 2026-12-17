@@ -1199,8 +1199,7 @@ async function writeLine(args) {
     option: o,
   })), { placeHolder: 'The lines to write (checked by the compiler)' });
   if (!picked) return;
-  const edit = new vscode.WorkspaceEdit();
-  edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), picked.option.made.text);
+  const edit = editTo(document, picked.option.made.text);
   await vscode.workspace.applyEdit(edit);
 }
 
@@ -1248,6 +1247,15 @@ async function checkPlan(compiler, target, steps, comments) {
 
 // Ctrl+Space on a plan written as comments: the plan written as lines in its place (a step no phrase says
 // stays a comment), and the plan in the panel. undefined when the cursor is on no plan, so the other suggestions are listed.
+// An edit of DOCUMENT that makes it TEXT, a line at a time: the lines that stay are not touched, so the
+// cursor, folds and what is selected stay where they are, and only what changed is shown as changed
+function editTo(document, text) {
+  const edit = new vscode.WorkspaceEdit();
+  for (const change of lib.changesOf(document.getText(), text))
+    edit.replace(document.uri, new vscode.Range(change.start.line, change.start.character, change.end.line, change.end.character), change.text);
+  return edit;
+}
+
 // What an item that writes nothing in place replaces, and is matched with: the word typed before the cursor,
 // as it is. VS Code shows an item only when it matches that word: one with nothing to match is hidden after typing.
 function keptAsTyped(document, position) {
@@ -1371,8 +1379,7 @@ async function makeWord(args) {
   });
   if (!done) return;
   if (!done.made) return vscode.window.showInformationMessage(`def-phrase: ${name} made no word for the line${done.error ? `: ${done.error}` : ''}. "Write this line another way…" asks it for the line alone.`);
-  const edit = new vscode.WorkspaceEdit();
-  edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), done.made);
+  const edit = editTo(document, done.made);
   await vscode.workspace.applyEdit(edit);
   const phrase = done.word.def[0].trim();
   vscode.window.showInformationMessage(done.left.length
@@ -1431,8 +1438,7 @@ async function defineWord(args) {
   });
   if (!done) return;
   if (done.made) {
-    const edit = new vscode.WorkspaceEdit();
-    edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), done.made.text);
+    const edit = editTo(document, done.made.text);
     await vscode.workspace.applyEdit(edit);
     const body = done.def.body.filter(l => l.trim()).map(l => l.trim()).join('; ');
     return vscode.window.showInformationMessage(`def-phrase: ${name} wrote \`${args.phrase}\` as ${body}${done.example ? `, and its example \`${done.example.line}\` gives ${done.example.gives}` : ''}. Check that it works it out as you mean (Ctrl+Z takes it back).`);
@@ -1485,8 +1491,7 @@ async function writeUnsaid(document, models) {
     return { text, out };
   });
   if (!written || !written.out.length) return;
-  const edit = new vscode.WorkspaceEdit();
-  edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), written.text);
+  const edit = editTo(document, written.text);
   await vscode.workspace.applyEdit(edit);
   vscode.window.showInformationMessage(`def-phrase: the steps no phrase says are written: ${written.out.join('; ')}. Check that they do what you mean (Ctrl+Z takes them back).`);
 }
@@ -1607,8 +1612,7 @@ async function runExample(compiler, file, program) {
 // The file at ARGS.uri as ARGS.text: one edit, undone at once
 async function writeText(args) {
   const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(args.uri));
-  const edit = new vscode.WorkspaceEdit();
-  edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), args.text);
+  const edit = editTo(document, args.text);
   await vscode.workspace.applyEdit(edit);
 }
 
@@ -1685,8 +1689,7 @@ async function writePlanBlock(args) {
 async function writePlanHere(args) {
   const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(args.uri));
   const made = lib.withLines(document.getText(), args.from, args.to, args.lines, args.indent);
-  const edit = new vscode.WorkspaceEdit();
-  edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), made.text);
+  const edit = editTo(document, made.text);
   await vscode.workspace.applyEdit(edit);
   const models = await copilotModels();
   await writeUnsaid(document, models);
@@ -1758,8 +1761,7 @@ async function writeFromPlan(args) {
     if (message.insert) {
       const document = await vscode.workspace.openTextDocument(target.uri);
       const made = lib.withSteps(document.getText(), Math.min(target.from, document.lineCount), Math.min(target.to, document.lineCount), message.insert, target.indent, message.comments);
-      const edit = new vscode.WorkspaceEdit();
-      edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), made.text);
+      const edit = editTo(document, made.text);
       await vscode.workspace.applyEdit(edit);
       const shown = await vscode.window.showTextDocument(document, vscode.ViewColumn.One);
       const start = new vscode.Position(made.first, 0), end = new vscode.Position(made.first + made.count, 0);

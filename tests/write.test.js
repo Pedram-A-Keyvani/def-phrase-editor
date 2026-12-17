@@ -9,6 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const Module = require('node:module');
 const lib = require('../lib');
+const { WorkspaceEdit } = require('./edits');
 
 test('the lines `def-phrase find` writes, with the `use` lines each needs', () => {
   const output = 'write:\n'
@@ -104,7 +105,7 @@ test('Write a line from words offers the lines that read, the model\'s first, an
       getConfiguration: () => ({ get: key => key === 'compiler' ? compiler : undefined }),
       applyEdit: async edit => { edits.push(edit); return true; },
     },
-    WorkspaceEdit: class { replace(uri, range, text) { this.text = text; } },
+    WorkspaceEdit,
   };
   // the extension, with the parts of VS Code this command does not touch as nothing
   const anything = () => {
@@ -132,7 +133,7 @@ test('Write a line from words offers the lines that read, the model\'s first, an
   assert.equal(offered[0].detail, 'reads');
   assert.equal(offered[1].description, 'phrase finder · adds use lib/lists');
   assert.equal(offered[1].detail, 'reads');
-  assert.equal(edits[0].text, 'use lib/languages/def\nuse lib/console\nuse lib/forms\nuse lib/lists\n\nnumbers is [1, 2, 3]\nsay sum of numbers\n');
+  assert.equal(edits[0].applied(document.getText()), 'use lib/languages/def\nuse lib/console\nuse lib/forms\nuse lib/lists\n\nnumbers is [1, 2, 3]\nsay sum of numbers\n');
   assert.deepEqual(fs.readdirSync(app).sort(), ['a.def', 'package.txt'], 'the tried files are gone');
 });
 

@@ -2332,6 +2332,42 @@ function asComment(text, line) {
   return { text: rows.join('\n'), removed };
 }
 
+// What turns BEFORE into AFTER, a line at a time: the lines kept are not touched, so only what changed is
+// edited. [{ start: { line, character }, end, text }], in BEFORE's places, from the top.
+function changesOf(before, after) {
+  const split = text => String(text).match(/[^\n]*\n|[^\n]+$/g) || []; // each line with its new line
+  const a = split(before), b = split(after);
+  let top = 0;
+  while (top < a.length && top < b.length && a[top] === b[top]) top++;
+  let tail = 0;
+  while (tail < a.length - top && tail < b.length - top && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  const x = a.slice(top, a.length - tail), y = b.slice(top, b.length - tail);
+  const kept = []; // the lines both keep, in order: the longest such run
+  if (x.length * y.length <= 4e6) {
+    const at = (i, j) => i * (y.length + 1) + j, size = new Uint32Array((x.length + 1) * (y.length + 1));
+    for (let i = x.length - 1; i >= 0; i--)
+      for (let j = y.length - 1; j >= 0; j--) size[at(i, j)] = x[i] === y[j] ? size[at(i + 1, j + 1)] + 1 : Math.max(size[at(i + 1, j)], size[at(i, j + 1)]);
+    for (let i = 0, j = 0; i < x.length && j < y.length;) {
+      if (x[i] === y[j]) kept.push([i++, j++]);
+      else if (size[at(i + 1, j)] >= size[at(i, j + 1)]) i++;
+      else j++;
+    }
+  }
+  kept.push([x.length, y.length]);
+  const place = n => { // where line N of BEFORE starts: past the end, the end of its last line
+    if (n < a.length) return { line: n, character: 0 };
+    const last = a.length ? a[a.length - 1] : '';
+    return last.endsWith('\n') || !a.length ? { line: a.length, character: 0 } : { line: a.length - 1, character: last.length };
+  };
+  const out = [];
+  let i = 0, j = 0;
+  for (const [ki, kj] of kept) {
+    if (ki > i || kj > j) out.push({ start: place(top + i), end: place(top + ki), text: y.slice(j, kj).join('') });
+    i = ki + 1, j = kj + 1;
+  }
+  return out;
+}
+
 // The parts a message is said of, as the model is told them: the first lines of the first three, and how many more
 function partsSaid(ats) {
   const shown = ats.slice(0, 3).map(at => `\`${at}\``);
@@ -2463,7 +2499,7 @@ function joinedSpans(spans, line) {
 module.exports = {
   joinedSpans, tidyComment,
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, usesSetAside, partsSaid, madeBy, wordPrompt, wordFromReply, withWord, defPlace,
+  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,

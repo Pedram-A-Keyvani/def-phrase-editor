@@ -9,6 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const Module = require('node:module');
 const lib = require('../lib');
+const { WorkspaceEdit } = require('./edits');
 const { planPage } = require('../plan');
 
 const output = JSON.stringify({
@@ -115,7 +116,7 @@ test('Write from a plan: the selected plan is written a step at a time, checked,
   const commands = {};
   const stand = deep({
     Range, Position, Selection, ViewColumn: { One: 1, Beside: -2 },
-    WorkspaceEdit: class { replace(at, range, made) { this.text = made; } },
+    WorkspaceEdit,
     commands: deep({ registerCommand: (name, run) => { commands[name] = run; return anything(); } }),
     window: deep({
       activeTextEditor: { document, selection: { start: { line: 3, character: 0 }, end: { line: 7, character: 0 }, isEmpty: false } },
@@ -129,7 +130,7 @@ test('Write from a plan: the selected plan is written a step at a time, checked,
       isTrusted: true, textDocuments: [document], workspaceFolders: [],
       getConfiguration: () => ({ get: (key, fallback) => key === 'compiler' ? compiler : key === 'checkForUpdates' ? false : fallback }),
       openTextDocument: async () => document,
-      applyEdit: async edit => { text = edit.text; return true; },
+      applyEdit: async edit => { text = edit.applied(text); return true; },
     }),
   });
   const original = Module.prototype.require;
@@ -195,7 +196,7 @@ test('Ctrl+Space on a plan written as a comment offers it written as lines, and 
     uri, fileName: file, languageId: 'def-phrase', isDirty: false, version: 1, get lineCount() { return lines().length; },
     getText: () => text, lineAt: n => ({ text: lines()[n] }),
   };
-  class Range { constructor(a, b, c, d) { this.start = a; this.end = b; } }
+  class Range { constructor(a, b, c, d) { if (d === undefined) this.start = a, this.end = b; else this.start = { line: a, character: b }, this.end = { line: c, character: d }; } }
   class Position { constructor(line, character) { this.line = line; this.character = character; } }
   class CompletionItem { constructor(label, kind) { this.label = label; this.kind = kind; } }
   class MarkdownString { appendCodeblock(code) { this.value = code; return this; } }
@@ -208,14 +209,14 @@ test('Ctrl+Space on a plan written as a comment offers it written as lines, and 
   const stand = deep({
     Range, Position, CompletionItem, MarkdownString, CompletionItemKind: { Snippet: 27, Event: 22 }, CompletionTriggerKind: { Invoke: 0, TriggerCharacter: 1 },
     Uri: { parse: () => uri },
-    WorkspaceEdit: class { replace(at, range, made) { this.text = made; } },
+    WorkspaceEdit,
     commands: deep({ registerCommand: (name, run) => { commands[name] = run; return anything(); } }),
     languages: deep({ getDiagnostics: () => [], registerCompletionItemProvider: (selector, provider, ...characters) => { providers.push({ provider, characters }); return anything(); } }),
     workspace: deep({
       isTrusted: true, textDocuments: [document], workspaceFolders: [],
       getConfiguration: () => ({ get: (key, fallback) => key === 'compiler' ? compiler : key === 'checkForUpdates' ? false : fallback }),
       findFiles: async () => [], openTextDocument: async () => document,
-      applyEdit: async edit => { text = edit.text; return true; },
+      applyEdit: async edit => { text = edit.applied(text); return true; },
     }),
     window: deep({ createOutputChannel: () => ({ appendLine: () => {} }), visibleTextEditors: [] }),
   });
@@ -273,13 +274,13 @@ test('Write this plan, over a plan at the end of a file, writes its lines in its
   const lenses = [], commands = {};
   const stand = deep({
     Range, CodeLens, Uri: { parse: () => uri }, ProgressLocation: { Notification: 15 },
-    WorkspaceEdit: class { replace(at, range, made) { this.text = made; } },
+    WorkspaceEdit,
     commands: deep({ registerCommand: (name, run) => { commands[name] = run; return anything(); } }),
     languages: deep({ registerCodeLensProvider: (selector, provider) => { lenses.push(provider); return anything(); } }),
     workspace: deep({
       isTrusted: true, textDocuments: [document], workspaceFolders: [],
       getConfiguration: () => ({ get: (key, fallback) => key === 'compiler' ? compiler : key === 'checkForUpdates' ? false : fallback }),
-      openTextDocument: async () => document, applyEdit: async edit => { text = edit.text; return true; },
+      openTextDocument: async () => document, applyEdit: async edit => { text = edit.applied(text); return true; },
     }),
     window: deep({ createOutputChannel: () => ({ appendLine: () => {} }), withProgress: async (options, work) => work(), showErrorMessage: async message => { throw new Error(message); } }),
   });

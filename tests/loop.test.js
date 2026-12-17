@@ -9,6 +9,7 @@ const path = require('node:path');
 const Module = require('node:module');
 const { execFileSync } = require('node:child_process');
 const lib = require('../lib');
+const { WorkspaceEdit } = require('./edits');
 
 const compiler = path.join(__dirname, '..', '..', 'def-phrase', 'def-phrase');
 const library = path.join(__dirname, '..', '..', 'def-phrase-lib');
@@ -116,7 +117,7 @@ async function asked(replies) {
     LanguageModelChatMessage: { User: text => ({ user: text }), Assistant: text => ({ model: text }) },
     lm: { selectChatModels: async () => [model] },
     CancellationTokenSource: class { constructor() { this.token = { isCancellationRequested: false }; } },
-    WorkspaceEdit: class { replace(at, range, made) { this.text = made; } },
+    WorkspaceEdit,
     commands: deep({ registerCommand: (name, run) => { commands[name] = run; return anything(); } }),
     window: deep({
       createWebviewPanel: () => panel,
@@ -127,7 +128,7 @@ async function asked(replies) {
       isTrusted: true, textDocuments: [document], workspaceFolders: [],
       getConfiguration: () => ({ get: (key, fallback) => key === 'compiler' ? compiler : key === 'checkForUpdates' ? false : fallback }),
       openTextDocument: async () => document,
-      applyEdit: async edit => { text = edit.text; return true; },
+      applyEdit: async edit => { text = edit.applied(text); return true; },
     }),
   });
   const original = Module.prototype.require;
@@ -225,7 +226,7 @@ async function wordMade(text, line, reply) {
     Range, Uri: { parse: () => uri },
     LanguageModelChatMessage: { User: t => ({ user: t }), Assistant: t => ({ model: t }) },
     lm: { selectChatModels: async () => [model] },
-    WorkspaceEdit: class { replace(at, range, made) { this.text = made; } },
+    WorkspaceEdit,
     commands: deep({ registerCommand: (name, run) => { commands[name] = run; return anything(); } }),
     window: deep({
       withProgress: async (options, work) => work({ report: () => {} }, { isCancellationRequested: false }),
@@ -236,7 +237,7 @@ async function wordMade(text, line, reply) {
       isTrusted: true, textDocuments: [document], workspaceFolders: [],
       getConfiguration: () => ({ get: (key, fallback) => key === 'compiler' ? compiler : key === 'checkForUpdates' ? false : fallback }),
       openTextDocument: async () => document,
-      applyEdit: async edit => { text = edit.text; return true; },
+      applyEdit: async edit => { text = edit.applied(text); return true; },
     }),
   });
   const original = Module.prototype.require;
@@ -245,8 +246,10 @@ async function wordMade(text, line, reply) {
   const extension = require('../extension');
   Module.prototype.require = original;
   extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
+  const edits = [];
+  stand.workspace.applyEdit = async edit => { edits.push(edit); text = edit.applied(text); return true; };
   await commands['def-phrase.makeWord']({ uri: file, line, problem: 'cannot read this line' });
-  return { text, said, file };
+  return { text, said, file, edits };
 }
 
 test('Make a new word for this line: what Copilot writes goes into the file at once, a part that does not read as a comment of its own words', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
@@ -256,6 +259,9 @@ test('Make a new word for this line: what Copilot writes goes into the file at o
   assert.match(made.text, /def area of W by H\n    W \* H\n/, 'the word, over the program');
   assert.match(made.text, /\nsay area of 3 by 4\n/, 'the line in place of the one that did not read');
   assert.match(made.said[0], /wrote `def area of W by H` for the line, and the compiler reads it/);
+  const changed = made.edits[0].changes;
+  assert.ok(changed.every(c => c.range.start.line > 0), 'only what changed is edited: not the whole file');
+  assert.ok(!changed.some(c => /use lib\/languages\/def|use lib\/console/.test(c.text)), 'the lines kept are not written again');
   assert.match(made.text, /\nuse lib\/math\n/, 'the `use` line the compiler names is added, not the def left out');
   fs.writeFileSync(made.file, made.text);
   execFileSync(compiler, ['problems', made.file], { stdio: 'pipe' }); // it reads
