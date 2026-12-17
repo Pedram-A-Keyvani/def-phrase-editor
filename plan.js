@@ -72,6 +72,7 @@ $('plan').value = state.plan || '';
 
 const statusOf = (step, i) => {
   if (!step.use) return { kind: 'off', text: 'left out' };
+  if (!step.text.trim() && step.suggestion) return { kind: 'none', text: 'left to write: a plan of its own, Ctrl+Space on it once it is in' };
   if (!step.text.trim()) return { kind: 'none', text: 'no phrase says this yet' };
   const status = state.statuses[i];
   if (status === undefined) return { kind: 'waiting', text: 'checking…' };

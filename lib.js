@@ -1900,6 +1900,7 @@ function planDraft(steps, { comments = false } = {}) {
     const written = (step.text || '').split('\n').filter(l => l.trim());
     if (!written.length) {
       const closest = step.phrases.map(p => '    ' + (p.use ? `${p.phrase.padEnd(32)} ${p.use}` : p.phrase));
+      if (step.suggestion) { comment(indent, [step.step], i, true); return; } // a part still to write: a plan of its own
       const said = step.said || `no phrase says this yet${step.define ? '; a new word for it, and its line:' : step.phrases.length ? '; the closest:' : ''}`;
       const word = step.define ? [`    def ${step.define}`, `    ${step.lineFor}`, ...(closest.length ? ['or the closest:'] : [])] : [];
       comment(indent, [step.step, said, ...word, ...closest], i, true);
@@ -1908,7 +1909,9 @@ function planDraft(steps, { comments = false } = {}) {
     }
     if (step.commented) { comment(indent, written, i, true); return; }
     if (comments) comment(indent, [step.step], i, false);
+    if (step.apart && lines.length && lines[lines.length - 1].trim()) put('', i); // a part of its own: an empty line around it
     for (const line of written) put(indent + line, i);
+    if (step.apart) put('', i);
     for (const use of step.uses) if (!uses.includes(use)) uses.push(use);
   });
   while (lines.length && !lines[lines.length - 1].trim()) lines.pop(), owners.pop();
@@ -2202,6 +2205,54 @@ function unsaidSteps(lines) {
   return out.sort((a, b) => b.from - a.from);
 }
 
+// What a model is asked for a plan, REQUEST, at line LINE (from 0) of the file's TEXT: a first part of the
+// program, its new words with their comments and the lines that use them, and each part it leaves, said in
+// plain words as a comment, to be written as a plan of its own. The rest as writePrompt.
+function stepsPrompt({ request, file, text, line, index, tried = [] }) {
+  const ask = [request, '',
+    'Write the program this asks for, as far as you are sure of it: a def for each new word it needs, with a comment over it of one sentence saying what it gives and a line of --- under that, and the lines of the program that use them.',
+    'Leave each part you are not sure of, or that is a task of its own, as a comment in plain words saying what it does, with a line of --- under it and an empty line after it: it is written later, as a plan of its own.',
+    'Keep the names the request uses.'].join('\n');
+  return writePrompt({ request: ask, file, text, line, index, found: [], tried,
+    answer: 'Answer in one ```def block: the `use` lines first, then the parts, an empty line between two parts. No explanation.' });
+}
+
+// A model's answer to stepsPrompt as the steps of a plan, as parsePlan gives them: a part written in code is
+// a step with its lines (a comment over a def is tidied), a comment alone is a step still to write. null when
+// it wrote nothing.
+function copilotSteps(reply) {
+  const lines = linesFromReply(reply);
+  const uses = lines.filter(l => /^use\s+\S/.test(l));
+  const rest = lines.filter(l => !/^use\s+\S/.test(l));
+  const parts = [];
+  let part = [];
+  rest.forEach((l, n) => {
+    const next = rest.slice(n + 1).find(r => r.trim());
+    if (!l.trim() && !(next && /^\s/.test(next) && part.length)) { if (part.length) parts.push(part), part = []; return; }
+    part.push(l);
+  });
+  if (part.length) parts.push(part);
+  const step = (fields) => ({ depth: 0, found: false, text: '', uses: [], guess: '', left: [], phrases: [], use: true, said: '', define: '', lineFor: '', lineUses: [], ...fields });
+  const steps = [];
+  for (const lines of parts) {
+    while (lines.length && !lines.at(-1).trim()) lines.pop();
+    const comments = commentsOf(lines);
+    const code = lines.filter((l, n) => !comments.has(n) && l.trim());
+    const said = lines.filter((l, n) => comments.has(n) && !MARKS.test(l)).map(l => l.trim());
+    if (!code.length) {
+      if (said.length) steps.push(step({ step: said.join(' '), suggestion: true }));
+      continue;
+    }
+    const first = lines.findIndex((l, n) => !comments.has(n) && l.trim());
+    const text = [...tidyComment(lines.slice(0, first)), ...lines.slice(first)];
+    steps.push(step({ step: said[0] || code[0].trim(), found: true, text: text.join('\n'), apart: true }));
+  }
+  if (!steps.length) return null;
+  const firstCode = steps.find(s => s.found);
+  if (firstCode) firstCode.uses = uses;
+  return steps;
+}
+
 // What a file's plans say of the values, kept as comments: `the numbers are in SI`
 function remarksOf(lines) {
   const comments = commentsOf(lines), out = [];
@@ -2229,7 +2280,7 @@ function joinedSpans(spans, line) {
 module.exports = {
   joinedSpans, tidyComment,
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, wordPrompt, wordFromReply, withWord, defPlace,
+  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, stepsPrompt, copilotSteps, wordPrompt, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,

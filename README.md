@@ -127,6 +127,13 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   (`WEIGHT / HEIGHT squared`). This needs def-phrase-lib v0.22.0 or later; the `say` and the `use` line
   of the new word's line come with the next version.
 
+  With GitHub Copilot signed in, **Ctrl+Space** on a plan also offers **Write this plan with Copilot…**:
+  it opens the plan panel with Copilot's answer, told every phrase and the file. Copilot writes what it is
+  sure of (the new words, each with its comment, and the lines that use them), and leaves each other part
+  as a plan in plain words. The compiler checks the code, up to three tries with what it said, and the
+  panel marks each part as reading or not. **Write into** the file writes them, a part left as a comment
+  with `---` under it: **Ctrl+Space** on it writes it in turn, the same way, until the program is whole.
+
   The plan is easy to find: a file with only its `use` lines shows **Write from a plan…** over its first
   empty line, a plan written as a comment at the end of a file shows **Write this plan** and **Open in the
   plan panel** over it (setting `def-phrase.planLens` turns these off), the right-click menu has **Write

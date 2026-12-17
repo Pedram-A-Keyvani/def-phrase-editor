@@ -1242,7 +1242,14 @@ async function planCompletions(document, position, token) {
   panel.insertText = '', panel.range = here, panel.filterText = '', panel.sortText = '\u0001';
   panel.detail = 'def-phrase: a card for each step, its lines checked, and other phrases to use';
   panel.command = { command: 'def-phrase.writeFromPlan', title: 'Write from a plan', arguments: [target] };
-  return [write, panel];
+  const models = await copilotModels();
+  if (!models.length) return [write, panel];
+  const ai = new vscode.CompletionItem(`Write this plan with ${models[0].name || 'Copilot'}…`, vscode.CompletionItemKind.Event);
+  ai.insertText = '', ai.range = here, ai.filterText = '', ai.sortText = '\u0002';
+  ai.detail = 'def-phrase: Copilot writes what it is sure of, and leaves the rest as plans to write in turn';
+  ai.documentation = new vscode.MarkdownString('The plan panel shows its parts: the new words with their comments, the lines that use them, and each part left as a plan in plain words. **Insert** writes them; **Ctrl+Space** on a plan left writes it in turn.');
+  ai.command = { command: 'def-phrase.writeFromPlan', title: 'Write from a plan with Copilot', arguments: [{ ...target, copilot: true }] };
+  return [write, panel, ai];
 }
 
 // Ctrl+Space on a new word a plan proposed, the `def PHRASE` line in the comment of a step no phrase says:
@@ -1437,6 +1444,38 @@ async function writeUnsaid(document, models) {
   vscode.window.showInformationMessage(`def-phrase: the steps no phrase says are written: ${written.out.join('; ')}. Check that they do what you mean (Ctrl+Z takes them back).`);
 }
 
+// What the language model of VS Code (GitHub Copilot's) writes for PLAN at TARGET, as the steps of a plan:
+// what it is sure of in code, and the rest as plans to write in turn. The compiler checks the code, up to
+// three tries with what it said. { steps } or { error }
+async function copilotPlan(target, plan) {
+  const models = await copilotModels();
+  if (!models.length) return { error: 'Copilot is not signed in: sign in to GitHub Copilot in VS Code, or write the plan without it.' };
+  const document = await vscode.workspace.openTextDocument(target.uri);
+  const file = target.uri.fsPath, folder = pathNode.dirname(file);
+  const index = (await run(target.compiler, ['index', file], folder)).output || '';
+  const rows = document.getText().split('\n');
+  rows.splice(target.from, target.to - target.from, target.indent);
+  const tried = [];
+  let steps = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let reply;
+    try {
+      reply = await askModel(models[0], lib.stepsPrompt({ request: plan, file: pathNode.basename(file), text: rows.join('\n'), line: target.from, index, tried }), new vscode.CancellationTokenSource().token);
+    } catch (failed) {
+      log.appendLine(`the language model: ${failed && failed.message || failed}`);
+      return steps ? { steps } : { error: `${models[0].name || 'Copilot'} gave no answer: ${failed && failed.message || failed}` };
+    }
+    steps = lib.copilotSteps(reply) || steps;
+    if (!steps) { tried.push({ lines: lib.linesFromReply(reply), error: 'it wrote no lines' }); continue; }
+    const draft = lib.planDraft(steps);
+    const made = lib.withLines(document.getText(), target.from, target.to, draft.lines, target.indent, draft.uses);
+    const problem = await problemWith(target.compiler, file, made.text);
+    if (!problem) return { steps };
+    tried.push({ lines: [...draft.uses, ...draft.lines], error: problem.message });
+  }
+  return steps ? { steps } : { error: `${models[0].name || 'Copilot'} wrote nothing for the plan.` };
+}
+
 // The language models of GitHub Copilot in VS Code: none when it is not signed in
 async function copilotModels() {
   try {
@@ -1579,9 +1618,9 @@ async function writeFromPlan(args) {
   const selected = selection.isEmpty ? '' : document.getText().split('\n').slice(from, to).join('\n');
   const plan = selected.split('\n').filter(line => !lib.MARKS.test(line)).join('\n'); // a comment's words, without its marks
   const base = Math.min(...plan.split('\n').filter(l => l.trim()).map(l => /^\s*/.exec(l)[0].length), Infinity);
-  planTarget = { uri: document.uri, from, to, indent: selection.isEmpty ? /^\s*/.exec(document.lineAt(from).text)[0] : ' '.repeat(Number.isFinite(base) ? base : 0), compiler };
+  planTarget = { uri: document.uri, from, to, indent: selection.isEmpty ? /^\s*/.exec(document.lineAt(from).text)[0] : ' '.repeat(Number.isFinite(base) ? base : 0), compiler, copilot: !!(args && args.copilot) };
   const plain = Number.isFinite(base) ? plan.split('\n').map(l => l.slice(base)).join('\n').trim() : '';
-  const title = `Plan: ${pathNode.basename(file)}`;
+  const title = `${planTarget.copilot ? 'Plan with Copilot' : 'Plan'}: ${pathNode.basename(file)}`;
   if (planPanel) {
     planPanel.title = title;
     planPanel.reveal(vscode.ViewColumn.Beside);
@@ -1599,6 +1638,10 @@ async function writeFromPlan(args) {
     if (message.suggest) {
       const open = vscode.workspace.textDocuments.find(d => d.uri.toString() === target.uri.toString());
       if (open && open.isDirty) await open.save();
+      if (target.copilot) {
+        const written = await copilotPlan(target, message.suggest);
+        return post(written.steps ? { steps: written.steps } : { error: written.error });
+      }
       const { output, errors } = await run(target.compiler, ['plan', '--json', message.suggest, at], pathNode.dirname(at));
       const steps = lib.parsePlan(output || '');
       if (steps) return post({ steps });
