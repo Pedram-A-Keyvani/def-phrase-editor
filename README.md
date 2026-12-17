@@ -100,10 +100,12 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   v0.33.0 or later. A part that still does not read is left as a comment of its own
   words, to write or to ask for again, and the message says what the compiler said of it.
 - **Make a word for the selection with Copilot**: select a part of a line (`POINT1 x`), then the
-  light bulb (Ctrl+.) or the context menu. Copilot writes a word for that part alone (`def x of POINT`,
-  with its comment and body) over the program, and the part is written with it (`x of POINT1`); the
-  rest of the line stays as you wrote it. The line may be a comment, or not read yet: only the word is
-  checked. So a program can be built a word at a time, each where it is needed.
+  light bulb (Ctrl+.) or the context menu. You are asked first how the part is written with a new
+  word (`x of POINT1`), then for the word's line, made from what you wrote: its values are its places,
+  in capitals (`def x of POINT1`). Copilot writes only its comment and body, and the word goes over the
+  program; the part is written as you said, and the rest of the line stays as you wrote it. The line
+  may be a comment, or not read yet: only the word is checked. So a program is built a word at a
+  time, each named by you, where it is needed.
 
 Each answer Copilot gives is written, as it gave it, to the **def-phrase** output (View → Output),
 so you can see what it wrote and what the extension took from it.

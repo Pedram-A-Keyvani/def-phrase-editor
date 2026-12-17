@@ -1357,6 +1357,22 @@ async function makeWord(args) {
   const part = args.end > args.start ? written.slice(args.start, args.end).trim() : ''; // a part of the line: only it is written with the word
   if (args.end > args.start && !part) return vscode.window.showInformationMessage('def-phrase: select the words to make a word for.');
   const what = part ? `\`${part}\`` : 'the line';
+  // a part: you say first how it is written with the word, and the word's line; Copilot writes its comment and body
+  let call = '', said = '';
+  if (part) {
+    call = ((await vscode.window.showInputBox({
+      title: `def-phrase: ${part} with a new word`, value: part,
+      prompt: `How \`${part}\` is written with a new word: its words, and the values as the line has them (\`x of POINT1\` for \`POINT1 x\`)`,
+    })) || '').trim();
+    if (!call || call === part) return;
+    const line = ((await vscode.window.showInputBox({
+      title: 'def-phrase: the new word', value: `def ${lib.phraseOfCall(call, part, document.getText().split(/\r?\n/))}`,
+      prompt: 'Its line: `def` and its phrase, its places in capitals for the values it is given',
+      validateInput: value => (/^def\s+\S/.test(value.trim()) ? undefined : 'a word\'s line is `def` and its phrase'),
+    })) || '').trim();
+    if (!line) return;
+    said = line.replace(/^def\s+/, '');
+  }
   // One answer is taken and written at once (Ctrl+Z takes it back): what of it does not read is left as a comment
   // of its own words, to write or to ask for again.
   const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-phrase: ${name} makes a word for ${what}`, cancellable: true }, async (progress, token) => {
@@ -1368,19 +1384,20 @@ async function makeWord(args) {
     for (let attempt = 0; attempt < 2 && !word && !token.isCancellationRequested; attempt++) { // asked again only when it wrote no word
       let reply;
       try {
-        const asked = part ? lib.partPrompt({ written, start: args.start, end: args.end, file: pathNode.basename(file), text: text.join('\n'), line: from, index: '', tried })
+        const asked = part ? lib.bodyPrompt({ phrase: said, step: `what \`${part}\` says in the line \`${written.trim()}\``, file: pathNode.basename(file), text: text.join('\n'), line: from, index: '', tried })
           : lib.wordPrompt({ written: written.trim(), problem: args.problem, file: pathNode.basename(file), text: text.join('\n'), line: from, index: '', tried });
         reply = await askModel(models[0], asked, token, guide);
       } catch (failed) {
         log.appendLine(`the language model: ${failed && failed.message || failed}`);
         return { error: 'it gave no answer' };
       }
-      word = lib.wordFromReply(reply, document.getText().split(/\r?\n/));
-      const call = word && part ? lib.partFromReply(word.lines, written, args.start, args.end) : null;
-      if (word && part) word = call ? { ...word, lines: [lib.withPart(written, args.start, args.end, call).trim()] } : null; // the rest of the line as it is
-      if (!word) tried.push({ lines: lib.linesFromReply(reply), error: part ? 'it wrote no `def`, then the part alone written with it' : 'it wrote no `def` with lines that use it' });
+      if (part) { // its line is yours, and the part is written as you said; the rest of the line as it is
+        const def = lib.defFromReply(reply, said);
+        word = def.body.some(l => l.trim()) ? { uses: def.uses, comment: def.comment, def: [`def ${said}`, ...def.body.map(l => (l ? '    ' + l : l))], lines: [lib.withPart(written, args.start, args.end, call).trim()] } : null;
+      } else word = lib.wordFromReply(reply, document.getText().split(/\r?\n/));
+      if (!word) tried.push({ lines: lib.linesFromReply(reply), error: part ? 'it wrote no body' : 'it wrote no `def` with lines that use it' });
     }
-    if (!word) return { error: part ? 'it wrote no `def`, then the part alone written with it' : 'it wrote no `def` with lines that use it' };
+    if (!word) return { error: part ? 'it wrote no body' : 'it wrote no `def` with lines that use it' };
     let made = lib.withWord(document.getText(), from, to, word, indent).text;
     // the word's lines are checked; with a part, the line it is in is yours, and need not read yet
     const ours = new Set([...word.comment, ...word.def, ...(part ? [] : word.lines)].map(l => l.trim()).filter(Boolean)), left = [];

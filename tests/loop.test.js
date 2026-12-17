@@ -230,7 +230,7 @@ async function wordMade(text, line, reply, part = {}) {
   const document = { uri, languageId: 'def-phrase', isDirty: false, get lineCount() { return lines().length; }, getText: () => text, lineAt: n => ({ text: lines()[n] }) };
   const model = { name: 'Stand-in', sendRequest: async () => ({ text: (async function* () { yield reply; })() }) };
   class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
-  const said = [];
+  const said = [], asked = [];
   const anything = () => {
     const thing = new Proxy(function () {}, { get: (t, key) => key === Symbol.iterator ? [][Symbol.iterator].bind([]) : key === 'then' ? undefined : thing, apply: () => thing, construct: () => thing });
     return thing;
@@ -246,6 +246,7 @@ async function wordMade(text, line, reply, part = {}) {
     window: deep({
       withProgress: async (options, work) => work({ report: () => {} }, { isCancellationRequested: false }),
       showInformationMessage: async message => { said.push(message); },
+      showInputBox: async options => { asked.push(options.value); const typed = (part.typed || []).shift(); return typed === undefined ? options.value : typed; }, // undefined: the value it offers
       createOutputChannel: () => ({ appendLine: () => {} }),
     }),
     workspace: deep({
@@ -264,7 +265,7 @@ async function wordMade(text, line, reply, part = {}) {
   const edits = [];
   stand.workspace.applyEdit = async edit => { edits.push(edit); text = edit.applied(text); return true; };
   await commands[part.start !== undefined ? 'def-phrase.makeWordForPart' : 'def-phrase.makeWord']({ uri: file, line, problem: 'cannot read this line', ...part });
-  return { text, said, file, edits };
+  return { text, said, file, edits, asked };
 }
 
 test('Make a new word for this line: what Copilot writes goes into the file at once, a part that does not read as a comment of its own words', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
@@ -293,33 +294,47 @@ test('Make a new word for this line: what Copilot writes goes into the file at o
   assert.doesNotMatch(left.said.join('\n'), /does not read$/, 'no dialog to dismiss');
 });
 
-test('Make a word for the selection: a part of a line, a comment too, gets a word, and the rest of the line stays as it is', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+test('Make a word for the selection: you say how the part is written and the word\'s line; Copilot writes its body; the rest of the line stays', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
   const body = '    square root of ((POINT1 x - POINT2 x) squared + (POINT1 y - POINT2 y) squared)';
   const start = ['use lib/languages/def', 'use lib/console', 'use lib/math', '',
     'def distance between POINT1 and POINT2', body, '-'.repeat(body.length), '',
     'ask for x1', '----------', ''].join('\n');
-  const at = body.indexOf('POINT1 x');
-  const reply = '```def\nuse lib/tables\nThe x of the point POINT.\n-------------------------\ndef x of POINT\n    POINT["x"]\n\nx of POINT1\n```';
-  const made = await wordMade(start, 5, reply, { start: at, end: at + 'POINT1 x'.length });
+  const at = body.indexOf('POINT1 x'), part = { start: at, end: at + 'POINT1 x'.length, typed: ['x of POINT1'] };
+  const reply = '```def\nuse lib/tables\nThe x of the point POINT1.\n--------------------------\ndef x of POINT1\n    POINT1["x"]\n```';
+  const made = await wordMade(start, 5, reply, { ...part, typed: ['x of POINT1'] });
+  assert.deepEqual(made.asked, ['POINT1 x', 'def x of POINT1'], 'asked first: the part, then the word\'s line it makes of what you wrote');
   assert.match(made.text, /\nuse lib\/tables\n/, 'its `use` line');
-  assert.match(made.text, /\nThe x of the point POINT\.\n-+\ndef x of POINT\n    POINT\["x"\]\n/, 'the word, with its comment');
-  assert.ok(made.text.includes('\n    square root of ((x of POINT1 - POINT2 x) squared + (POINT1 y - POINT2 y) squared)\n'), 'only the part is written with it; the rest of the line, a comment, stays');
-  assert.match(made.said[0], /wrote `def x of POINT` for `POINT1 x`, and the compiler reads the word/);
+  assert.match(made.text, /\nThe x of the point POINT1\.\n-+\ndef x of POINT1\n    POINT1\["x"\]\n/, 'the word, with its comment');
+  assert.ok(made.text.includes('\n    square root of ((x of POINT1 - POINT2 x) squared + (POINT1 y - POINT2 y) squared)\n'), 'only the part is written, as you said; the rest of the line, a comment, stays');
+  assert.match(made.said[0], /wrote `def x of POINT1` for `POINT1 x`, and the compiler reads the word/);
   fs.writeFileSync(made.file, made.text);
   execFileSync(compiler, ['problems', made.file], { stdio: 'pipe' }); // it reads
   assert.equal(lib.withPart('say a b c', 4, 7, ' f of a '), 'say f of a c');
 
-  // what a model often answers: the whole file again, with the word in it; only what is new is taken
-  const whole = '```def\n' + start.replace('use lib/math\n', 'use lib/math\nuse lib/tables\n').replace('\ndef distance', '\nThe x of the point POINT.\n-------------------------\ndef x of POINT\n    POINT["x"]\n\ndef distance')
-    .replace(body, body.replace('POINT1 x', 'x of POINT1')) + '```';
-  const again = await wordMade(start, 5, whole, { start: at, end: at + 'POINT1 x'.length });
-  assert.equal(again.text, made.text, 'the same as from the word alone');
-  const changed = again.edits[0].changes;
-  assert.ok(changed.every(c => !/ask for x1|def distance between/.test(c.text)), 'the lines kept are not written again');
+  // a model that writes a word line of its own, and its comment in the body: the line is yours, its body taken
+  const crazy = '```def\ndef POINT1_X distance from POINT1 to POINT2\n    POINT1["x"]\n```';
+  const kept = await wordMade(start, 5, crazy, { ...part, typed: ['x of POINT1'] });
+  assert.match(kept.text, /\ndef x of POINT1\n    POINT1\["x"\]\n/, 'the line you said, with the body it wrote');
+  assert.doesNotMatch(kept.text, /POINT1_X/);
 
-  // a file with Windows line ends keeps them
-  const crlf = await wordMade(start.replace(/\n/g, '\r\n'), 5, reply, { start: at, end: at + 'POINT1 x'.length });
+  // the whole file again, with the word in it: the same
+  const whole = '```def\n' + start.replace('use lib/math\n', 'use lib/math\nuse lib/tables\n').replace('\ndef distance', '\nThe x of the point POINT1.\n--------------------------\ndef x of POINT1\n    POINT1["x"]\n\ndef distance') + '```';
+  const again = await wordMade(start, 5, whole, { ...part, typed: ['x of POINT1'] });
+  assert.equal(again.text, made.text, 'the same as from the word alone');
+  assert.ok(again.edits[0].changes.every(c => !/ask for x1|def distance between/.test(c.text)), 'the lines kept are not written again');
+
+  // a file with Windows line ends keeps them; nothing typed, nothing asked of Copilot
+  const crlf = await wordMade(start.replace(/\n/g, '\r\n'), 5, reply, { ...part, typed: ['x of POINT1'] });
   assert.equal(crlf.text, made.text.replace(/\n/g, '\r\n'));
+  const none = await wordMade(start, 5, reply, { ...part, typed: [''] });
+  assert.equal(none.text, start);
+});
+
+test('the phrase of a new word, from the part as you write it with the word: its values are its places', () => {
+  assert.equal(lib.phraseOfCall('x of POINT1', 'POINT1 x'), 'x of POINT1');
+  assert.equal(lib.phraseOfCall('gap between low and high', 'high - low', ['low is 1', 'ask for high']), 'gap between LOW and HIGH');
+  assert.equal(lib.phraseOfCall('twice 3', '3 * 2'), 'twice NUMBER');
+  assert.equal(lib.phraseOfCall('greeting for "Ann"', '"Hi " "Ann"'), 'greeting for TEXT');
 });
 
 test('a whole file as the answer for a line: only the new word and the lines new to the file', () => {
@@ -327,7 +342,4 @@ test('a whole file as the answer for a line: only the new word and the lines new
   const word = lib.wordFromReply('```def\nuse lib/console\nuse lib/math\n\nThe area.\n---\ndef area of W by H\n    W * H\n\nsay area of 3 by 4\nsay 5\nsay 6\n```', known);
   assert.deepEqual(word.lines, ['say 6']);
   assert.equal(lib.wordFromReply('```def\ndef old one\n    1\n\ndef new one\n    2\n\nsay new one\n```', ['def old one', '    1']).def[0], 'def new one', 'the def the file has not');
-  assert.equal(lib.partFromReply(['say f of a c'], 'say a b c', 4, 7), 'f of a');
-  assert.equal(lib.partFromReply(['f of a'], 'say a b c', 4, 7), 'f of a');
-  assert.equal(lib.partFromReply(['say 1', 'say 2'], 'say a b c', 4, 7), null);
 });

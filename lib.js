@@ -2050,31 +2050,30 @@ function wordPrompt({ written, problem, file, text, line, index, tried = [] }) {
   return writePrompt({ request, file, text, line, index, found: [], tried, answer: 'Answer as said under # Write, in one ```def block. No explanation.' });
 }
 
-// What a model is asked for a new word for PART, the text from START to END of WRITTEN, line LINE of the
-// file's TEXT: the word with its comment, and PART written with it. The line itself need not read yet,
-// nor be a line of the program: a part of a comment, or of a def's body still to write, takes a word too.
-function partPrompt({ written, start, end, file, text, line, index, tried = [] }) {
-  const part = written.slice(start, end).trim();
-  const marked = written.slice(0, start) + '<<< ' + written.slice(start, end) + ' >>>' + written.slice(end);
-  const request = [
-    `A new word for \`${part}\`, the part marked in this line:`, '```def', marked.trim(), '```',
-    'Answer in one ```def block with: the `use` lines the word needs; a comment of one sentence saying what the word gives, then `Example: ` and the word with values in its places, and under it `         → ` and the value it gives, with a line of --- as long as its longest line under it; the word as `def PHRASE`, a short phrase of plain words, its places in CAPITALS for the values the part is made of, with its body indented four spaces under it and its last line the value it gives; an empty line; then one line: the marked part alone, written with the new word, its values as the line spells them.',
-    'Write only the word and that part, not the rest of the line.',
-  ].join('\n');
-  return writePrompt({ request, file, text, line, index, found: [], tried, answer: 'Answer as said under # Write, in one ```def block. No explanation.' });
-}
-
-// The part from START to END of WRITTEN as the model wrote it with the new word, from its LINES: the one
-// line alone, or the line of them that is WRITTEN with only the part changed; null when there is none.
-function partFromReply(lines, written, start, end) {
-  const said = lines.map(l => l.trim()).filter(Boolean), part = written.slice(start, end).trim();
-  const before = written.slice(0, start).trim(), after = written.slice(end).trim();
-  for (const line of said) {
-    if (!line.startsWith(before) || !line.endsWith(after) || line.length < before.length + after.length) continue;
-    const call = line.slice(before.length, line.length - after.length).trim();
-    if (call && call !== part && (before || after)) return call;
+// The phrase of a new word, from CALL, the part as you write it with the word (`x of POINT1` for `POINT1 x`):
+// what in it is a value of the PART, a place already (POINT1), a name the file's LINES set, a number or a
+// text, is one of its places, in capitals; the rest are its words. `x of POINT1` → `x of POINT1`,
+// `gap between low and high` with low and high set → `gap between LOW and HIGH`.
+function phraseOfCall(call, part, lines = []) {
+  const said = new Set(part.match(/"[^"]*"|[^\s()[\],]+/g) || []), names = new Set();
+  for (const line of lines) {
+    const set = /^\s*([a-z_][a-z0-9_]*)\s+is\s/.exec(line) || /^\s*ask for\s+([a-z_][a-z0-9_]*)\s*$/.exec(line);
+    if (set) names.add(set[1]);
   }
-  return said.length === 1 ? said[0] : null;
+  const used = new Set(), place = base => {
+    let name = base, n = 2;
+    while (used.has(name)) name = base + n++;
+    used.add(name);
+    return name;
+  };
+  return (call.match(/"[^"]*"|\S+/g) || []).map(token => {
+    if (!said.has(token)) return token;
+    if (/^[A-Z][A-Z0-9_]*$/.test(token)) return place(token);
+    if (/^-?\d+(\.\d+)?$/.test(token)) return place('NUMBER');
+    if (/^"/.test(token)) return place('TEXT');
+    if (names.has(token)) return place(token.toUpperCase());
+    return token;
+  }).join(' ');
 }
 
 // WRITTEN with its text from START to END replaced by CALL, the part written with the new word
@@ -2253,7 +2252,8 @@ function bodyPrompt({ phrase, step, remarks = [], file, text, line, index, tried
 function defFromReply(reply, phrase) {
   const lines = linesFromReply(reply);
   const uses = lines.filter(l => /^use\s+\S/.test(l));
-  const header = lines.findIndex(l => l.trim() === `def ${phrase}`);
+  let header = lines.findIndex(l => l.trim() === `def ${phrase}`);
+  if (header < 0) header = lines.findIndex(l => /^def(\[[^\]]*\])?\s+\S/.test(l)); // a line of its own: its body is taken, under your line
   if (header < 0) return { uses, comment: [], body: unindented(lines.filter(l => !/^use\s+\S/.test(l))) };
   let from = header;
   while (from > 0 && !/^use\s/.test(lines[from - 1])) from--;
@@ -2584,7 +2584,7 @@ function joinedSpans(spans, line) {
 module.exports = {
   skillsIn, addSkills, joinedSpans, tidyComment,
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, partPrompt, partFromReply, withPart, wordFromReply, withWord, defPlace,
+  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, phraseOfCall, withPart, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, withRewrites, useInsertion,
