@@ -1,0 +1,25 @@
+---
+name: fix-problems
+description: Fixes a def-phrase program that does not compile, one problem at a time, from what the compiler says. Use it when `def-phrase problems` or `def-phrase run` reports a problem in a .def file, or the person asks why a line does not read.
+---
+
+# Fixing what does not read
+
+    def-phrase problems --json FILE
+
+says the problems of FILE, each with its file, its line and what is wrong, and the `use` lines that would
+fix it when there are any. Without `--json` it says them as `FILE LINE MESSAGE FIXES`, a tab between each.
+
+- Fix the first problem, then check again: a problem can come from one before it.
+- Read the message: it says what is wrong and how it is written. Do what it says, the way it says.
+  A `use` line it names is added among the file's `use` lines.
+- The language is as `def-phrase index --models FILE` says, not as another language is: do not add
+  brackets around values, `=`, `#` comments, `.` for parts, or words no phrase has.
+- `def-phrase find "THE LINE" FILE` writes the line as the phrases say it, and lists the closest phrases.
+- A name "not set before this line" is set on a line before it (`total is 0`), unless it was meant as
+  a word: then find the phrase it is part of.
+- Keep the lines that read, and what the person wrote. Do not change the library's files.
+- A part you cannot fix is left as a comment of its own words, with an empty line over it and `---`
+  under it, with the lines that need its value: a person writes it later. Then the rest is checked.
+
+Check until `def-phrase problems FILE` says nothing, and say what you changed and what you left.

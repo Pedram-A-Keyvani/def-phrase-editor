@@ -247,6 +247,16 @@ trusted workspace; setting `def-phrase.suggestLines` turns it off.
   formatter for that language (HTML, CSS, JavaScript and JSON are built in).
 - **Inside a body in another language**, hover and IntelliSense are that language's,
   as in a `.html`, `.css` or `.js` file.
+- **Skills for an AI agent**: **def-phrase: Add the skills to this folder** puts three skills in
+  the open folder, in `.github/skills` for Copilot's agent mode and in `.claude/skills` for Claude
+  Code. An agent loads a skill when its task fits it:
+  - `write-def-phrase`: writing or changing a program. It reads the language with
+    `def-phrase index --models`, finds each step's phrase with `find` and `plan`, leaves what it
+    cannot write as a comment, then checks with `problems` and `run`.
+  - `new-word`: a `def` with its comment, example and body, for a step no phrase says.
+  - `fix-problems`: what `problems --json` says, fixed one problem at a time.
+
+  Run the command again after an update: a skill is written only when it changed.
 
 ## Settings
 

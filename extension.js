@@ -1032,6 +1032,7 @@ vscode.postMessage({});
   })));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writeLine', command('write a line', writeLine)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writeFromPlan', command('write from a plan', writeFromPlan)));
+  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.addSkills', command('add the skills', () => addSkillsHere(context))));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.chooseModel', command('choose the Copilot model', chooseModel)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writePlanHere', command('write the plan', writePlanHere)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writePlanBlock', command('write the plan', writePlanBlock)));
@@ -1580,6 +1581,22 @@ async function copilotModels() {
   } catch {
     return [];
   }
+}
+
+// The skills for writing def-phrase put in the open folder, for Copilot's agent and Claude Code
+async function addSkillsHere(context) {
+  const folders = vscode.workspace.workspaceFolders || [];
+  if (!folders.length) return vscode.window.showInformationMessage('def-phrase: open a folder first: the skills go in it.');
+  const folder = folders.length === 1 ? folders[0]
+    : await vscode.window.showWorkspaceFolderPick({ placeHolder: 'The folder to put the skills in' });
+  if (!folder) return;
+  const skills = lib.skillsIn(context.extensionPath);
+  const written = lib.addSkills(skills, folder.uri.fsPath);
+  for (const file of written) log.appendLine(`wrote ${file}`);
+  const names = skills.map(skill => skill.name).join(', ');
+  vscode.window.showInformationMessage(written.length
+    ? `def-phrase: the skills ${names} are in .github/skills and .claude/skills, for Copilot's agent and Claude Code.`
+    : `def-phrase: the skills ${names} are there already, as they are now.`);
 }
 
 // The Copilot model def-phrase asks, chosen from a list: kept in `def-phrase.copilotModel`

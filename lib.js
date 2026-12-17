@@ -2484,6 +2484,31 @@ function remarksOf(lines) {
   return out;
 }
 
+// The skills for an AI agent the extension carries (skills/NAME/SKILL.md): [{ name, text }]
+function skillsIn(folder) {
+  const skills = path.join(folder, 'skills');
+  if (!fs.existsSync(skills)) return [];
+  return fs.readdirSync(skills).sort()
+    .filter(name => fs.existsSync(path.join(skills, name, 'SKILL.md')))
+    .map(name => ({ name, text: fs.readFileSync(path.join(skills, name, 'SKILL.md'), 'utf8') }));
+}
+
+// The SKILLS put in WORKSPACE, where Copilot (.github/skills) and Claude Code (.claude/skills) find them:
+// a file is written only when it is missing or not the same. The files written, relative to WORKSPACE.
+function addSkills(skills, workspace) {
+  const written = [];
+  for (const place of ['.github/skills', '.claude/skills']) {
+    for (const { name, text } of skills) {
+      const file = path.join(workspace, place, name, 'SKILL.md');
+      if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text) continue;
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+      written.push(path.relative(workspace, file).split(path.sep).join('/'));
+    }
+  }
+  return written;
+}
+
 // SPANS ([start, end] in LINE) with those only spaces part joined, so that a phrase's words are one line:
 // `ask for` of `ask for height`
 function joinedSpans(spans, line) {
@@ -2497,7 +2522,7 @@ function joinedSpans(spans, line) {
 }
 
 module.exports = {
-  joinedSpans, tidyComment,
+  skillsIn, addSkills, joinedSpans, tidyComment,
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
   missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,

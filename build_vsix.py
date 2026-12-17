@@ -10,7 +10,8 @@ HERE = Path(__file__).parent
 FILES = ["package.json", "language-configuration.json", "toml-language-configuration.json",
          "syntaxes/def.tmLanguage.json", "syntaxes/toml.tmLanguage.json", "syntaxes/def-package.tmLanguage.json", "package-language-configuration.json", "README.md",
          "extension.js", "lib.js", "help.js", "plan.js", "palette.json",
-         "walkthrough/app.md", "walkthrough/plan.md", "walkthrough/panel.md", "walkthrough/run.md"]
+         "walkthrough/app.md", "walkthrough/plan.md", "walkthrough/panel.md", "walkthrough/run.md",
+         "skills/write-def-phrase/SKILL.md", "skills/new-word/SKILL.md", "skills/fix-problems/SKILL.md"]
 
 package = json.loads((HERE / "package.json").read_text())
 manifest = f"""<?xml version="1.0" encoding="utf-8"?>

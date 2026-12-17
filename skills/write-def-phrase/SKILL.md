@@ -1,0 +1,67 @@
+---
+name: write-def-phrase
+description: Writes or changes a def-phrase program (a .def file) from a request said in plain words, a plan written as a comment, or a line to finish. Use it whenever a .def file is to be written or changed, or the person asks for a program in def-phrase. It reads the language from the compiler first, then checks every line with it.
+---
+
+# Writing def-phrase
+
+def-phrase is a language whose words are phrases of plain English. It is not in your training data, and
+nothing from another language reads in it. What it is, and every phrase there is, comes from the
+compiler, for the library the app uses: read that, and write only with it.
+
+The compiler is `def-phrase`. When it is not on the PATH, it is where the VS Code setting
+`def-phrase.compiler` says. Run it in the folder of the app, the one with `package.txt`.
+
+## 1. Read the language, once
+
+    def-phrase index --models FILE
+
+FILE is the .def file. It prints the kernel's page, the page of the language `def` and every phrase of
+every library, each under the `use` line it needs. Read all of it before writing a line: how a line is
+grouped, how a new word and its comment are written, and the requests it answers, with what is
+written for each. Read it again only when the app's library changes.
+
+## 2. Work out what is asked
+
+Decide what the program is given (what it asks for), what it works out, and what it says. A person
+says "take", "get" or "enter" for asking, "show", "tell" or "print" for saying, and "him" or "me" for
+the user. Write it down as steps, one sentence each.
+
+## 3. Find the phrase for each step
+
+    def-phrase find "WORDS" FILE
+
+It writes the line for WORDS as the phrases say it, and lists the phrases closest to them, each with
+what it does, an example and its `use` line. Take a listed phrase wherever one says the step. When a
+line is written already, `find` with it says whether it reads as it is, and offers it as a formula
+(`√(a² + b²)`) when one says it.
+
+    def-phrase plan "PLAN" FILE
+
+drafts the whole plan at once, a step a sentence, and leaves a step no phrase says as a comment.
+
+## 4. Write
+
+- The `use` lines first, `use lib/languages/def` first of them; then each new word; then the lines.
+- A phrase is written as listed; a place in CAPITALS takes a value. Names are lower case.
+- A step no phrase says is a new word: use the new-word skill.
+- A comment is plain lines with a line of `---` under them, and an empty line over it; there is no
+  `#` or `//`. What the file is goes at its top, with `===` under it.
+- A step you cannot write with the phrases there are, or a new word, is left as a comment of its own
+  words, in place of the line and of the lines that need its value. Do not make up a word, a name or a
+  flag: a person writes it later. A program need not be whole.
+- Do not change the library's files, the comments the person wrote, or lines that read.
+
+## 5. Check
+
+    def-phrase problems FILE
+
+It says nothing, and ends with 0, when every line reads. Otherwise it says the first problem, with
+its line: use the fix-problems skill, and check again. Then run it:
+
+    def-phrase run FILE
+
+giving it what it asks for on its input (`printf '3\n4\n' | def-phrase run FILE`), and see that it says
+what was asked.
+
+Say what you wrote, what you left as a comment and why, and what the program said when it ran.
