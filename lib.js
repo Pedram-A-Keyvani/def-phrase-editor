@@ -2071,6 +2071,23 @@ function phraseOfCall(call, part) {
   }).join(' ');
 }
 
+// What a model is asked for the body of `def PHRASE`, a word for PART written CALL: only these, not the line
+// or the file they are in, so that it works out the part alone. TRIED: earlier answers, with what was wrong.
+function partBodyPrompt({ phrase, part, call, tried = [] }) {
+  const places = phrase.split(/\s+/).filter(w => /^[A-Z][A-Z0-9_]*$/.test(w));
+  const out = [
+    'You write def-phrase, a language whose words are phrases of plain English, as the page before this one says. Use only its phrases, written as listed, and nothing from other languages.',
+    '', '# Write',
+    `The new word \`def ${phrase}\`: \`${call}\` is written for \`${part}\`, and gives what \`${part}\` means, nothing more.`,
+    places.length ? `Its places, ${places.join(', ')}, are the values it is given, in capitals in its body too.` : '',
+    'Over it, a comment: one sentence saying what it gives; then `Example: ` and the phrase with values in its places, and under it `         → ` and the value it gives; then a line of --- as long as the longest line of the comment.',
+    `Then \`def ${phrase}\` and its body indented four spaces under it, its last line the value it gives.`,
+    'Answer with the comment and the def, with any `use` lines they need first, in one ```def block. No explanation.',
+  ].filter(Boolean);
+  for (const t of tried) out.push('', 'Your earlier answer:', '```def', ...t.lines, '```', `The compiler said: ${t.error}`, 'Write it again so that it reads.');
+  return out.join('\n');
+}
+
 // What is wrong with LINE as a new word's line, or '' when nothing is: `def` and its phrase, with a word
 // in small letters (a phrase of capitals alone is places alone)
 function wordLineProblem(line) {
@@ -2588,7 +2605,7 @@ function joinedSpans(spans, line) {
 module.exports = {
   skillsIn, addSkills, joinedSpans, tidyComment,
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, phraseOfCall, wordLineProblem, withPart, wordFromReply, withWord, defPlace,
+  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, phraseOfCall, partBodyPrompt, wordLineProblem, withPart, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, withRewrites, useInsertion,

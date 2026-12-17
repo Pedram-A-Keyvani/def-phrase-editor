@@ -1384,7 +1384,7 @@ async function makeWord(args) {
     for (let attempt = 0; attempt < 2 && !word && !token.isCancellationRequested; attempt++) { // asked again only when it wrote no word
       let reply;
       try {
-        const asked = part ? lib.bodyPrompt({ phrase: said, step: `gives what \`${part}\` stands for in the line \`${written.trim()}\`, and only that, not the rest of the line: it takes the place of \`${part}\` there, written \`${call}\``, file: pathNode.basename(file), text: text.join('\n'), line: from, index: '', tried })
+        const asked = part ? lib.partBodyPrompt({ phrase: said, part, call, tried })
           : lib.wordPrompt({ written: written.trim(), problem: args.problem, file: pathNode.basename(file), text: text.join('\n'), line: from, index: '', tried });
         reply = await askModel(models[0], asked, token, guide);
       } catch (failed) {

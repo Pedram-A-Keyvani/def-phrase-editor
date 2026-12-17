@@ -102,7 +102,8 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
 - **Make a word for the selection with Copilot**: select a part of a line (`POINT1 x`), then the
   light bulb (Ctrl+.) or the context menu. You are asked first how the part is written with a new
   word (`x of POINT1`), then for the word's line, made from what you wrote: its values are its places,
-  in capitals (`def x of POINT1`). Copilot writes only its comment and body, and the word goes over the
+  in capitals (`def x of POINT1`). Copilot is sent only these, not the line or the file, with the
+  language page, and writes only its comment and body; the word goes over the
   program; the part is written as you said, and the rest of the line stays as you wrote it. The line
   may be a comment, or not read yet: only the word is checked. So a program is built a word at a
   time, each named by you, where it is needed.

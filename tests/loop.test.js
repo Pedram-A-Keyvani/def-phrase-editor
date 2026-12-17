@@ -228,7 +228,8 @@ async function wordMade(text, line, reply, part = {}) {
   const lines = () => text.split('\n');
   const uri = { fsPath: file, toString: () => file, scheme: 'file' };
   const document = { uri, languageId: 'def-phrase', isDirty: false, get lineCount() { return lines().length; }, getText: () => text, lineAt: n => ({ text: lines()[n] }) };
-  const model = { name: 'Stand-in', sendRequest: async () => ({ text: (async function* () { yield reply; })() }) };
+  const sent = [];
+  const model = { name: 'Stand-in', sendRequest: async messages => { sent.push(messages); return { text: (async function* () { yield reply; })() }; } };
   class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
   const said = [], asked = [];
   const anything = () => {
@@ -265,7 +266,7 @@ async function wordMade(text, line, reply, part = {}) {
   const edits = [];
   stand.workspace.applyEdit = async edit => { edits.push(edit); text = edit.applied(text); return true; };
   await commands[part.start !== undefined ? 'def-phrase.makeWordForPart' : 'def-phrase.makeWord']({ uri: file, line, problem: 'cannot read this line', ...part });
-  return { text, said, file, edits, asked };
+  return { text, said, file, edits, asked, sent };
 }
 
 test('Make a new word for this line: what Copilot writes goes into the file at once, a part that does not read as a comment of its own words', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
@@ -303,6 +304,9 @@ test('Make a word for the selection: you say how the part is written and the wor
   const reply = '```def\nuse lib/tables\nThe x of the point POINT1.\n--------------------------\ndef x of POINT1\n    POINT1["x"]\n```';
   const made = await wordMade(start, 5, reply, { ...part, typed: ['x of POINT1'] });
   assert.deepEqual(made.asked, ['POINT1 x', 'def x of POINT1'], 'asked first: the part, then the word\'s line it makes of what you wrote');
+  const request = made.sent[0].at(-1).user;
+  assert.match(request, /`def x of POINT1`: `x of POINT1` is written for `POINT1 x`/, 'Copilot is told the selection and what you wrote');
+  assert.doesNotMatch(request, /square root|distance|ask for/, 'not the line, nor the file');
   assert.match(made.text, /\nuse lib\/tables\n/, 'its `use` line');
   assert.match(made.text, /\nThe x of the point POINT1\.\n-+\ndef x of POINT1\n    POINT1\["x"\]\n/, 'the word, with its comment');
   assert.ok(made.text.includes('\n    square root of ((x of POINT1 - POINT2 x) squared + (POINT1 y - POINT2 y) squared)\n'), 'only the part is written, as you said; the rest of the line, a comment, stays');
