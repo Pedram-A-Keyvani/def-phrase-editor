@@ -180,6 +180,8 @@ async function lookup(document, position) {
     const entries = lib.findEntry(word.text, document.uri.fsPath, visible);
     if (entries.length) return { all, hits: entries, range: wordRange, solid: [wordRange], dotted: [] };
   }
+  const made = document.languageId === 'def-phrase' && lib.madeBy(word.text, visible); // `POINT1`, named after `point at X and Y`
+  if (made) return { all, made: { ...made, name: word.text }, range: wordRange, solid: [wordRange], dotted: [] };
   const found = lib.findVariable(word.text, document.uri.fsPath, visible);
   return found ? { all, found, name: word.text, range: wordRange, solid: [wordRange], dotted: [] } : null;
 }
@@ -369,7 +371,8 @@ function activate(context) {
       const color = found.argument && found.argument.color;
       const targets = found.html ? found.targets.map(t => [t.file, t.line])
         : color && color.file !== undefined ? [[color.file, color.line]]
-        : found.hits ? found.hits.map(h => [h.file, h.line]) : [[found.found.file, found.found.line]];
+        : found.hits ? found.hits.map(h => [h.file, h.line])
+        : found.made ? [[found.made.index.file, found.made.def.line]] : [[found.found.file, found.found.line]];
       return targets.map(([file, line]) => {
         const target = lineRange(found.all, file, line);
         return { originSelectionRange: found.range, targetUri: vscode.Uri.file(file), targetRange: target, targetSelectionRange: target };
@@ -472,6 +475,10 @@ function activate(context) {
           if (card) describeUse(text, index, hit.line, card, read && read.grouped);
           else describe(text, index, hit.line);
         });
+      } else if (found.made) {
+        const { name, def, index, parts } = found.made;
+        text.appendMarkdown(`**${name}** is a ${def.pattern.split(/\s+/)[0]}, what this word makes: its parts are ${parts.map(p => `\`"${p}"\``).join(', ')}.\n\n`);
+        describe(text, index, def.line);
       } else {
         const index = found.all.find(x => x.file === found.found.file);
         text.appendMarkdown(`**${found.name}** gets its first value here:\n\n`);

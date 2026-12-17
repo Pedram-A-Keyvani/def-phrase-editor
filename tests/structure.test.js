@@ -31,3 +31,14 @@ test('a formula as in mathematics: `²` and `√` are words of their own, and a 
   assert.deepEqual(shape(4), { keywords: [[4, 5]], parts: [[5, 30]] }, '`√` takes all that follows');
   assert.equal(lib.wordAt(line, 8).text, 'X₂');
 });
+
+test('a place named after the word that makes it: what it is, and its parts', () => {
+  const index = lib.indexText('/nowhere/p.def', ['def point at X and Y', '    point is a new table', '    point["x"] is X', '    point["y"] is Y', '    point', '',
+    'def distance from POINT1 to POINT₂', '    POINT₂["x"] - POINT1["x"]'].join('\n'));
+  const made = lib.madeBy('POINT1', [index]);
+  assert.equal(made.def.pattern, 'point at A0 and A1');
+  assert.deepEqual(made.parts, ['x', 'y']);
+  assert.deepEqual(lib.madeBy('POINT₂', [index]).parts, ['x', 'y']);
+  assert.equal(lib.madeBy('SIZE', [index]), null, 'no word makes it');
+  assert.equal(lib.madeBy('X', [index]), null);
+});

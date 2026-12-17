@@ -570,6 +570,30 @@ function findEntry(name, currentFile, indexes) {
 }
 
 // Where a variable first gets a value: `x is ...`, `give x`, `for each x in`, `add ... to x`.
+// The word a place is named after, when that word makes a table of parts (`POINT1` after
+// `point at X and Y`, whose body puts `point["x"]` in): { def, index, parts } or null. The compiler
+// checks the parts a body takes of such a place.
+function madeBy(word, indexes) {
+  const named = word.match(/^([A-Z]+)[0-9_\u2080-\u2089]*$/);
+  if (!named) return null;
+  const base = named[1].toLowerCase();
+  for (const index of indexes) {
+    for (const def of index.defs) {
+      if (def.language !== 'def' || def.pattern.split(/\s+/)[0] !== base) continue;
+      const parts = [];
+      const indent = (index.lines[def.line].match(/^\s*/) || [''])[0].length;
+      for (let n = def.line + 1; n < index.lines.length; n++) {
+        const line = index.lines[n];
+        if (line.trim() && (line.match(/^\s*/) || [''])[0].length <= indent) break;
+        const part = line.match(/^\s*[\p{L}\p{Nd}_]+\s*\[\s*"([^"]*)"\s*\]\s+is\s/u);
+        if (part && !parts.includes(part[1])) parts.push(part[1]);
+      }
+      if (parts.length) return { def, index, parts };
+    }
+  }
+  return null;
+}
+
 function findVariable(word, currentFile, indexes) {
   if (!/^[\p{L}\p{Nd}\p{Nl}\u2080-\u2089_]+$/u.test(word)) return null;
   const w = escapeRegex(word);
@@ -2415,7 +2439,7 @@ function joinedSpans(spans, line) {
 module.exports = {
   joinedSpans, tidyComment,
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, usesSetAside, partsSaid, wordPrompt, wordFromReply, withWord, defPlace,
+  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, usesSetAside, partsSaid, madeBy, wordPrompt, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,
