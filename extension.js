@@ -1248,6 +1248,15 @@ async function checkPlan(compiler, target, steps, comments) {
 
 // Ctrl+Space on a plan written as comments: the plan written as lines in its place (a step no phrase says
 // stays a comment), and the plan in the panel. undefined when the cursor is on no plan, so the other suggestions are listed.
+// What an item that writes nothing in place replaces, and is matched with: the word typed before the cursor,
+// as it is. VS Code shows an item only when it matches that word: one with nothing to match is hidden after typing.
+function keptAsTyped(document, position) {
+  const word = document.getWordRangeAtPosition ? document.getWordRangeAtPosition(position) : undefined;
+  const start = word && word.start.character < position.character ? word.start : position;
+  const range = new vscode.Range(start, position), typed = start === position ? '' : document.getText(range);
+  return { insertText: typed, range, filterText: typed };
+}
+
 async function planCompletions(document, position, token) {
   const block = lib.planBlockAt(document.getText().split('\n'), position.line);
   if (!block) return undefined;
@@ -1258,25 +1267,24 @@ async function planCompletions(document, position, token) {
   const { output } = await planOn(compiler, file, asked);
   const drafted = lib.planLines(output || '', asked.inDef);
   if (token.isCancellationRequested) return undefined;
-  const here = new vscode.Range(position, position); // nothing typed is replaced: the command writes the lines
   const target = { uri: document.uri.toString(), from: block.from, to: block.to, indent: block.indent };
   const models = await copilotModels();
   const ai = models.length ? new vscode.CompletionItem(`Write this plan with ${models[0].name || 'Copilot'}…`, vscode.CompletionItemKind.Event) : null;
   if (ai) {
-    ai.insertText = '', ai.range = here, ai.filterText = '', ai.sortText = '\u0002';
+    Object.assign(ai, keptAsTyped(document, position)), ai.sortText = '\u0002';
     ai.detail = `def-phrase: ${models[0].name || 'Copilot'} works out what it means and writes it whole; the compiler checks it and runs its examples`;
     ai.documentation = new vscode.MarkdownString('It is told the language, read once from the library, and the file. The plan panel shows each new word as a `def` to describe in its body, with the body the model wrote to take, and the lines that use them. **Write into** the file writes them; describe a word in its body and **Ctrl+Space** there writes it in turn.');
     ai.command = { command: 'def-phrase.writeFromPlan', title: 'Write from a plan with Copilot', arguments: [{ ...target, copilot: true }] };
   }
   if (!drafted) return ai ? [ai] : undefined;
   const write = new vscode.CompletionItem(`Write this plan: ${drafted.steps} step${drafted.steps === 1 ? '' : 's'}${drafted.unsaid ? `, ${drafted.unsaid} no phrase says` : ''}`, vscode.CompletionItemKind.Snippet);
-  write.insertText = '', write.range = here, write.filterText = '', write.sortText = '\u0000', write.preselect = true;
+  Object.assign(write, keptAsTyped(document, position)), write.sortText = '\u0000', write.preselect = true;
   const adds = drafted.uses.filter(use => !document.getText().split('\n').some(l => l.trim() === use));
   write.detail = 'def-phrase plan: the lines in place of the plan' + (adds.length ? ' · adds ' + adds.join(', ') : '');
   write.documentation = new vscode.MarkdownString().appendCodeblock(drafted.lines.join('\n'), 'def-phrase');
   write.command = { command: 'def-phrase.writePlanHere', title: 'Write this plan', arguments: [{ ...target, lines: drafted.lines }] };
   const panel = new vscode.CompletionItem('Open this plan in the panel…', vscode.CompletionItemKind.Event);
-  panel.insertText = '', panel.range = here, panel.filterText = '', panel.sortText = '\u0001';
+  Object.assign(panel, keptAsTyped(document, position)), panel.sortText = '\u0001';
   panel.detail = 'def-phrase: a card for each step, its lines checked, and other phrases to use';
   panel.command = { command: 'def-phrase.writeFromPlan', title: 'Write from a plan', arguments: [target] };
   return ai ? [write, panel, ai] : [write, panel];
@@ -1288,7 +1296,7 @@ function defineCompletions(document, position) {
   const made = lib.defineNewWord(document.getText().split('\n'), position.line);
   if (!made) return [];
   const item = new vscode.CompletionItem(`Define ${made.phrase}`, vscode.CompletionItemKind.Snippet);
-  item.insertText = '', item.range = new vscode.Range(position, position), item.filterText = '', item.sortText = '\u0000', item.preselect = true;
+  Object.assign(item, keptAsTyped(document, position)), item.sortText = '\u0000', item.preselect = true;
   item.detail = 'def-phrase: the def over the program, and its line in place of this comment';
   item.documentation = new vscode.MarkdownString('With Copilot signed in, it writes the body too, and the compiler checks it. Else, write in its body how it is worked out, in words (`the weight divided by the height squared`), and **Ctrl+Space** there writes its lines.');
   item.command = { command: 'def-phrase.defineWord', title: 'Define it', arguments: [{ uri: document.uri.toString(), text: made.text, phrase: made.phrase }] };
@@ -1301,7 +1309,7 @@ function wordCompletions(document, position) {
     .find(d => d.source === 'def-phrase' && d.range.start.line === position.line && !/is not installed/.test(d.message));
   if (!problem || !document.lineAt(position.line).text.trim()) return [];
   const item = new vscode.CompletionItem('Make a new word for this line with Copilot', vscode.CompletionItemKind.Snippet);
-  item.insertText = '', item.range = new vscode.Range(position, position), item.filterText = '', item.sortText = '\u0000', item.preselect = true;
+  Object.assign(item, keptAsTyped(document, position)), item.sortText = '\u0000', item.preselect = true;
   item.detail = 'def-phrase: a def for what the line says, over the program, and the line written with it';
   item.documentation = new vscode.MarkdownString(`The compiler says: ${problem.message}\n\nCopilot is told every phrase, the file and this; the compiler checks what it makes, and it is shown before it is written.`);
   item.command = { command: 'def-phrase.makeWord', title: 'Make a new word', arguments: [{ uri: document.uri.toString(), line: position.line, problem: problem.message }] };
@@ -1608,19 +1616,18 @@ async function describeCompletions(document, position, token) {
   }
   if (token.isCancellationRequested) return undefined;
   const described = lib.describedLines(output || '');
-  const here = new vscode.Range(position, position); // nothing typed is replaced: the edit writes the lines
   if (!described) { // what the compiler said instead, so that Ctrl+Space says why there is no draft
     const said = `${errors || ''}\n${output || ''}`;
     const why = /no command `def-phrase describe`/.test(said) ? 'this library has no `def-phrase describe`: it comes with def-phrase-lib v0.21.0'
       : (said.trim().split('\n')[0] || 'the compiler gave no draft');
     const item = new vscode.CompletionItem('Describe this def: no draft', vscode.CompletionItemKind.Snippet);
-    item.insertText = '', item.range = here, item.filterText = '', item.sortText = '\u0000';
+    Object.assign(item, keptAsTyped(document, position)), item.sortText = '\u0000';
     item.detail = why;
     item.documentation = new vscode.MarkdownString(`def-phrase describe: ${why}`);
     return [item];
   }
   const item = new vscode.CompletionItem(`Describe this def: ${described.phrase}`, vscode.CompletionItemKind.Snippet);
-  item.insertText = '', item.range = here, item.filterText = '', item.sortText = '\u0000', item.preselect = true;
+  Object.assign(item, keptAsTyped(document, position)), item.sortText = '\u0000', item.preselect = true;
   item.detail = 'def-phrase describe: what it does, a line for each of its lines, as a comment over it';
   item.documentation = new vscode.MarkdownString().appendCodeblock(described.lines.join('\n'), 'def-phrase')
     .appendMarkdown('\nSay why it is there, and add an `Example:` when it has none.');
