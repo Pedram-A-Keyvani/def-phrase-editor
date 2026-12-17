@@ -307,4 +307,26 @@ test('Make a word for the selection: a part of a line, a comment too, gets a wor
   fs.writeFileSync(made.file, made.text);
   execFileSync(compiler, ['problems', made.file], { stdio: 'pipe' }); // it reads
   assert.equal(lib.withPart('say a b c', 4, 7, ' f of a '), 'say f of a c');
+
+  // what a model often answers: the whole file again, with the word in it; only what is new is taken
+  const whole = '```def\n' + start.replace('use lib/math\n', 'use lib/math\nuse lib/tables\n').replace('\ndef distance', '\nThe x of the point POINT.\n-------------------------\ndef x of POINT\n    POINT["x"]\n\ndef distance')
+    .replace(body, body.replace('POINT1 x', 'x of POINT1')) + '```';
+  const again = await wordMade(start, 5, whole, { start: at, end: at + 'POINT1 x'.length });
+  assert.equal(again.text, made.text, 'the same as from the word alone');
+  const changed = again.edits[0].changes;
+  assert.ok(changed.every(c => !/ask for x1|def distance between/.test(c.text)), 'the lines kept are not written again');
+
+  // a file with Windows line ends keeps them
+  const crlf = await wordMade(start.replace(/\n/g, '\r\n'), 5, reply, { start: at, end: at + 'POINT1 x'.length });
+  assert.equal(crlf.text, made.text.replace(/\n/g, '\r\n'));
+});
+
+test('a whole file as the answer for a line: only the new word and the lines new to the file', () => {
+  const known = ['use lib/console', '', 'say area of 3 by 4', 'say 5'];
+  const word = lib.wordFromReply('```def\nuse lib/console\nuse lib/math\n\nThe area.\n---\ndef area of W by H\n    W * H\n\nsay area of 3 by 4\nsay 5\nsay 6\n```', known);
+  assert.deepEqual(word.lines, ['say 6']);
+  assert.equal(lib.wordFromReply('```def\ndef old one\n    1\n\ndef new one\n    2\n\nsay new one\n```', ['def old one', '    1']).def[0], 'def new one', 'the def the file has not');
+  assert.equal(lib.partFromReply(['say f of a c'], 'say a b c', 4, 7), 'f of a');
+  assert.equal(lib.partFromReply(['f of a'], 'say a b c', 4, 7), 'f of a');
+  assert.equal(lib.partFromReply(['say 1', 'say 2'], 'say a b c', 4, 7), null);
 });

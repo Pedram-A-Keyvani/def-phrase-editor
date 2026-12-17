@@ -1257,8 +1257,9 @@ async function checkPlan(compiler, target, steps, comments) {
 // An edit of DOCUMENT that makes it TEXT, a line at a time: the lines that stay are not touched, so the
 // cursor, folds and what is selected stay where they are, and only what changed is shown as changed
 function editTo(document, text) {
-  const edit = new vscode.WorkspaceEdit();
-  for (const change of lib.changesOf(document.getText(), text))
+  const edit = new vscode.WorkspaceEdit(), was = document.getText();
+  if (was.includes('\r\n')) text = text.replace(/\r?\n/g, '\r\n'); // the file's own line ends
+  for (const change of lib.changesOf(was, text))
     edit.replace(document.uri, new vscode.Range(change.start.line, change.start.character, change.end.line, change.end.character), change.text);
   return edit;
 }
@@ -1372,11 +1373,12 @@ async function makeWord(args) {
         log.appendLine(`the language model: ${failed && failed.message || failed}`);
         return { error: 'it gave no answer' };
       }
-      word = lib.wordFromReply(reply);
-      if (!word) tried.push({ lines: lib.linesFromReply(reply), error: 'it wrote no `def` with lines that use it' });
+      word = lib.wordFromReply(reply, document.getText().split(/\r?\n/));
+      const call = word && part ? lib.partFromReply(word.lines, written, args.start, args.end) : null;
+      if (word && part) word = call ? { ...word, lines: [lib.withPart(written, args.start, args.end, call).trim()] } : null; // the rest of the line as it is
+      if (!word) tried.push({ lines: lib.linesFromReply(reply), error: part ? 'it wrote no `def`, then the part alone written with it' : 'it wrote no `def` with lines that use it' });
     }
-    if (!word) return { error: 'it wrote no `def` with lines that use it' };
-    if (part) word = { ...word, lines: [lib.withPart(written, args.start, args.end, word.lines[0]).trim()] }; // the rest of the line as it is
+    if (!word) return { error: part ? 'it wrote no `def`, then the part alone written with it' : 'it wrote no `def` with lines that use it' };
     let made = lib.withWord(document.getText(), from, to, word, indent).text;
     // the word's lines are checked; with a part, the line it is in is yours, and need not read yet
     const ours = new Set([...word.comment, ...word.def, ...(part ? [] : word.lines)].map(l => l.trim()).filter(Boolean)), left = [];

@@ -2064,6 +2064,19 @@ function partPrompt({ written, start, end, file, text, line, index, tried = [] }
   return writePrompt({ request, file, text, line, index, found: [], tried, answer: 'Answer as said under # Write, in one ```def block. No explanation.' });
 }
 
+// The part from START to END of WRITTEN as the model wrote it with the new word, from its LINES: the one
+// line alone, or the line of them that is WRITTEN with only the part changed; null when there is none.
+function partFromReply(lines, written, start, end) {
+  const said = lines.map(l => l.trim()).filter(Boolean), part = written.slice(start, end).trim();
+  const before = written.slice(0, start).trim(), after = written.slice(end).trim();
+  for (const line of said) {
+    if (!line.startsWith(before) || !line.endsWith(after) || line.length < before.length + after.length) continue;
+    const call = line.slice(before.length, line.length - after.length).trim();
+    if (call && call !== part && (before || after)) return call;
+  }
+  return said.length === 1 ? said[0] : null;
+}
+
 // WRITTEN with its text from START to END replaced by CALL, the part written with the new word
 function withPart(written, start, end, call) {
   const lead = written.slice(start, end).match(/^\s*/)[0], trail = written.slice(start, end).match(/\s*$/)[0];
@@ -2083,9 +2096,11 @@ function withoutStrayMarks(lines) {
 }
 
 // A model's answer to wordPrompt: { uses, comment, def: its line and body, lines: those that use it }, or null.
-function wordFromReply(reply) {
-  const lines = linesFromReply(reply);
-  const header = lines.findIndex(l => /^def\s+\S/.test(l));
+// KNOWN: the file's lines. A model often answers with the whole file: its def is the one the file has not,
+// and the lines that use it leave out those the file has already.
+function wordFromReply(reply, known = []) {
+  const lines = linesFromReply(reply), had = new Set(known.map(l => l.trim()).filter(Boolean));
+  const header = lines.findIndex(l => /^def\s+\S/.test(l) && !had.has(l.trim()));
   if (header < 0) return null;
   let end = header + 1;
   while (end < lines.length && (!lines[end].trim() || /^\s/.test(lines[end]))) end++;
@@ -2097,7 +2112,8 @@ function wordFromReply(reply) {
   const comment = tidyComment(before.slice(from));
   const rest = lines.slice(end);
   const use = rest.filter(l => /^use\s+\S/.test(l));
-  const after = rest.filter(l => !/^use\s+\S/.test(l));
+  let after = rest.filter(l => !/^use\s+\S/.test(l));
+  if (had.size && after.filter(l => had.has(l.trim())).length >= 2) after = after.filter(l => !had.has(l.trim())); // the whole file: only what is new
   while (after.length && !after[0].trim()) after.shift();
   while (after.length && !after.at(-1).trim()) after.pop();
   if (def.length < 2 || !after.length) return null;
@@ -2568,7 +2584,7 @@ function joinedSpans(spans, line) {
 module.exports = {
   skillsIn, addSkills, joinedSpans, tidyComment,
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, partPrompt, withPart, wordFromReply, withWord, defPlace,
+  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, partPrompt, partFromReply, withPart, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, withRewrites, useInsertion,
