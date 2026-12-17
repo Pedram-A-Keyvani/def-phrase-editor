@@ -142,7 +142,9 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   asked and answered before, and the file, and works out what is asked for, what is worked out and
   what is said, whatever the words. It writes the whole program, each new word whole, with a comment and
   an example (a square root it needs is a few lines of its own). The compiler checks it all and runs
-  each example, and what went wrong goes back to it in the same conversation, up to three tries. The
+  each example, and what went wrong goes back to it in the same conversation, up to three tries: every
+  part that does not read, each with what the compiler said of it (a part is set aside to check what
+  is after it). The
   panel shows each new word as a `def` to describe in its body, with the body Copilot wrote, checked, to
   take instead, and the lines that use them. Describe a word in its body, in words, and **Ctrl+Space**
   there writes it in turn, the same way: a word that body needs goes over the def. This needs

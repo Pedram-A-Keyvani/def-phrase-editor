@@ -16,22 +16,28 @@ const ready = fs.existsSync(compiler) && fs.existsSync(library);
 
 const request = 'take two points from user and show him the distance between them';
 const answer = ['```def', 'The distance between two points.', '================================', '',
-  'use lib/languages/def', 'use lib/console', 'use lib/math', 'use lib/forms', 'use lib/joined', 'use lib/comparison', '',
-  'The square root of NUMBER, by Newton\'s method.', 'Example: square root of 25', '         → 5', '---',
-  'def square root of NUMBER', '    finish with 0 when NUMBER = 0', '    guess is NUMBER', '    repeat 40 times',
-  '        guess is (guess + NUMBER / guess) / 2', '    guess', '',
+  'use lib/languages/def', 'use lib/console', 'use lib/math', 'use lib/forms', 'use lib/joined', '',
+  '# The square of how far B is from A.', '# Example: difference squared of 1 and 4', '#          → 9', '---',
+  'def difference squared of A and B', '    (B - A) squared', '',
   'The distance from the point X1, Y1 to the point X2, Y2, in the units of the points.', 'Example: distance from 0 0 to 3 4', '         → 5', '---',
-  'def distance from X1 Y1 to X2 Y2', '    square root of ((X2 - X1) squared + (Y2 - Y1) squared)', '',
+  'def distance from X1 Y1 to X2 Y2', '    square root of (difference squared of X1 and X2 + difference squared of Y1 and Y2)', '',
   'ask for x1', 'ask for y1', 'ask for x2', 'ask for y2',
   'distance is distance from x1 y1 to x2 y2', 'say "The distance is: " distance', '```'].join('\n');
+// what GPT-4o mini answered first: a word whose places are not in capitals, and C, JavaScript and Python in it
+const first = ['```def', 'use lib/languages/def', 'use lib/console', 'use lib/math', '',
+  '# distance between two points', '# Example: distance between (1, 2) and (4, 6)', '#          → 5.0', '-----------------------------------',
+  'def distance between Point1 and Point2', '    sqrt is (Point2.x - Point1.x) squared + (Point2.y - Point1.y) squared', '    sqrt(sqrt)', '',
+  '# point structure', '-----------------------------------', 'def point with x and y', '    {x: x, y: y}', '',
+  'ask for x1', 'ask for y1', 'ask for x2', 'ask for y2', 'Point1 is point with x1 and y1', 'Point2 is point with x2 and y2',
+  'distance is distance between Point1 and Point2', 'say "The distance between the points is: " distance', '```'].join('\n');
 
 test('a model\'s answer to a request: each new word, to describe in its def, with its body to take; then the program', () => {
   const read = lib.requestFromReply(answer);
-  assert.deepEqual(read.words.map(w => w.phrase), ['square root of NUMBER', 'distance from X1 Y1 to X2 Y2']);
+  assert.deepEqual(read.words.map(w => w.phrase), ['difference squared of A and B', 'distance from X1 Y1 to X2 Y2']);
   assert.deepEqual(read.lines, ['ask for x1', 'ask for y1', 'ask for x2', 'ask for y2', 'distance is distance from x1 y1 to x2 y2', 'say "The distance is: " distance'], 'what the file is, the file says');
   const steps = lib.requestSteps(read, 'the program');
-  assert.equal(steps[0].text, 'def square root of NUMBER\n    describe how you want to work out the square root of NUMBER\n    -----------------------------------------------------------');
-  assert.match(steps[0].whole, /^The square root of NUMBER, by Newton's method\.\nExample: square root of 25\n {9}→ 5\n-+\ndef square root of NUMBER\n {4}finish with 0/);
+  assert.equal(steps[0].text, 'def difference squared of A and B\n    describe how you want to work out the difference squared of A and B\n    -------------------------------------------------------------------');
+  assert.equal(steps[0].whole, 'The square of how far B is from A.\nExample: difference squared of 1 and 4\n         → 9\n--------------------------------------\ndef difference squared of A and B\n    (B - A) squared', 'a `#` before a comment\'s lines is taken out');
   assert.equal(lib.asChecked(steps)[1].text, steps[1].whole, 'it is checked with the body the model wrote');
   const prompt = lib.requestPrompt({ request, file: 'a.def', text: '\n', line: 0 });
   assert.match(prompt, /Work out what this means, not only its words/);
@@ -66,7 +72,7 @@ test('Write this plan with Copilot: one conversation after the language page; th
     getText: () => text, lineAt: n => ({ text: lines()[n] }),
   };
   const wrong = answer.replace('Example: distance from 0 0 to 3 4\n         → 5', 'Example: distance from 0 0 to 3 4\n         → 7');
-  const replies = [wrong, answer], sent = [];
+  const replies = [first, wrong, answer], sent = [];
   const model = {
     name: 'Stand-in',
     sendRequest: async messages => {
@@ -120,23 +126,28 @@ test('Write this plan with Copilot: one conversation after the language page; th
   await commands['def-phrase.writeFromPlan']({ uri: file, from: 3, to: 5, copilot: true });
   await receive({ suggest: request });
   const { steps } = posted.pop();
-  assert.equal(sent.length, 2, 'an example that gives another value is said back');
+  assert.equal(sent.length, 3, 'what does not read is said back, and an example that gives another value');
   assert.match(sent[0][0].user, /^# The kernel\n[\s\S]*\n# Writing def-phrase\n[\s\S]*\n# Phrases\n/, 'the kernel\'s page, the language\'s and the phrases come first');
-  assert.equal(sent[1][0].user, sent[0][0].user, 'the same page, read once');
+  assert.equal(sent[2][0].user, sent[0][0].user, 'the same page, read once');
   const shown = lib.requestsOf(sent[0][0].user);
   assert.equal(shown.length, 2, 'the page answers two requests');
   assert.deepEqual(sent[0].slice(1, 5), [{ user: `# Write\n${shown[0].request}` }, { model: '```def\n' + shown[0].program + '```' }, { user: `# Write\n${shown[1].request}` }, { model: '```def\n' + shown[1].program + '```' }], 'asked and answered, before this request');
   assert.match(sent[0].at(-1).user, /# Write\ntake two points from user[\s\S]*every line a phrase from the page\. No explanation\.$/, 'what an answer is, last');
-  assert.equal(sent[1].at(-2).model, wrong, 'the conversation goes on');
-  assert.match(sent[1].at(-1).user, /The compiler said: the example `distance from 0 0 to 3 4` gives 5, not 7/);
-  assert.deepEqual(steps.map(s => s.step), ['a new word: square root of NUMBER', 'a new word: distance from X1 Y1 to X2 Y2', 'the program']);
+  assert.equal(sent[1].at(-2).model, first, 'the conversation goes on');
+  const told = sent[1].at(-1).user;
+  assert.match(told, /^The compiler said, for each part that does not read:\n/);
+  assert.match(told, /- `def distance between Point1 and Point2`: Point2 is a word of the phrase [^\n]*\(`POINT2` for Point2\)\n/);
+  assert.match(told, /- `def point with x and y`: x is a word of the phrase [^\n]*\(`X` for x\)\n/);
+  assert.doesNotMatch(told, /point is not set/, 'not what a part set aside leaves unset');
+  assert.match(sent[2].at(-1).user, /The compiler said: the example `distance from 0 0 to 3 4` gives 5, not 7/);
+  assert.deepEqual(steps.map(s => s.step), ['a new word: difference squared of A and B', 'a new word: distance from X1 Y1 to X2 Y2', 'the program']);
 
   await receive({ check: steps, comments: false });
   assert.deepEqual(posted.pop(), { statuses: [null, null, null], note: '' }, 'the program reads with the bodies the model wrote');
 
   const taken = steps.map((s, i) => (i === 0 ? { ...s, text: s.whole } : s));
   await receive({ insert: taken, comments: false });
-  assert.equal(text, ['use lib/languages/def', 'use lib/console', 'use lib/math', 'use lib/forms', 'use lib/joined', 'use lib/comparison', '',
+  assert.equal(text, ['use lib/languages/def', 'use lib/console', 'use lib/math', 'use lib/forms', 'use lib/joined', '',
     ...steps[0].whole.split('\n'), '',
     'def distance from X1 Y1 to X2 Y2', '    describe how you want to work out the distance from X1 Y1 to X2 Y2', '    ------------------------------------------------------------------', '',
     'ask for x1', 'ask for y1', 'ask for x2', 'ask for y2', 'distance is distance from x1 y1 to x2 y2', 'say "The distance is: " distance', ''].join('\n'));

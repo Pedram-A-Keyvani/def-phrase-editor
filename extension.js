@@ -1503,12 +1503,31 @@ async function copilotPlan(target, plan) {
     const ours = problem && problem.line >= whole.first && problem.line < whole.first + whole.count;
     if (problem && !ours && /has only a comment under it/.test(problem.message)) // another word is still to describe: the compiler stops there
       return { steps, note: `checked as far as the compiler goes: ${problem.message}` };
-    error = problem ? problem.message : await examplesWrong(target.compiler, file, whole.text, answer.words);
+    const said = problem ? await problemsWith(target.compiler, file, whole.text, problem) : [];
+    error = said.length ? said[0].message : await examplesWrong(target.compiler, file, whole.text, answer.words);
     if (!error) return { steps };
-    turns.push({ user: `The compiler said: ${error}\nWrite it all again so that it reads, in one \`\`\`def block.` });
+    turns.push({ user: said.length > 1
+      ? `The compiler said, for each part that does not read:\n${said.map(p => `- \`${p.at}\`: ${p.message}`).join('\n')}\nWrite it all again so that every part reads, in one \`\`\`def block.`
+      : `The compiler said: ${error}\nWrite it all again so that it reads, in one \`\`\`def block.` });
   }
   const last = turns.filter(turn => turn.model !== undefined).pop();
   return { error: `${name} did not write def-phrase that reads, in three tries${error ? `: ${error}` : ''}. Say the plan in other words, or choose another model (def-phrase: Choose the Copilot model…).${last ? `\n\nIts last answer:\n${lib.linesFromReply(last.model).join('\n')}` : ''}` };
+}
+
+// What the compiler says of TEXT, the file beside FILE, after its FIRST problem: each part that does not read,
+// the def or line it is in set aside to check what is after it, MOST of them. [{ at: its first line, message }]
+async function problemsWith(compiler, file, text, first, most = 5) {
+  const out = [], aside = [];
+  for (let problem = first, checks = 0; problem && out.length < most && checks < 3 * most; checks++) {
+    const echo = lib.usesSetAside(text, problem.line, aside); // it uses a def set aside: what it says is only that
+    const without = lib.withoutProblem(text, problem.line);
+    if (!echo) out.push({ at: without.removed || '(the file)', message: problem.message });
+    if (!without.removed) break;
+    if (without.word) aside.push(without.word);
+    text = without.text;
+    problem = await problemWith(compiler, file, text);
+  }
+  return out;
 }
 
 // What is wrong with the examples of WORDS in TEXT, the file beside FILE: '' when each gives what it says

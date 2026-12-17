@@ -1980,7 +1980,7 @@ function wordPrompt({ written, problem, file, text, line, index, tried = [] }) {
 // A comment as a model wrote it, as def-phrase writes one: its plain lines, then --- as long as the longest;
 // none when it has no plain lines. Marks over its lines, or a line of them alone, are left out.
 function tidyComment(lines) {
-  const plain = lines.filter(l => l.trim() && !MARKS.test(l)).map(l => l.trimEnd());
+  const plain = lines.filter(l => l.trim() && !MARKS.test(l)).map(l => l.trimEnd().replace(/^(\s*)#+\s?/, '$1')); // a `#` a model puts before it, as in markdown
   return plain.length ? [...plain, '-'.repeat(Math.max(3, ...plain.map(l => [...l.trim()].length)))] : [];
 }
 
@@ -2239,6 +2239,34 @@ function modelsInOrder(models, wanted = '') {
   return [...models.filter(named), ...models.filter(model => !named(model))];
 }
 
+// TEXT without what line LINE (from 0) is in: the def it is in, with the comment over it, else the line and
+// the lines under it, so that what is after it can be checked. { text, removed: its first line }
+function withoutProblem(text, line) {
+  const rows = text.split('\n');
+  if (line < 0 || line >= rows.length) return { text, removed: '' };
+  let from = line;
+  while (from > 0 && /^\s/.test(rows[from]) && rows[from].trim()) from--;
+  while (from > 0 && !rows[from].trim()) from++;
+  const header = /^(naming\s+)?def(\[[^\]]*\])?\s/.test(rows[from]) ? from : -1;
+  if (header < 0 && from !== line && !/^\s/.test(rows[line])) from = line;
+  let end = (header >= 0 ? header : from) + 1;
+  while (end < rows.length && (!rows[end].trim() || /^\s/.test(rows[end]))) end++;
+  if (header >= 0) {
+    const comments = commentsOf(rows);
+    while (from > 0 && comments.has(from - 1)) from--;
+  }
+  const removed = rows[header >= 0 ? header : line].trim();
+  rows.splice(from, end - from);
+  const word = header >= 0 ? removed.replace(/^(naming\s+)?def(\[[^\]]*\])?\s+/, '').split(/\s+/)[0] : ''; // the word it starts with: `point`
+  return { text: rows.join('\n'), removed, word: word && !/^[A-Z][A-Z0-9_]*$/.test(word) ? word : '' };
+}
+
+// Whether line LINE of TEXT uses a word set aside, one of WORDS: what it says of it is only that it is gone
+function usesSetAside(text, line, words) {
+  const row = text.split('\n')[line] || '';
+  return words.some(word => new RegExp(`(^|[^\\w])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\w]|$)`, 'i').test(row));
+}
+
 // The requests a language's page for models answers, each with what is written for it: a line
 // `Request: ...`, an empty line and a ```def block. [{ request, program }]
 function requestsOf(page) {
@@ -2357,7 +2385,7 @@ function joinedSpans(spans, line) {
 module.exports = {
   joinedSpans, tidyComment,
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, wordPrompt, wordFromReply, withWord, defPlace,
+  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, usesSetAside, wordPrompt, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,
