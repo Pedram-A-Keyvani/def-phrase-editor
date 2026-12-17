@@ -13,8 +13,9 @@ fix it when there are any. Without `--json` it says them as `FILE LINE MESSAGE F
 - Fix the first problem, then check again: a problem can come from one before it.
 - Read the message: it says what is wrong and how it is written. Do what it says, the way it says.
   A `use` line it names is added among the file's `use` lines.
-- The language is as `def-phrase index --models FILE` says, not as another language is: do not add
-  brackets around values, `=`, `#` comments, `.` for parts, or words no phrase has.
+- The language is as `def-phrase index --models FILE` says (KERNEL.md, then MODELS.md, then the
+  phrases), not as another language is: do not add brackets around values, `=`, `#` comments,
+  `.` for parts, or words no phrase has.
 - `def-phrase find "THE LINE" FILE` writes the line as the phrases say it, and lists the closest phrases.
 - A name "not set before this line" is set on a line before it (`total is 0`), unless it was meant as
   a word: then find the phrase it is part of.

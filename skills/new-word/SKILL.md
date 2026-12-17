@@ -5,8 +5,9 @@ description: Writes a new word of def-phrase, a def with its comment, a run exam
 
 # A new word of def-phrase
 
-Read the language first, as the write-def-phrase skill says (`def-phrase index --models FILE`): the
-page says how a new word is written, and lists every phrase its body may use. Look for a phrase with
+Read the language first, as the write-def-phrase skill says (`def-phrase index --models FILE`).
+There, KERNEL.md says what a comment is, MODELS.md says how a new word is written and how its lines
+are grouped, and the list after them is every phrase its body may use. Look for a phrase with
 `def-phrase find "WORDS" FILE` before writing a word: a word is written only where none says it.
 
 ## Its line
