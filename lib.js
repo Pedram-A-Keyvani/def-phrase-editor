@@ -2340,7 +2340,7 @@ function requestPrompt({ request, file, text, line, index = '', inDef = '', trie
     'Use a listed phrase wherever one says what is needed; write a new word only where none does. Each new word is whole: over it a comment of plain lines with no `#`, one sentence saying what it gives with the units of its values, `Example:` with values in its places, `         → ` and the value it gives under that, and a line of --- under the comment; then the def and its body. The compiler checks every line and runs every example.',
   ].join('\n');
   return writePrompt({ request: ask, file, text, line, index, found: [], tried, answer: 'Answer in one ```def block, the `use` lines first. No explanation.' })
-    + '\n\nAnswer as the requests on the page are answered: one ```def block, the `use` lines first, then each new word with its comment, then the lines, every line a phrase from the page. Comments have no `#`. No explanation.';
+    + '\n\nAnswer as the requests on the page are answered: one ```def block, the `use` lines first, then each new word with its comment, then the lines, every line a phrase from the page. Comments have no `#`. A line no phrase says and no new word works out is a comment saying what it should do, in its place: no made-up word. No explanation.';
 }
 
 // A model's answer to requestPrompt: { uses, words: [{ header, phrase, comment, body }], lines }: each new word

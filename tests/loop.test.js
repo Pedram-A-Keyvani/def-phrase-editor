@@ -152,7 +152,7 @@ test('Write this plan with Copilot: one conversation after the language page; th
   const shown = lib.requestsOf(sent[0][0].user);
   assert.equal(shown.length, 2, 'the page answers two requests');
   assert.deepEqual(sent[0].slice(1, 5), [{ user: `# Write\n${shown[0].request}` }, { model: '```def\n' + shown[0].program + '```' }, { user: `# Write\n${shown[1].request}` }, { model: '```def\n' + shown[1].program + '```' }], 'asked and answered, before this request');
-  assert.match(sent[0].at(-1).user, /# Write\ntake two points from user[\s\S]*every line a phrase from the page\. Comments have no `#`\. No explanation\.$/, 'what an answer is, last');
+  assert.match(sent[0].at(-1).user, /# Write\ntake two points from user[\s\S]*every line a phrase from the page\. Comments have no `#`\. A line no phrase says[^$]*No explanation\.$/, 'what an answer is, last');
   assert.equal(sent[1].at(-2).model, first, 'the conversation goes on');
   const told = sent[1].at(-1).user;
   assert.match(told, /^The compiler said, for each part that does not read:\n/);
