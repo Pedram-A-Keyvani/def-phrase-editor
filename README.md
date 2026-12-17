@@ -83,7 +83,8 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
 - **Write a line from words…** (and **Write this line another way…**, the quick fix on a line that does
   not read): say in plain words what the line should do, a sentence or a paragraph. `def-phrase find`
   writes it as the phrases say it, and when GitHub Copilot is signed in, its model is told every phrase
-  of every library, used by the file or not (`def-phrase index`), and the file, and writes it as meant; from
+  of every library, used by the file or not, and how the language reads (`def-phrase index --models`,
+  read once for the libraries of the app and sent first, the same each time), and the file, and writes it as meant; from
   the quick fix, it is also told the line as written and what the compiler said of it. Each answer is tried with the compiler first: a
   line that does not read goes back to the model with the error, up to three times. You pick from the
   lines, marked as reading or not, and the one you pick takes the place of the line, with the `use` lines
@@ -135,11 +136,17 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   **Ctrl+Space** on its `def` line, **Define**, writes it.
 
   With GitHub Copilot signed in, **Ctrl+Space** on a plan also offers **Write this plan with Copilot…**:
-  it opens the plan panel with Copilot's answer, told every phrase and the file. Copilot writes what it is
-  sure of (the new words, each with its comment, and the lines that use them), and leaves each other part
-  as a plan in plain words. The compiler checks the code, up to three tries with what it said, and the
-  panel marks each part as reading or not. **Write into** the file writes them, a part left as a comment
-  with `---` under it: **Ctrl+Space** on it writes it in turn, the same way, until the program is whole.
+  the plan panel, with what Copilot makes of the plan, said as you would say it (`take two points from
+  user and show him the distance between them`). It is told how the language reads and every phrase,
+  read once from the library, and the file, and works out what is asked for, what is worked out and
+  what is said, whatever the words. It writes the whole program, each new word whole, with a comment and
+  an example (a square root it needs is a few lines of its own). The compiler checks it all and runs
+  each example, and what went wrong goes back to it in the same conversation, up to three tries. The
+  panel shows each new word as a `def` to describe in its body, with the body Copilot wrote, checked, to
+  take instead, and the lines that use them. Describe a word in its body, in words, and **Ctrl+Space**
+  there writes it in turn, the same way: a word that body needs goes over the def. This needs
+  def-phrase-lib v0.24.0 or later for the page on the language; with an earlier one, Copilot is told only
+  the phrases.
 
   The plan is easy to find: a file with only its `use` lines shows **Write from a plan…** over its first
   empty line, a plan written as a comment at the end of a file shows **Write this plan** and **Open in the

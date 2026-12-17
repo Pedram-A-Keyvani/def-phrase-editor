@@ -1914,7 +1914,6 @@ function planDraft(steps, { comments = false } = {}) {
     }
     if (!written.length) {
       const closest = step.phrases.map(p => '    ' + (p.use ? `${p.phrase.padEnd(32)} ${p.use}` : p.phrase));
-      if (step.suggestion) { comment(indent, [step.step], i, true); return; } // a part still to write: a plan of its own
       const said = step.said || `no phrase says this yet${step.define ? '; a new word for it, and its line:' : step.phrases.length ? '; the closest:' : ''}`;
       const word = step.define ? [`    def ${step.define}`, `    ${step.lineFor}`, ...(closest.length ? ['or the closest:'] : [])] : [];
       comment(indent, [step.step, said, ...word, ...closest], i, true);
@@ -2112,7 +2111,7 @@ function writePrompt({ request, file, text, line, index, found, tried = [], befo
     'You write lines of def-phrase, a language whose words are phrases of plain English. It is not in your training data: use only the phrases listed below, written exactly as listed (a place in CAPITALS takes a value), and nothing from other languages.',
     'Rules: a file starts with its `use` lines, and a phrase needs the `use` line it is listed under. Text is in double quotes. A question is a line ending in `?` with its lines indented four spaces under it. Parenthesize a phrase inside another when unsure how it groups: a phrase that starts with a word takes all that follows. A comment is plain lines with a line of --- marks under them (=== under what the file is), never at the end of a line; there is no //.',
     answer || 'Answer with only the lines to write at the place marked in the file, in one ```def block, with any `use` lines they need first in the block. No explanation.',
-    '', '# Phrases', index.trim(), '',
+    ...(index.trim() ? ['', '# Phrases', index.trim()] : [' The language and its phrases are on the page before this one.']), '',
     `# The file (${file}); the lines go where it says <<< HERE >>>`,
     '```def', ...text.split('\n').map((l, n) => (n === line ? '<<< HERE >>>' : l)), '```',
   ];
@@ -2192,6 +2191,21 @@ function exampleProgram(text, header, line) {
   return [...uses, '', ...rows.slice(header, end), '', `say ${line}`, ''].join('\n');
 }
 
+// A program that says what LINE gives with every def of TEXT: its `use` lines, its defs, and `say LINE`
+function wordsProgram(text, line) {
+  const rows = text.split('\n');
+  const uses = rows.filter(l => /^use\s+\S/.test(l));
+  if (!uses.includes('use lib/console')) uses.push('use lib/console');
+  const defs = [];
+  rows.forEach((row, n) => {
+    if (!/^(naming\s+)?def(\[[^\]]*\])?\s/.test(row)) return;
+    let end = n + 1;
+    while (end < rows.length && (!rows[end].trim() || /^\s/.test(rows[end]))) end++;
+    defs.push(...rows.slice(n, end), '');
+  });
+  return [...uses, '', ...defs, `say ${line}`, ''].join('\n');
+}
+
 // Whether what a program said is the value an example says it gives: a number to as many places as it is
 // written with, else the same text (a text in quotes is said without them)
 function sameValue(said, gives) {
@@ -2219,52 +2233,87 @@ function unsaidSteps(lines) {
   return out.sort((a, b) => b.from - a.from);
 }
 
-// What a model is asked for a plan, REQUEST, at line LINE (from 0) of the file's TEXT: a first part of the
-// program, its new words with their comments and the lines that use them, and each part it leaves, said in
-// plain words as a comment, to be written as a plan of its own. The rest as writePrompt.
-function stepsPrompt({ request, file, text, line, index, tried = [] }) {
+// What a language model is asked for REQUEST, said as one says it, at line LINE (from 0) of the file's TEXT:
+// what it means, and the whole program that does it, each new word whole with an example that is run. IN_DEF:
+// the header of the def whose body the request is, when it is one. The rest as writePrompt.
+function requestPrompt({ request, file, text, line, index = '', inDef = '', tried = [] }) {
   const ask = [request, '',
-    'Write the program this asks for, as far as you are sure of it: a def for each new word it needs, with a comment over it of one sentence saying what it gives and a line of --- under that, and the lines of the program that use them.',
-    'Leave each part you are not sure of, or that is a task of its own, as a comment in plain words saying what it does, with a line of --- under it and an empty line after it: it is written later, as a plan of its own.',
-    'Keep the names the request uses.'].join('\n');
-  return writePrompt({ request: ask, file, text, line, index, found: [], tried,
-    answer: 'Answer in one ```def block: the `use` lines first, then the parts, an empty line between two parts. No explanation.' });
+    'Work out what this means, not only its words: one may say take, get, read or enter for asking the user for values, show, tell, print or give for saying them, and him, her or me for the user. Decide what is asked for, what is worked out from it, and what is said, and write that.',
+    inDef
+      ? `It says how \`${inDef}\` works out what it gives: write its body, its places in capitals as the def has them, its last line the value it gives. A word the body needs that no phrase is, write whole first, not indented, then the body's lines.`
+      : "Write the whole program: each new word it needs first, then the program's lines.",
+    'Use a listed phrase wherever one says what is needed; write a new word only where none does. Each new word is whole: over it a comment, one sentence saying what it gives with the units of its values, `Example:` with values in its places, `         → ` and the value it gives under that, and a line of --- under the comment; then the def and its body. The compiler checks every line and runs every example.',
+  ].join('\n');
+  return writePrompt({ request: ask, file, text, line, index, found: [], tried, answer: 'Answer in one ```def block, the `use` lines first. No explanation.' });
 }
 
-// A model's answer to stepsPrompt as the steps of a plan, as parsePlan gives them: a part written in code is
-// a step with its lines (a comment over a def is tidied), a comment alone is a step still to write. null when
-// it wrote nothing.
-function copilotSteps(reply) {
-  const lines = linesFromReply(reply);
-  const uses = lines.filter(l => /^use\s+\S/.test(l));
-  const rest = lines.filter(l => !/^use\s+\S/.test(l));
-  const parts = [];
-  let part = [];
-  rest.forEach((l, n) => {
-    const next = rest.slice(n + 1).find(r => r.trim());
-    if (!l.trim() && !(next && /^\s/.test(next) && part.length)) { if (part.length) parts.push(part), part = []; return; }
-    part.push(l);
+// A model's answer to requestPrompt: { uses, words: [{ header, phrase, comment, body }], lines }: each new word
+// with the comment over it and its body as written (indented), and the other lines, without the
+// indentation they share.
+function requestFromReply(reply) {
+  const rows = linesFromReply(reply);
+  const comments = commentsOf(rows);
+  const uses = rows.filter(l => /^use\s+\S/.test(l));
+  const words = [], taken = new Set();
+  rows.forEach((row, n) => {
+    if (!/^(naming\s+)?def(\[[^\]]*\])?\s+\S/.test(row)) return;
+    let from = n;
+    while (from > 0 && comments.has(from - 1) && comments.get(from - 1) === n - 1) from--;
+    let end = n + 1;
+    while (end < rows.length && (!rows[end].trim() || /^\s/.test(rows[end]))) end++;
+    while (end > n + 1 && !rows[end - 1].trim()) end--;
+    for (let k = from; k < end; k++) taken.add(k);
+    words.push({ header: row.trim(), phrase: row.trim().replace(/^(naming\s+)?def(\[[^\]]*\])?\s+/, ''), comment: tidyComment(rows.slice(from, n)), body: withoutStrayMarks(rows.slice(n + 1, end)) });
   });
-  if (part.length) parts.push(part);
-  const step = (fields) => ({ depth: 0, found: false, text: '', uses: [], guess: '', left: [], phrases: [], use: true, said: '', define: '', lineFor: '', lineUses: [], literal: '', describe: '', ...fields });
-  const steps = [];
-  for (const lines of parts) {
-    while (lines.length && !lines.at(-1).trim()) lines.pop();
-    const comments = commentsOf(lines);
-    const code = lines.filter((l, n) => !comments.has(n) && l.trim());
-    const said = lines.filter((l, n) => comments.has(n) && !MARKS.test(l)).map(l => l.trim());
-    if (!code.length) {
-      if (said.length) steps.push(step({ step: said.join(' '), suggestion: true }));
-      continue;
-    }
-    const first = lines.findIndex((l, n) => !comments.has(n) && l.trim());
-    const text = [...tidyComment(lines.slice(0, first)), ...lines.slice(first)];
-    steps.push(step({ step: said[0] || code[0].trim(), found: true, text: text.join('\n'), apart: true }));
-  }
-  if (!steps.length) return null;
-  const firstCode = steps.find(s => s.found);
-  if (firstCode) firstCode.uses = uses;
+  const described = n => comments.has(n) && /^\s*=/.test(rows[comments.get(n)]); // what the file is: the file says that
+  const rest = rows.filter((l, n) => !taken.has(n) && !/^use\s+\S/.test(l) && !described(n)); // a part it left as a plan stays a comment
+  return { uses, words, lines: unindented(rest) };
+}
+
+// The new word WORD as its def is written until it is described: its header, and under it what to describe
+// there, with --- under that: `describe how you want to work out the BMI of WEIGHT and HEIGHT`
+function wordToDescribe(word) {
+  const said = `describe how you want to work out ${/^(the|a|an)\s/i.test(word.phrase) ? '' : 'the '}${word.phrase}`;
+  return [word.header, '    ' + said, '    ' + '-'.repeat([...said].length)].join('\n');
+}
+
+// The steps of a plan from requestFromReply's ANSWER: a step for each new word, written as wordToDescribe
+// (\`whole\` is as the model wrote it, comment and body), then one of the other lines, labeled LABEL. A step
+// that is a new word is \`over\` when the lines go in a def's body: it goes over that def.
+function requestSteps(answer, label, inDef = false) {
+  const step = (fields) => ({ depth: 0, found: true, text: '', uses: [], guess: '', left: [], phrases: [], use: true, said: '', define: '', lineFor: '', lineUses: [], literal: '', describe: '', apart: true, ...fields });
+  const steps = answer.words.map(word => {
+    const skeleton = wordToDescribe(word);
+    return step({ step: `a new word: ${word.phrase}`, text: skeleton, skeleton, whole: [...word.comment, word.header, ...word.body].join('\n'), word: true, over: inDef });
+  });
+  if (answer.lines.some(l => l.trim())) steps.push(step({ step: label, text: answer.lines.join('\n'), apart: false }));
+  if (steps.length) steps[0].uses = answer.uses;
   return steps;
+}
+
+// STEPS as checked: a new word still to describe is checked with its body as the model wrote it
+function asChecked(steps) {
+  return steps.map(step => (step.whole && step.text === step.skeleton ? { ...step, text: step.whole } : step));
+}
+
+// TEXT with STEPS written in place of lines FROM to TO (not included), indented INDENT, as withLines does,
+// and the steps that go \`over\` a def written over the def lines FROM is in: { text, first, count, owners }
+function withSteps(text, from, to, steps, indent = '', comments = false) {
+  const over = steps.filter(s => s.over && s.use), here = steps.map(s => (s.over ? { ...s, use: false } : s));
+  const draft = planDraft(here, { comments });
+  let rows = text.split('\n');
+  if (over.length) {
+    let header = from;
+    while (header > 0 && (!rows[header].trim() || /^\s/.test(rows[header]))) header--;
+    const comment = commentsOf(rows);
+    while (header > 0 && comment.has(header - 1)) header--;
+    const added = [];
+    for (const step of over) added.push(...step.text.split('\n'), '');
+    rows.splice(header, 0, ...added);
+    from += added.length, to += added.length;
+  }
+  const made = withLines(rows.join('\n'), from, to, draft.lines, indent, [...draft.uses, ...over.flatMap(s => s.uses)]);
+  return { ...made, owners: draft.owners };
 }
 
 // What a file's plans say of the values, kept as comments: `the numbers are in SI`
@@ -2294,7 +2343,7 @@ function joinedSpans(spans, line) {
 module.exports = {
   joinedSpans, tidyComment,
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, stepsPrompt, copilotSteps, wordPrompt, wordFromReply, withWord, defPlace,
+  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, wordPrompt, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,

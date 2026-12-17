@@ -1,44 +1,138 @@
+// Writing a request with Copilot: node --test tests/loop.test.js
+// A stand-in model answers; the compiler and library beside this folder check and run what it wrote.
+'use strict';
 const test = require('node:test');
-const assert = require('node:assert');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const { execFileSync } = require('child_process');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const Module = require('node:module');
+const { execFileSync } = require('node:child_process');
 const lib = require('../lib');
-
-const reply = ['```def', 'use lib/console', 'use lib/math', 'use lib/forms', '',
-  'The body mass index of HEIGHT meters and WEIGHT kilograms.', '---',
-  'def the bmi of HEIGHT and WEIGHT', '    WEIGHT / HEIGHT squared', '',
-  'ask for height', 'ask for weight', 'bmi is the bmi of height and weight', '',
-  'say whether the bmi is healthy, under 25', '---', '```'].join('\n');
-
-test('a model\'s plan is its parts: code it is sure of, and plans left to write in turn', () => {
-  const steps = lib.copilotSteps(reply);
-  assert.deepEqual(steps.map(s => [s.step, s.found, !!s.suggestion]), [
-    ['The body mass index of HEIGHT meters and WEIGHT kilograms.', true, false],
-    ['ask for height', true, false],
-    ['say whether the bmi is healthy, under 25', false, true]]);
-  assert.deepEqual(steps[0].uses, ['use lib/console', 'use lib/math', 'use lib/forms']);
-  assert.equal(lib.copilotSteps('```def\n```'), null);
-  const prompt = lib.stepsPrompt({ request: 'the bmi of a person', file: 'a.def', text: '\n', line: 0, index: '' });
-  assert.match(prompt, /Leave each part you are not sure of/);
-  assert.match(prompt, /# Write\nthe bmi of a person/);
-});
 
 const compiler = path.join(__dirname, '..', '..', 'def-phrase', 'def-phrase');
 const library = path.join(__dirname, '..', '..', 'def-phrase-lib');
 const ready = fs.existsSync(compiler) && fs.existsSync(library);
 
-test('its parts go in place of the plan, and a part left is a plan Ctrl+Space writes in turn', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, () => {
-  const file = 'use lib/languages/def\nuse lib/console\n\nthe bmi of a person, from the height and weight they give\n---\n';
-  const block = lib.planBlockAt(file.split('\n'), 3);
-  const draft = lib.planDraft(lib.copilotSteps(reply));
-  const made = lib.withLines(file, block.from, block.to, draft.lines, block.indent, draft.uses).text;
-  const lines = made.split('\n');
-  const left = lib.planBlockAt(lines, lines.indexOf('say whether the bmi is healthy, under 25'));
-  assert.equal(left.plan, 'say whether the bmi is healthy, under 25', 'the part left is a plan of its own');
-  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-loop-'));
-  fs.writeFileSync(path.join(app, 'package.txt'), `needs github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
-  fs.writeFileSync(path.join(app, 'a.def'), made);
-  assert.equal(execFileSync(compiler, ['problems', path.join(app, 'a.def')]).toString(), '', 'it reads');
+const request = 'take two points from user and show him the distance between them';
+const answer = ['```def', 'The distance between two points.', '================================', '',
+  'use lib/languages/def', 'use lib/console', 'use lib/math', 'use lib/forms', 'use lib/joined', 'use lib/comparison', '',
+  'The square root of NUMBER, by Newton\'s method.', 'Example: square root of 25', '         → 5', '---',
+  'def square root of NUMBER', '    finish with 0 when NUMBER = 0', '    guess is NUMBER', '    repeat 40 times',
+  '        guess is (guess + NUMBER / guess) / 2', '    guess', '',
+  'The distance from the point X1, Y1 to the point X2, Y2, in the units of the points.', 'Example: distance from 0 0 to 3 4', '         → 5', '---',
+  'def distance from X1 Y1 to X2 Y2', '    square root of ((X2 - X1) squared + (Y2 - Y1) squared)', '',
+  'ask for x1', 'ask for y1', 'ask for x2', 'ask for y2',
+  'distance is distance from x1 y1 to x2 y2', 'say "The distance is: " distance', '```'].join('\n');
+
+test('a model\'s answer to a request: each new word, to describe in its def, with its body to take; then the program', () => {
+  const read = lib.requestFromReply(answer);
+  assert.deepEqual(read.words.map(w => w.phrase), ['square root of NUMBER', 'distance from X1 Y1 to X2 Y2']);
+  assert.deepEqual(read.lines, ['ask for x1', 'ask for y1', 'ask for x2', 'ask for y2', 'distance is distance from x1 y1 to x2 y2', 'say "The distance is: " distance'], 'what the file is, the file says');
+  const steps = lib.requestSteps(read, 'the program');
+  assert.equal(steps[0].text, 'def square root of NUMBER\n    describe how you want to work out the square root of NUMBER\n    -----------------------------------------------------------');
+  assert.match(steps[0].whole, /^The square root of NUMBER, by Newton's method\.\nExample: square root of 25\n {9}→ 5\n-+\ndef square root of NUMBER\n {4}finish with 0/);
+  assert.equal(lib.asChecked(steps)[1].text, steps[1].whole, 'it is checked with the body the model wrote');
+  const prompt = lib.requestPrompt({ request, file: 'a.def', text: '\n', line: 0 });
+  assert.match(prompt, /Work out what this means, not only its words/);
+  assert.match(prompt, /on the page before this one/, 'the language is on its own page, sent first');
+  assert.doesNotMatch(prompt, /# Phrases/);
+});
+
+test('in a def\'s body, a new word it needs goes over the def', () => {
+  const steps = lib.requestSteps(lib.requestFromReply('```def\nGives N doubled.\n---\ndef twice N\n    N * 2\n\ntwice WEIGHT\n```'), 'the body of def heavy WEIGHT', true);
+  const text = 'use lib/languages/def\n\ndef heavy WEIGHT\n    twice the weight\n    ---\n\nsay heavy 2\n';
+  const made = lib.withSteps(text, 3, 5, lib.asChecked(steps), '    ');
+  assert.equal(made.text, 'use lib/languages/def\n\nGives N doubled.\n----------------\ndef twice N\n    N * 2\n\ndef heavy WEIGHT\n    twice WEIGHT\n\nsay heavy 2\n');
+});
+
+test('Write this plan with Copilot: one conversation after the language page; the compiler and the examples check it; the words are left to describe', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-request-'));
+  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  const file = path.join(app, 'a.def');
+  let text = `use lib/languages/def\nuse lib/console\n\n${request}\n${'-'.repeat(request.length)}\n`;
+  fs.writeFileSync(file, text);
+  const lines = () => text.split('\n');
+  const uri = { fsPath: file, toString: () => file, scheme: 'file' };
+  const document = {
+    uri, languageId: 'def-phrase', isDirty: false, get lineCount() { return lines().length; },
+    getText: () => text, lineAt: n => ({ text: lines()[n] }),
+  };
+  const wrong = answer.replace('Example: distance from 0 0 to 3 4\n         → 5', 'Example: distance from 0 0 to 3 4\n         → 7');
+  const replies = [wrong, answer], sent = [];
+  const model = {
+    name: 'Stand-in',
+    sendRequest: async messages => {
+      sent.push(messages);
+      const reply = replies.shift();
+      return { text: (async function* () { yield reply; })() };
+    },
+  };
+  class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
+  class Position { constructor(line, character) { this.line = line; this.character = character; } }
+  class Selection { constructor(start, end) { this.start = start; this.end = end; } }
+  const posted = [], logged = [];
+  let receive;
+  const panel = {
+    webview: { cspSource: 'vscode-resource:', html: '', postMessage: async message => { posted.push(message); return true; }, onDidReceiveMessage: handler => { receive = handler; } },
+    onDidDispose: () => {}, reveal: () => {},
+  };
+  const anything = () => {
+    const thing = new Proxy(function () {}, { get: (t, key) => key === Symbol.iterator ? [][Symbol.iterator].bind([]) : key === 'then' ? undefined : thing, apply: () => thing, construct: () => thing });
+    return thing;
+  };
+  const deep = object => new Proxy(object, { get: (target, key) => key in target ? target[key] : anything() });
+  const commands = {};
+  const stand = deep({
+    Range, Position, Selection, ViewColumn: { One: 1, Beside: -2 },
+    Uri: { parse: () => uri },
+    LanguageModelChatMessage: { User: text => ({ user: text }), Assistant: text => ({ model: text }) },
+    lm: { selectChatModels: async () => [model] },
+    CancellationTokenSource: class { constructor() { this.token = { isCancellationRequested: false }; } },
+    WorkspaceEdit: class { replace(at, range, made) { this.text = made; } },
+    commands: deep({ registerCommand: (name, run) => { commands[name] = run; return anything(); } }),
+    window: deep({
+      createWebviewPanel: () => panel,
+      showTextDocument: async () => ({ revealRange: () => {} }),
+      createOutputChannel: () => ({ appendLine: line => logged.push(line) }),
+    }),
+    workspace: deep({
+      isTrusted: true, textDocuments: [document], workspaceFolders: [],
+      getConfiguration: () => ({ get: (key, fallback) => key === 'compiler' ? compiler : key === 'checkForUpdates' ? false : fallback }),
+      openTextDocument: async () => document,
+      applyEdit: async edit => { text = edit.text; return true; },
+    }),
+  });
+  const original = Module.prototype.require;
+  Module.prototype.require = function (name) { return name === 'vscode' ? stand : original.apply(this, arguments); };
+  delete require.cache[require.resolve('../extension')];
+  const extension = require('../extension');
+  Module.prototype.require = original;
+  extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
+
+  await commands['def-phrase.writeFromPlan']({ uri: file, from: 3, to: 5, copilot: true });
+  await receive({ suggest: request });
+  const { steps } = posted.pop();
+  assert.equal(sent.length, 2, 'an example that gives another value is said back');
+  assert.match(sent[0][0].user, /^# Writing def-phrase/, 'the language page comes first');
+  assert.equal(sent[1][0].user, sent[0][0].user, 'the same page, read once');
+  assert.match(sent[0][1].user, /# Write\ntake two points from user/);
+  assert.equal(sent[1][2].model, wrong, 'the conversation goes on');
+  assert.match(sent[1][3].user, /The compiler said: the example `distance from 0 0 to 3 4` gives 5, not 7/);
+  assert.deepEqual(steps.map(s => s.step), ['a new word: square root of NUMBER', 'a new word: distance from X1 Y1 to X2 Y2', 'the program']);
+
+  await receive({ check: steps, comments: false });
+  assert.deepEqual(posted.pop(), { statuses: [null, null, null], note: '' }, 'the program reads with the bodies the model wrote');
+
+  const taken = steps.map((s, i) => (i === 0 ? { ...s, text: s.whole } : s));
+  await receive({ insert: taken, comments: false });
+  assert.equal(text, ['use lib/languages/def', 'use lib/console', 'use lib/math', 'use lib/forms', 'use lib/joined', 'use lib/comparison', '',
+    ...steps[0].whole.split('\n'), '',
+    'def distance from X1 Y1 to X2 Y2', '    describe how you want to work out the distance from X1 Y1 to X2 Y2', '    ------------------------------------------------------------------', '',
+    'ask for x1', 'ask for y1', 'ask for x2', 'ask for y2', 'distance is distance from x1 y1 to x2 y2', 'say "The distance is: " distance', ''].join('\n'));
+  fs.writeFileSync(file, text);
+  assert.throws(() => execFileSync(compiler, ['problems', file], { stdio: 'pipe' }), error => /has only a comment under it/.test(`${error.stdout}${error.stderr}`), 'until its body is described, the compiler says so');
+  fs.writeFileSync(file, text.replace(/ {4}describe how.*\n {4}-+\n/, '    square root of ((X2 - X1) squared + (Y2 - Y1) squared)\n'));
+  assert.equal(execFileSync(compiler, ['run', file], { input: '0\n0\n3\n4\n' }).toString().trim(), 'x1?    y1?    x2?    y2? The distance is: 5');
+  assert.deepEqual(logged.filter(line => /plan panel|language model/.test(line)), [], 'nothing failed');
 });

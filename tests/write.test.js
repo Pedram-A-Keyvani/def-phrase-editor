@@ -75,12 +75,12 @@ test('Write a line from words offers the lines that read, the model\'s first, an
     getText: range => range ? lines.slice(range.start.line, range.end.line + 1).join('\n') : lines.join('\n'),
     lineAt: n => ({ text: lines[n] }),
   };
-  const asked = [], offered = [], edits = [];
+  const asked = [], guides = [], offered = [], edits = [];
   const answers = ['```def\nsay summ of numbers\n```', '```def\nuse lib/lists\nsay sum of numbers\n```'];
   const model = {
     name: 'Stand-in',
     sendRequest: async messages => {
-      asked.push(messages[0]);
+      guides.push(messages[0]), asked.push(messages.at(-1));
       const reply = answers.shift();
       return { text: (async function* () { yield reply; })() };
     },
@@ -126,7 +126,8 @@ test('Write a line from words offers the lines that read, the model\'s first, an
   await commands['def-phrase.writeLine']();
   assert.equal(asked.length, 2, 'the line that did not read is sent back');
   assert.match(asked[1], /The compiler said: /);
-  assert.match(asked[0], /`sum of NUMBERS`/, 'the model is told the phrases');
+  assert.match(guides[0], /`sum of NUMBERS`/, 'the model is told the phrases, on the page before the request');
+  assert.equal(guides[1], guides[0], 'the same page, read once');
   assert.equal(offered[0].description, 'Stand-in · adds use lib/lists');
   assert.equal(offered[0].detail, 'reads');
   assert.equal(offered[1].description, 'phrase finder · adds use lib/lists');

@@ -72,8 +72,8 @@ $('plan').value = state.plan || '';
 
 const statusOf = (step, i) => {
   if (!step.use) return { kind: 'off', text: 'left out' };
-  if (!step.text.trim() && step.suggestion) return { kind: 'none', text: 'left to write: a plan of its own, Ctrl+Space on it once it is in' };
-  if (!step.text.trim() && step.define && step.describe) return { kind: 'none', text: `a new word: def ${step.define}, its body to describe there, then Ctrl+Space on it` };
+  if (!step.text.trim() && step.define && step.describe) return { kind: 'none', text: 'a new word: def ' + step.define + ', its body to describe there, then Ctrl+Space on it' };
+  if (step.whole && step.text === step.skeleton) return { kind: 'none', text: state.statuses[i] === null ? 'to describe in its body, then Ctrl+Space there; the program reads with the body below' : state.statuses[i] === undefined ? 'checking…' : '⚠ ' + state.statuses[i] };
   if (!step.text.trim()) return { kind: 'none', text: 'no phrase says this yet' };
   const status = state.statuses[i];
   if (status === undefined) return { kind: 'waiting', text: 'checking…' };
@@ -102,6 +102,7 @@ const render = () => {
       + '<div class="head"><input type="checkbox" data-use="' + i + '"' + (step.use ? ' checked' : '') + ' title="Write this step">'
       + '<span class="words">' + html(step.step) + '</span><span class="status ' + status.kind + '">' + html(status.text) + '</span></div>'
       + '<textarea class="code" data-text="' + i + '" rows="' + rows + '" spellcheck="false" placeholder="Write the line here, or use a phrase below">' + html(step.text) + '</textarea>'
+      + (step.whole && step.text === step.skeleton ? '<details><summary>' + 'The body Copilot wrote (checked, its example run)</summary><pre>' + html(step.whole) + '</pre><button data-whole="' + i + '">Take this body</button></details>' : '')
       + (step.guess ? '<div class="note">Says only part of it: <code>' + html(step.guess) + '</code></div>' : '')
       + (step.left.length && step.text === '' ? '<div class="note">No phrase says: ' + step.left.map(w => '<code>' + html(w) + '</code>').join(' ') + '</div>' : '')
       + (step.phrases.length ? '<details' + (step.found ? '' : ' open') + '><summary>' + (step.found ? 'Other phrases' : 'Phrases like it') + ' (' + step.phrases.length + ')</summary>'
@@ -161,6 +162,12 @@ $('steps').addEventListener('change', event => {
   check();
 });
 $('steps').addEventListener('click', event => {
+  const whole = event.target.dataset.whole;
+  if (whole !== undefined) {
+    state.steps[whole].text = state.steps[whole].whole;
+    render();
+    return check();
+  }
   const take = event.target.dataset.take;
   if (!take) return;
   const [i, p] = take.split(':').map(Number);
@@ -171,7 +178,7 @@ $('insert').addEventListener('click', () => vscode.postMessage({ insert: state.s
 window.addEventListener('message', event => {
   const message = event.data;
   if (message.steps) {
-    state.steps = message.steps, state.statuses = [], state.note = '';
+    state.steps = message.steps, state.statuses = [], state.note = message.note || '';
     $('suggest').disabled = false, $('busy').textContent = '';
     render();
     if (state.steps.length) vscode.postMessage({ check: state.steps, comments: $('comments').checked });

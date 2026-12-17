@@ -1094,8 +1094,29 @@ async function tryLines(compiler, document, from, to, lines, indent, uses) {
   }
 }
 
-async function askModel(model, prompt, token) {
-  const response = await model.sendRequest([vscode.LanguageModelChatMessage.User(prompt)], {}, token);
+// The page on the language and its phrases for a model (`def-phrase index --models`), read once for each
+// set of libraries: again only when the app's package files change, or another compiler is set
+const guides = new Map();
+async function languageGuide(compiler, file) {
+  let root = pathNode.dirname(file);
+  while (!fsNode.existsSync(pathNode.join(root, 'package.txt')) && pathNode.dirname(root) !== root) root = pathNode.dirname(root);
+  const read = name => { try { return fsNode.readFileSync(pathNode.join(root, name), 'utf8'); } catch { return ''; } };
+  const key = [compiler, root, read('package.txt'), read('package.sum')].join('\0');
+  if (!guides.has(key)) {
+    const made = run(compiler, ['index', '--models', file], pathNode.dirname(file)).then(r => r.output || '');
+    guides.set(key, made);
+    made.then(page => { if (!page.trim()) guides.delete(key); }, () => guides.delete(key));
+  }
+  return guides.get(key);
+}
+
+// What MODEL answers PROMPT: a text, or the turns of a conversation so far ({ user } or { model }), after
+// GUIDE, the page on the language, when there is one: the same first turn every time
+async function askModel(model, prompt, token, guide = '') {
+  const turns = typeof prompt === 'string' ? [{ user: prompt }] : prompt;
+  const messages = [...(guide ? [vscode.LanguageModelChatMessage.User(guide)] : []),
+    ...turns.map(turn => (turn.model !== undefined ? vscode.LanguageModelChatMessage.Assistant(turn.model) : vscode.LanguageModelChatMessage.User(turn.user)))];
+  const response = await model.sendRequest(messages, {}, token);
   let text = '';
   for await (const part of response.text) text += part;
   return text;
@@ -1140,7 +1161,7 @@ async function writeLine(args) {
     const models = await copilotModels();
     if (!models.length) return out;
     progress.report({ message: models[0].name || 'Copilot' });
-    const index = (await run(compiler, ['index', file], folder)).output || '';
+    const guide = await languageGuide(compiler, file);
     const text = document.getText().split('\n');
     text.splice(from, to - from, '');
     const tried = [];
@@ -1148,7 +1169,7 @@ async function writeLine(args) {
       let reply;
       try {
         const before = args && args.problem && written.trim() ? { lines: written.split('\n'), error: args.problem } : null;
-        reply = await askModel(models[0], lib.writePrompt({ request, file: pathNode.basename(file), text: text.join('\n'), line: from, index, found, tried, before }), token);
+        reply = await askModel(models[0], lib.writePrompt({ request, file: pathNode.basename(file), text: text.join('\n'), line: from, index: '', found, tried, before }), token, guide);
       } catch (error) {
         log.appendLine(`the language model: ${error && error.message || error}`);
         break;
@@ -1198,15 +1219,14 @@ async function problemWith(compiler, file, text) {
 // { statuses: for each step null (it reads), what is wrong, or undefined (nothing to check), note }
 async function checkPlan(compiler, target, steps, comments) {
   const document = await vscode.workspace.openTextDocument(target.uri);
-  const work = steps.map(step => ({ ...step, commented: false, describe: step.text.trim() ? step.describe : '' })); // a new word still to describe is checked as a comment
+  const work = lib.asChecked(steps).map(step => ({ ...step, commented: false, describe: step.text.trim() ? step.describe : '' })); // a new word still to describe is checked as a comment, or with the model's body
   const statuses = steps.map(step => (step.use && step.text.trim() ? null : undefined));
   let note = '';
   for (let round = 0; round <= steps.length; round++) {
-    const draft = lib.planDraft(work, { comments });
-    const made = lib.withLines(document.getText(), target.from, target.to, draft.lines, target.indent, draft.uses);
+    const made = lib.withSteps(document.getText(), target.from, target.to, work, target.indent, comments);
     const problem = await problemWith(compiler, target.uri.fsPath, made.text);
     if (!problem) break;
-    const step = lib.stepOfProblem(draft.owners, made.first, problem.line);
+    const step = lib.stepOfProblem(made.owners, made.first, problem.line);
     if (step < 0 || work[step].commented) {
       if (problem.line >= 0 && problem.line < made.first) note = `the file has a problem above: ${problem.message}`;
       else if (problem.line < 0) note = problem.message;
@@ -1229,9 +1249,18 @@ async function planCompletions(document, position, token) {
   const asked = lib.planOfBody(document.getText().split('\n'), block.from, block.plan);
   const { output } = await planOn(compiler, file, asked);
   const drafted = lib.planLines(output || '', asked.inDef);
-  if (token.isCancellationRequested || !drafted) return undefined;
+  if (token.isCancellationRequested) return undefined;
   const here = new vscode.Range(position, position); // nothing typed is replaced: the command writes the lines
   const target = { uri: document.uri.toString(), from: block.from, to: block.to, indent: block.indent };
+  const models = await copilotModels();
+  const ai = models.length ? new vscode.CompletionItem(`Write this plan with ${models[0].name || 'Copilot'}…`, vscode.CompletionItemKind.Event) : null;
+  if (ai) {
+    ai.insertText = '', ai.range = here, ai.filterText = '', ai.sortText = '\u0002';
+    ai.detail = `def-phrase: ${models[0].name || 'Copilot'} works out what it means and writes it whole; the compiler checks it and runs its examples`;
+    ai.documentation = new vscode.MarkdownString('It is told the language, read once from the library, and the file. The plan panel shows each new word as a `def` to describe in its body, with the body the model wrote to take, and the lines that use them. **Write into** the file writes them; describe a word in its body and **Ctrl+Space** there writes it in turn.');
+    ai.command = { command: 'def-phrase.writeFromPlan', title: 'Write from a plan with Copilot', arguments: [{ ...target, copilot: true }] };
+  }
+  if (!drafted) return ai ? [ai] : undefined;
   const write = new vscode.CompletionItem(`Write this plan: ${drafted.steps} step${drafted.steps === 1 ? '' : 's'}${drafted.unsaid ? `, ${drafted.unsaid} no phrase says` : ''}`, vscode.CompletionItemKind.Snippet);
   write.insertText = '', write.range = here, write.filterText = '', write.sortText = '\u0000', write.preselect = true;
   const adds = drafted.uses.filter(use => !document.getText().split('\n').some(l => l.trim() === use));
@@ -1242,14 +1271,7 @@ async function planCompletions(document, position, token) {
   panel.insertText = '', panel.range = here, panel.filterText = '', panel.sortText = '\u0001';
   panel.detail = 'def-phrase: a card for each step, its lines checked, and other phrases to use';
   panel.command = { command: 'def-phrase.writeFromPlan', title: 'Write from a plan', arguments: [target] };
-  const models = await copilotModels();
-  if (!models.length) return [write, panel];
-  const ai = new vscode.CompletionItem(`Write this plan with ${models[0].name || 'Copilot'}…`, vscode.CompletionItemKind.Event);
-  ai.insertText = '', ai.range = here, ai.filterText = '', ai.sortText = '\u0002';
-  ai.detail = 'def-phrase: Copilot writes what it is sure of, and leaves the rest as plans to write in turn';
-  ai.documentation = new vscode.MarkdownString('The plan panel shows its parts: the new words with their comments, the lines that use them, and each part left as a plan in plain words. **Insert** writes them; **Ctrl+Space** on a plan left writes it in turn.');
-  ai.command = { command: 'def-phrase.writeFromPlan', title: 'Write from a plan with Copilot', arguments: [{ ...target, copilot: true }] };
-  return [write, panel, ai];
+  return ai ? [write, panel, ai] : [write, panel];
 }
 
 // Ctrl+Space on a new word a plan proposed, the `def PHRASE` line in the comment of a step no phrase says:
@@ -1293,7 +1315,7 @@ async function makeWord(args) {
   const from = args.line, to = args.line + 1;
   const written = document.lineAt(from).text, indent = /^\s*/.exec(written)[0];
   const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-phrase: ${name} makes a word for the line`, cancellable: true }, async (progress, token) => {
-    const index = (await run(compiler, ['index', file], folder)).output || '';
+    const guide = await languageGuide(compiler, file);
     const text = document.getText().split('\n');
     text.splice(from, 1, indent);
     const tried = [];
@@ -1301,7 +1323,7 @@ async function makeWord(args) {
     for (let attempt = 0; attempt < 3 && !token.isCancellationRequested; attempt++) {
       let reply;
       try {
-        reply = await askModel(models[0], lib.wordPrompt({ written: written.trim(), problem: args.problem, file: pathNode.basename(file), text: text.join('\n'), line: from, index, tried }), token);
+        reply = await askModel(models[0], lib.wordPrompt({ written: written.trim(), problem: args.problem, file: pathNode.basename(file), text: text.join('\n'), line: from, index: '', tried }), token, guide);
       } catch (failed) {
         log.appendLine(`the language model: ${failed && failed.message || failed}`);
         return { error: 'it gave no answer' };
@@ -1350,7 +1372,7 @@ async function defineWord(args) {
     const header = lines.indexOf(`def ${args.phrase}`);
     const block = header >= 0 ? lib.planBlockAt(lines, header + 1) : null;
     if (!block) return null;
-    const index = (await run(compiler, ['index', file], folder)).output || '';
+    const guide = await languageGuide(compiler, file);
     const text = [...lines.slice(0, header), '', ...lines.slice(block.to)].join('\n');
     const remarks = lib.remarksOf(lines);
     const tried = [];
@@ -1358,7 +1380,7 @@ async function defineWord(args) {
     for (let attempt = 0; attempt < 3 && !token.isCancellationRequested; attempt++) {
       let reply;
       try {
-        reply = await askModel(models[0], lib.bodyPrompt({ phrase: args.phrase, step: block.plan, remarks, file: pathNode.basename(file), text, line: header, index, tried }), token);
+        reply = await askModel(models[0], lib.bodyPrompt({ phrase: args.phrase, step: block.plan, remarks, file: pathNode.basename(file), text, line: header, index: '', tried }), token, guide);
       } catch (failed) {
         log.appendLine(`the language model: ${failed && failed.message || failed}`);
         return { error: 'it gave no answer' };
@@ -1406,7 +1428,7 @@ async function writeUnsaid(document, models) {
   const written = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-phrase: writing the steps no phrase says${name ? ` (${name})` : ''}`, cancellable: true }, async (progress, token) => {
     let text = document.getText();
     const out = [];
-    const index = models.length ? (await run(compiler, ['index', file], folder)).output || '' : '';
+    const guide = models.length ? await languageGuide(compiler, file) : '';
     for (const step of steps) {
       if (token.isCancellationRequested) break;
       const tryLines = async lines => {
@@ -1421,7 +1443,7 @@ async function writeUnsaid(document, models) {
         rows.splice(step.from, step.to - step.from, step.indent);
         let reply;
         try {
-          reply = await askModel(models[0], lib.writePrompt({ request: step.step, file: pathNode.basename(file), text: rows.join('\n'), line: step.from, index, found: [], tried }), token);
+          reply = await askModel(models[0], lib.writePrompt({ request: step.step, file: pathNode.basename(file), text: rows.join('\n'), line: step.from, index: '', found: [], tried }), token, guide);
         } catch (failed) {
           log.appendLine(`the language model: ${failed && failed.message || failed}`);
           break;
@@ -1444,36 +1466,57 @@ async function writeUnsaid(document, models) {
   vscode.window.showInformationMessage(`def-phrase: the steps no phrase says are written: ${written.out.join('; ')}. Check that they do what you mean (Ctrl+Z takes them back).`);
 }
 
-// What the language model of VS Code (GitHub Copilot's) writes for PLAN at TARGET, as the steps of a plan:
-// what it is sure of in code, and the rest as plans to write in turn. The compiler checks the code, up to
-// three tries with what it said. { steps } or { error }
+// What the language model of VS Code (GitHub Copilot's) writes for PLAN at TARGET, said as one says it: the
+// whole program, each new word whole. One conversation, after the page on the language: the compiler checks
+// the lines and every new word's example is run, and what went wrong is said back, up to three tries. The
+// steps show each new word to describe, with the model's body to take. { steps } or { error }
 async function copilotPlan(target, plan) {
   const models = await copilotModels();
   if (!models.length) return { error: 'Copilot is not signed in: sign in to GitHub Copilot in VS Code, or write the plan without it.' };
   const document = await vscode.workspace.openTextDocument(target.uri);
-  const file = target.uri.fsPath, folder = pathNode.dirname(file);
-  const index = (await run(target.compiler, ['index', file], folder)).output || '';
+  const file = target.uri.fsPath, name = models[0].name || 'Copilot';
+  const guide = await languageGuide(target.compiler, file);
   const rows = document.getText().split('\n');
+  const inDef = lib.defAround(rows, target.from);
   rows.splice(target.from, target.to - target.from, target.indent);
-  const tried = [];
-  let steps = null;
+  const turns = [{ user: lib.requestPrompt({ request: plan, file: pathNode.basename(file), text: rows.join('\n'), line: target.from, inDef }) }];
+  const token = new vscode.CancellationTokenSource().token;
+  let steps = null, error = '';
   for (let attempt = 0; attempt < 3; attempt++) {
     let reply;
     try {
-      reply = await askModel(models[0], lib.stepsPrompt({ request: plan, file: pathNode.basename(file), text: rows.join('\n'), line: target.from, index, tried }), new vscode.CancellationTokenSource().token);
+      reply = await askModel(models[0], turns, token, guide);
     } catch (failed) {
       log.appendLine(`the language model: ${failed && failed.message || failed}`);
-      return steps ? { steps } : { error: `${models[0].name || 'Copilot'} gave no answer: ${failed && failed.message || failed}` };
+      return steps ? { steps } : { error: `${name} gave no answer: ${failed && failed.message || failed}` };
     }
-    steps = lib.copilotSteps(reply) || steps;
-    if (!steps) { tried.push({ lines: lib.linesFromReply(reply), error: 'it wrote no lines' }); continue; }
-    const draft = lib.planDraft(steps);
-    const made = lib.withLines(document.getText(), target.from, target.to, draft.lines, target.indent, draft.uses);
-    const problem = await problemWith(target.compiler, file, made.text);
-    if (!problem) return { steps };
-    tried.push({ lines: [...draft.uses, ...draft.lines], error: problem.message });
+    turns.push({ model: reply });
+    const answer = lib.requestFromReply(reply);
+    const made = lib.requestSteps(answer, inDef ? `the body of ${inDef}` : 'the program', !!inDef);
+    if (!made.length) { turns.push({ user: 'You wrote no lines. Write them, in one ```def block.' }); continue; }
+    steps = made;
+    const whole = lib.withSteps(document.getText(), target.from, target.to, lib.asChecked(steps), target.indent);
+    const problem = await problemWith(target.compiler, file, whole.text);
+    const ours = problem && problem.line >= whole.first && problem.line < whole.first + whole.count;
+    if (problem && !ours && /has only a comment under it/.test(problem.message)) // another word is still to describe: the compiler stops there
+      return { steps, note: `checked as far as the compiler goes: ${problem.message}` };
+    error = problem ? problem.message : await examplesWrong(target.compiler, file, whole.text, answer.words);
+    if (!error) return { steps };
+    turns.push({ user: `The compiler said: ${error}\nWrite it all again so that it reads, in one \`\`\`def block.` });
   }
-  return steps ? { steps } : { error: `${models[0].name || 'Copilot'} wrote nothing for the plan.` };
+  return steps ? { steps, note: `${name}'s last answer does not read: ${error}` } : { error: `${name} wrote nothing for the plan.` };
+}
+
+// What is wrong with the examples of WORDS in TEXT, the file beside FILE: '' when each gives what it says
+async function examplesWrong(compiler, file, text, words) {
+  for (const word of words) {
+    const example = lib.exampleOf(word.comment);
+    if (!example) continue;
+    const said = await runExample(compiler, file, lib.wordsProgram(text, example.line)); // a word may use the others
+    if (said.error !== undefined) return `the example \`${example.line}\` does not run: ${said.error}`;
+    if (!lib.sameValue(said.output, example.gives)) return `the example \`${example.line}\` gives ${said.output}, not ${example.gives}`;
+  }
+  return '';
 }
 
 // The language models of GitHub Copilot in VS Code: none when it is not signed in
@@ -1640,7 +1683,7 @@ async function writeFromPlan(args) {
       if (open && open.isDirty) await open.save();
       if (target.copilot) {
         const written = await copilotPlan(target, message.suggest);
-        return post(written.steps ? { steps: written.steps } : { error: written.error });
+        return post(written.steps ? { steps: written.steps, note: written.note } : { error: written.error });
       }
       const { output, errors } = await run(target.compiler, ['plan', '--json', message.suggest, at], pathNode.dirname(at));
       const steps = lib.parsePlan(output || '');
@@ -1654,8 +1697,7 @@ async function writeFromPlan(args) {
     if (message.check) return post(await checkPlan(target.compiler, target, message.check, message.comments));
     if (message.insert) {
       const document = await vscode.workspace.openTextDocument(target.uri);
-      const draft = lib.planDraft(message.insert, { comments: message.comments });
-      const made = lib.withLines(document.getText(), Math.min(target.from, document.lineCount), Math.min(target.to, document.lineCount), draft.lines, target.indent, draft.uses);
+      const made = lib.withSteps(document.getText(), Math.min(target.from, document.lineCount), Math.min(target.to, document.lineCount), message.insert, target.indent, message.comments);
       const edit = new vscode.WorkspaceEdit();
       edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), made.text);
       await vscode.workspace.applyEdit(edit);
