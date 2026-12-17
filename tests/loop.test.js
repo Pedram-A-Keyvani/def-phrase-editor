@@ -181,6 +181,20 @@ test('an example that gives another value is said, and the answer is kept', { sk
   assert.match(note, /the example `distance from 0 0 to 3 4` gives 5, not 7/);
 });
 
+test('a new word whose places are in small letters is written with them in capitals, as the compiler says, not left as a comment', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const small = answer.replace('def distance from X1 Y1 to X2 Y2\n    square root of (difference squared of X1 and X2 + difference squared of Y1 and Y2)',
+    'def distance from x1 y1 to x2 y2\n    square root of (difference squared of x1 and x2 + difference squared of y1 and y2)');
+  assert.notEqual(small, answer);
+  const { posted, file } = await asked([small]);
+  const { steps, note } = posted.pop();
+  assert.equal(note, '', 'it all reads');
+  const text = program(steps);
+  assert.match(text, /\ndef distance from X1 Y1 to X2 Y2\n    square root of \(difference squared of X1 and X2 \+ difference squared of Y1 and Y2\)\n/);
+  assert.match(text, /\nask for x1\n[\s\S]*\ndistance is distance from x1 y1 to x2 y2\n/, 'the program\'s own names stay as they are');
+  fs.writeFileSync(file, text);
+  assert.equal(execFileSync(compiler, ['run', file], { input: '0\n0\n3\n4\n' }).toString().trim(), 'x1?    y1?    x2?    y2? The distance is: 5');
+});
+
 // The program the steps write in a.def, as checked: the words with the bodies the model wrote
 function program(steps) {
   return lib.withSteps(`use lib/languages/def\nuse lib/console\n\n${request}\n${'-'.repeat(request.length)}\n`, 3, 5, lib.asChecked(steps), '').text;
@@ -266,9 +280,14 @@ test('Make a new word for this line: what Copilot writes goes into the file at o
   fs.writeFileSync(made.file, made.text);
   execFileSync(compiler, ['problems', made.file], { stdio: 'pipe' }); // it reads
 
-  const wrong = '```def\nThe area of W by H.\n-------------------\ndef area of w by h\n    w * h\n\nsay area of 3 by 4\n```';
+  const small = '```def\nThe area of W by H.\n-------------------\ndef area of w by h\n    w * h\n\nsay area of 3 by 4\n```';
+  const capitals = await wordMade(start, 3, small);
+  assert.match(capitals.text, /\ndef area of W by H\n    W \* H\n/, 'its places in small letters: written in capitals, as the compiler says');
+  assert.match(capitals.said[0], /the compiler reads it/);
+
+  const wrong = '```def\nThe area of W by H.\n-------------------\ndef area of W by H\n    W blended with H\n\nsay area of 3 by 4\n```';
   const left = await wordMade(start, 3, wrong);
-  assert.match(left.text, /\n\nThe area of W by H\.\ndef area of w by h\n    w \* h\n-+\n/, 'the def that does not read, a comment of its own words');
+  assert.match(left.text, /\n\nThe area of W by H\.\ndef area of W by H\n    W blended with H\n-+\n/, 'the def that does not read, a comment of its own words');
   assert.match(left.said[0], /left as a comment of its own words/);
   assert.doesNotMatch(left.said.join('\n'), /does not read$/, 'no dialog to dismiss');
 });

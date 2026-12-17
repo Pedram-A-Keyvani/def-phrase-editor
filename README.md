@@ -94,7 +94,10 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   HEIGHT`, with its comment and body) and the line written with it (`BMI is the verdict of weight and
   hight`). It is told every phrase, the file and what the compiler said, and what it makes is written
   at once (Ctrl+Z takes it back): the word over the program, the `use` lines it needs, and the line in
-  place of yours. One answer is taken; a part of it that does not read is left as a comment of its own
+  place of yours. One answer is taken. The `use` lines the compiler names are added, and the lines it
+  writes another way are taken as it writes them: a word whose places are in small letters (`def gap
+  between low and high`) gets them in capitals, in its line and its body. It needs def-phrase-lib
+  v0.33.0 or later. A part that still does not read is left as a comment of its own
   words, to write or to ask for again, and the message says what the compiler said of it.
 - **Write from a plan…**: say what the program does in plain words, a step to a sentence or a line, with a
   line indented under the one it is a part of. Select a plan written as a comment first, and it is the plan;

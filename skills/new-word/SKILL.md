@@ -13,7 +13,9 @@ are grouped, and the list after them is every phrase its body may use. Look for 
 ## Its line
 
 `def` and its phrase, nothing between them: words, with its places in CAPITALS, a word between two
-places (`distance from A to B`, not `distance A B`). Only a flag goes in brackets after `def`, and only
+places (`distance from A to B`, not `distance A B`). Capitals are how the compiler tells a place from
+the words of the phrase: `def gap between low and high` is a word of five words and no places, and
+`def gap between LOW and HIGH` takes two values. Only a flag goes in brackets after `def`, and only
 one the page lists (`def[literal BMI] BMI of WEIGHT and HEIGHT`, for a word in capitals that is no place).
 
 ## Its comment, over it
@@ -24,7 +26,8 @@ one the page lists (`def[literal BMI] BMI of WEIGHT and HEIGHT`, for a word in c
 
 ## Its body
 
-Indented four spaces. Its places are what it was given, and each is used; lower-case names are its own.
+Indented four spaces, right under its line: no `---` under the `def` or its body, which would make
+them a comment. Its places are what it was given, and each is used; lower-case names are its own.
 The value of its last line is what it gives. It may use listed phrases, other new words, questions and
 loops. A formula may be written as in mathematics, as the page says (`√((X₂ - X₁)² + (Y₂ - Y₁)²)`).
 

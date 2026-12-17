@@ -794,13 +794,37 @@ function parseReading(output) {
   return lines;
 }
 
-// What `def-phrase problems FILE` says: the error that stops the program, or null when it reads.
-// { file, line (from 0; -1 when the error is not in a line), message, fixes: [`use` lines that would fix it] }
+// What `def-phrase problems FILE` says, as records or with --json: the error that stops the program, or
+// null when it reads. { file, line (from 0; -1 when the error is not in a line), message, fixes: [`use`
+// lines that would fix it], rewrites: [{ line (from 0), text }]: lines written another way that fix it }
 function parseProblems(output) {
+  if (/^\s*\[/.test(output)) {
+    let said;
+    try { said = JSON.parse(output); } catch { return null; }
+    if (!Array.isArray(said) || !said.length) return null;
+    const [first] = said;
+    return {
+      file: first.file, line: first.line - 1, message: first.message, fixes: first.uses || [],
+      rewrites: (first.rewrites || []).map(r => ({ line: r.line - 1, text: r.text })),
+    };
+  }
   const row = output.split('\n').find(r => r.split('\t').length >= 4);
   if (!row) return null;
   const [file, line, message, fixes] = row.split('\t');
-  return { file, line: Number(line) - 1, message, fixes: fixes ? fixes.split('|') : [] };
+  return { file, line: Number(line) - 1, message, fixes: fixes ? fixes.split('|') : [], rewrites: [] };
+}
+
+// TEXT with the REWRITES of a problem (lines from 0, each without its indentation) in place, each line
+// keeping its indentation; null when there are none, or one is not a line from FROM to TO (not after)
+function withRewrites(text, rewrites, from = 0, to = Infinity) {
+  if (!rewrites || !rewrites.length || rewrites.some(r => r.line < from || r.line >= to)) return null;
+  const lines = text.split('\n');
+  for (const { line, text: written } of rewrites) {
+    if (line >= lines.length) return null;
+    lines[line] = /^\s*/.exec(lines[line])[0] + written;
+  }
+  const made = lines.join('\n');
+  return made === text ? null : made;
 }
 
 // Where a `use` line goes in a file: after its last `use`, else after what the file is, over ===.
@@ -2527,7 +2551,7 @@ module.exports = {
   missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
-  compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,
+  compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, withRewrites, useInsertion,
   COMPILER_HELP, compilerWordAt,
   KEY_HELP, keyAt, wrapsOnLine,
   indexText, findDefinitions, findEntry, findVariable, findLinks, sourceOf, headerOf, descriptionOf, splitDescription, readableToRegex,

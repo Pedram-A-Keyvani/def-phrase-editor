@@ -56,6 +56,9 @@ drafts the whole plan at once, a step a sentence, and leaves a step no phrase sa
 - A step no phrase says is a new word: use the new-word skill.
 - A comment is plain lines with a line of `---` under them, and an empty line over it; there is no
   `#` or `//`. What the file is goes at its top, with `===` under it.
+- A line of `---` makes every line over it, back to an empty line, a comment, and the compiler never
+  reads a comment. So `---` goes only under words meant for a person, never under a line of the
+  program: under a `def` and its body, or an `ask for` line, it takes them out of the program.
 - A step you cannot write with the phrases there are, or a new word, is left as a comment of its own
   words, in place of the line and of the lines that need its value. Do not make up a word, a name or a
   flag: a person writes it later. A program need not be whole.
@@ -66,7 +69,9 @@ drafts the whole plan at once, a step a sentence, and leaves a step no phrase sa
     def-phrase problems FILE
 
 It says nothing, and ends with 0, when every line reads. Otherwise it says the first problem, with
-its line: use the fix-problems skill, and check again. Then run it:
+its line: use the fix-problems skill, and check again. It checks only lines that are not comments:
+a file of comments says nothing too, so read the file again for lines of the program with `---`
+under them. Then run it:
 
     def-phrase run FILE
 

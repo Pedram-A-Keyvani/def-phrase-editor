@@ -1091,7 +1091,7 @@ async function tryLines(compiler, document, from, to, lines, indent, uses) {
   const trial = pathNode.join(folder, `.${pathNode.basename(file, '.def')}-try-${process.pid}.def`);
   fsNode.writeFileSync(trial, made.text);
   try {
-    const { error, output } = await run(compiler, ['problems', trial], folder);
+    const { error, output } = await run(compiler, ['problems', '--json', trial], folder);
     if (!error) return { made, error: null };
     const problem = lib.parseProblems(output);
     if (!problem) return { made, error: 'the compiler could not check it' };
@@ -1214,7 +1214,7 @@ async function problemWith(compiler, file, text) {
   const trial = pathNode.join(folder, `.${pathNode.basename(file, '.def')}-plan-${process.pid}.def`);
   fsNode.writeFileSync(trial, text);
   try {
-    const { error, output } = await run(compiler, ['problems', trial], folder);
+    const { error, output } = await run(compiler, ['problems', '--json', trial], folder);
     if (!error) return null;
     return lib.parseProblems(output) || { line: -1, message: 'the compiler could not check it' };
   } finally {
@@ -1369,6 +1369,13 @@ async function makeWord(args) {
         const at = lib.useInsertion(made, use), rows = made.split('\n');
         rows.splice(at.line, 0, ...at.text.split('\n').slice(0, -1));
         made = rows.join('\n');
+        continue;
+      }
+      const rewritten = lib.withRewrites(made, problem.rewrites.filter(r => ours.has((made.split('\n')[r.line] || '').trim())).length === problem.rewrites.length ? problem.rewrites : []);
+      if (rewritten) { // the lines as the compiler writes them, its places in capitals, rather than the part left out
+        for (const { line } of problem.rewrites) ours.delete((made.split('\n')[line] || '').trim());
+        made = rewritten;
+        for (const { line } of problem.rewrites) ours.add(made.split('\n')[line].trim());
         continue;
       }
       const commented = lib.asComment(made, problem.line);
@@ -1548,6 +1555,12 @@ async function copilotPlan(target, plan) {
       continue;
     }
     const region = whole.text.split('\n').slice(whole.first, whole.first + whole.count).join('\n'); // the answer as checked
+    const rewritten = lib.withRewrites(region, problem.rewrites.map(r => ({ ...r, line: r.line - whole.first })), 0, whole.count);
+    if (rewritten) { // the lines as the compiler writes them, its places in capitals, rather than the part left out
+      answer = lib.requestFromReply('```def\n' + [...answer.uses, '', rewritten].join('\n') + '\n```');
+      steps = lib.requestSteps(answer, label, !!inDef);
+      continue;
+    }
     const commented = lib.asComment(region, problem.line - whole.first);
     if (commented.text === region) break;
     left.push({ part: commented.removed, said: problem.message });
