@@ -1025,6 +1025,7 @@ vscode.postMessage({});
   })));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writeLine', command('write a line', writeLine)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writeFromPlan', command('write from a plan', writeFromPlan)));
+  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.chooseModel', command('choose the Copilot model', chooseModel)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writePlanHere', command('write the plan', writePlanHere)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writePlanBlock', command('write the plan', writePlanBlock)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.defineWord', command('define the word', defineWord)));
@@ -1479,7 +1480,9 @@ async function copilotPlan(target, plan) {
   const rows = document.getText().split('\n');
   const inDef = lib.defAround(rows, target.from);
   rows.splice(target.from, target.to - target.from, target.indent);
-  const turns = [{ user: lib.requestPrompt({ request: plan, file: pathNode.basename(file), text: rows.join('\n'), line: target.from, inDef }) }];
+  const turns = [ // the page's requests, asked and answered, show what an answer is; then this one
+    ...lib.requestsOf(guide).flatMap(shown => [{ user: `# Write\n${shown.request}` }, { model: '```def\n' + shown.program + '```' }]),
+    { user: lib.requestPrompt({ request: plan, file: pathNode.basename(file), text: rows.join('\n'), line: target.from, inDef }) }];
   const token = new vscode.CancellationTokenSource().token;
   let steps = null, error = '';
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -1504,7 +1507,8 @@ async function copilotPlan(target, plan) {
     if (!error) return { steps };
     turns.push({ user: `The compiler said: ${error}\nWrite it all again so that it reads, in one \`\`\`def block.` });
   }
-  return steps ? { steps, note: `${name}'s last answer does not read: ${error}` } : { error: `${name} wrote nothing for the plan.` };
+  const last = turns.filter(turn => turn.model !== undefined).pop();
+  return { error: `${name} did not write def-phrase that reads, in three tries${error ? `: ${error}` : ''}. Say the plan in other words, or choose another model (def-phrase: Choose the Copilot model…).${last ? `\n\nIts last answer:\n${lib.linesFromReply(last.model).join('\n')}` : ''}` };
 }
 
 // What is wrong with the examples of WORDS in TEXT, the file beside FILE: '' when each gives what it says
@@ -1519,14 +1523,28 @@ async function examplesWrong(compiler, file, text, words) {
   return '';
 }
 
-// The language models of GitHub Copilot in VS Code: none when it is not signed in
+// The language models of GitHub Copilot in VS Code, the one `def-phrase.copilotModel` names first, else as
+// Copilot lists them. None when Copilot is not signed in.
 async function copilotModels() {
   try {
     const models = vscode.lm && vscode.lm.selectChatModels ? await vscode.lm.selectChatModels({ vendor: 'copilot' }) : [];
-    return Array.isArray(models) ? models : [];
+    return Array.isArray(models) ? lib.modelsInOrder(models, vscode.workspace.getConfiguration('def-phrase').get('copilotModel') || '') : [];
   } catch {
     return [];
   }
+}
+
+// The Copilot model def-phrase asks, chosen from a list: kept in `def-phrase.copilotModel`
+async function chooseModel() {
+  const models = await copilotModels();
+  if (!models.length) return vscode.window.showInformationMessage('def-phrase: Copilot is not signed in: sign in to GitHub Copilot in VS Code first.');
+  const picked = await vscode.window.showQuickPick(models.map((model, n) => ({
+    label: model.name || model.id, description: n ? model.family : `${model.family} · asked now`,
+    detail: model.maxInputTokens ? `reads ${model.maxInputTokens.toLocaleString()} tokens` : undefined, id: model.id,
+  })), { title: 'def-phrase: the Copilot model to write def-phrase', placeHolder: 'Any model: the language page and its requests say how' });
+  if (!picked) return;
+  await vscode.workspace.getConfiguration('def-phrase').update('copilotModel', picked.id, vscode.ConfigurationTarget.Global);
+  vscode.window.showInformationMessage(`def-phrase: Copilot's ${picked.label} writes def-phrase from now on.`);
 }
 
 // What PROGRAM says when it runs, beside FILE: { output: its last line } or { error }

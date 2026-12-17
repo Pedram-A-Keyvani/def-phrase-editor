@@ -2233,6 +2233,18 @@ function unsaidSteps(lines) {
   return out.sort((a, b) => b.from - a.from);
 }
 
+// MODELS with the one WANTED names first (its id, family or name); else as Copilot lists them
+function modelsInOrder(models, wanted = '') {
+  const named = model => [model.id, model.family, model.name].some(n => n && wanted && n.toLowerCase() === wanted.toLowerCase());
+  return [...models.filter(named), ...models.filter(model => !named(model))];
+}
+
+// The requests a language's page for models answers, each with what is written for it: a line
+// `Request: ...`, an empty line and a ```def block. [{ request, program }]
+function requestsOf(page) {
+  return [...String(page).matchAll(/^Request: (.+)\n\n```def\n([\s\S]*?)```/gm)].map(m => ({ request: m[1].trim(), program: m[2] }));
+}
+
 // What a language model is asked for REQUEST, said as one says it, at line LINE (from 0) of the file's TEXT:
 // what it means, and the whole program that does it, each new word whole with an example that is run. IN_DEF:
 // the header of the def whose body the request is, when it is one. The rest as writePrompt.
@@ -2242,16 +2254,18 @@ function requestPrompt({ request, file, text, line, index = '', inDef = '', trie
     inDef
       ? `It says how \`${inDef}\` works out what it gives: write its body, its places in capitals as the def has them, its last line the value it gives. A word the body needs that no phrase is, write whole first, not indented, then the body's lines.`
       : "Write the whole program: each new word it needs first, then the program's lines.",
+    'Write only def-phrase, as the pages show it: a line of another language does not read here (`let`, `set`, `x = ...`, `sqrt(x)`, `x ^ 2`, texts joined with `+`), and neither does pseudo-code.',
     'Use a listed phrase wherever one says what is needed; write a new word only where none does. Each new word is whole: over it a comment, one sentence saying what it gives with the units of its values, `Example:` with values in its places, `         → ` and the value it gives under that, and a line of --- under the comment; then the def and its body. The compiler checks every line and runs every example.',
   ].join('\n');
-  return writePrompt({ request: ask, file, text, line, index, found: [], tried, answer: 'Answer in one ```def block, the `use` lines first. No explanation.' });
+  return writePrompt({ request: ask, file, text, line, index, found: [], tried, answer: 'Answer in one ```def block, the `use` lines first. No explanation.' })
+    + '\n\nAnswer as the requests on the page are answered: one ```def block, the `use` lines first, then each new word with its comment, then the lines, every line a phrase from the page. No explanation.';
 }
 
 // A model's answer to requestPrompt: { uses, words: [{ header, phrase, comment, body }], lines }: each new word
 // with the comment over it and its body as written (indented), and the other lines, without the
 // indentation they share.
 function requestFromReply(reply) {
-  const rows = linesFromReply(reply);
+  const rows = linesFromReply(reply).filter(l => l.trim() !== '<<< HERE >>>'); // the place in the file, written back
   const comments = commentsOf(rows);
   const uses = rows.filter(l => /^use\s+\S/.test(l));
   const words = [], taken = new Set();
@@ -2343,7 +2357,7 @@ function joinedSpans(spans, line) {
 module.exports = {
   joinedSpans, tidyComment,
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, wordPrompt, wordFromReply, withWord, defPlace,
+  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, wordPrompt, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,

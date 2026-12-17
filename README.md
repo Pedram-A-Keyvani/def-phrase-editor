@@ -138,15 +138,19 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   With GitHub Copilot signed in, **Ctrl+Space** on a plan also offers **Write this plan with Copilot…**:
   the plan panel, with what Copilot makes of the plan, said as you would say it (`take two points from
   user and show him the distance between them`). It is told the kernel's page (KERNEL.md), how the
-  language reads and every phrase, read once from the library, and the file, and works out what is asked for, what is worked out and
+  language reads and every phrase, read once from the library, then the requests that page answers, as if
+  asked and answered before, and the file, and works out what is asked for, what is worked out and
   what is said, whatever the words. It writes the whole program, each new word whole, with a comment and
   an example (a square root it needs is a few lines of its own). The compiler checks it all and runs
   each example, and what went wrong goes back to it in the same conversation, up to three tries. The
   panel shows each new word as a `def` to describe in its body, with the body Copilot wrote, checked, to
   take instead, and the lines that use them. Describe a word in its body, in words, and **Ctrl+Space**
   there writes it in turn, the same way: a word that body needs goes over the def. This needs
-  def-phrase-lib v0.24.0 or later for the page on the language; with an earlier one, Copilot is told only
-  the phrases.
+  def-phrase-lib v0.24.0 or later for the page on the language (v0.26.0 for its requests); with an earlier
+  one, Copilot is told only the phrases. It is meant for any Copilot model, a mini one too: the page and its
+  requests say how. **def-phrase: Choose the Copilot model…** sets the one asked
+  (`def-phrase.copilotModel`); without it, the first Copilot lists. An answer that does not read in
+  three tries is not written: the panel says what the compiler said, with the last answer.
 
   The plan is easy to find: a file with only its `use` lines shows **Write from a plan…** over its first
   empty line, a plan written as a comment at the end of a file shows **Write this plan** and **Open in the

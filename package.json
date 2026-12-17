@@ -2,7 +2,7 @@
   "name": "def-phrase",
   "displayName": "def-phrase",
   "description": "The def-phrase language: edit .def programs and TOML configuration, with IntelliSense for library and settings files",
-  "version": "0.99.14",
+  "version": "0.99.15",
   "publisher": "def-phrase",
   "license": "MIT",
   "engines": {
@@ -375,6 +375,11 @@
           "default": true,
           "description": "Show **Write this plan** over a plan written as a comment at the end of a file, and **Write from a plan…** in a file with only its `use` lines."
         },
+        "def-phrase.copilotModel": {
+          "type": "string",
+          "default": "",
+          "description": "The GitHub Copilot model that writes def-phrase: its id, family or name (**def-phrase: Choose the Copilot model…** lists them). Empty: the first Copilot lists."
+        },
         "def-phrase.suggestLines": {
           "type": "boolean",
           "default": true,
@@ -520,6 +525,11 @@
       }
     },
     "commands": [
+      {
+        "command": "def-phrase.chooseModel",
+        "title": "Choose the Copilot model…",
+        "category": "def-phrase"
+      },
       {
         "command": "def-phrase.run",
         "title": "Run this program",

@@ -39,6 +39,13 @@ test('a model\'s answer to a request: each new word, to describe in its def, wit
   assert.doesNotMatch(prompt, /# Phrases/);
 });
 
+test('the model asked is the one named, else the first Copilot lists', () => {
+  const models = [{ id: 'gpt-4o-mini', family: 'gpt-4o-mini', name: 'GPT-4o mini' }, { id: 'claude-x', family: 'claude', name: 'Claude' }];
+  assert.deepEqual(lib.modelsInOrder(models).map(m => m.id), ['gpt-4o-mini', 'claude-x']);
+  assert.deepEqual(lib.modelsInOrder(models, 'Claude').map(m => m.id), ['claude-x', 'gpt-4o-mini']);
+  assert.deepEqual(lib.requestsOf('x\n\nRequest: say hi\n\n```def\nuse lib/console\nsay "hi"\n```\n'), [{ request: 'say hi', program: 'use lib/console\nsay "hi"\n' }]);
+});
+
 test('in a def\'s body, a new word it needs goes over the def', () => {
   const steps = lib.requestSteps(lib.requestFromReply('```def\nGives N doubled.\n---\ndef twice N\n    N * 2\n\ntwice WEIGHT\n```'), 'the body of def heavy WEIGHT', true);
   const text = 'use lib/languages/def\n\ndef heavy WEIGHT\n    twice the weight\n    ---\n\nsay heavy 2\n';
@@ -116,9 +123,12 @@ test('Write this plan with Copilot: one conversation after the language page; th
   assert.equal(sent.length, 2, 'an example that gives another value is said back');
   assert.match(sent[0][0].user, /^# The kernel\n[\s\S]*\n# Writing def-phrase\n[\s\S]*\n# Phrases\n/, 'the kernel\'s page, the language\'s and the phrases come first');
   assert.equal(sent[1][0].user, sent[0][0].user, 'the same page, read once');
-  assert.match(sent[0][1].user, /# Write\ntake two points from user/);
-  assert.equal(sent[1][2].model, wrong, 'the conversation goes on');
-  assert.match(sent[1][3].user, /The compiler said: the example `distance from 0 0 to 3 4` gives 5, not 7/);
+  const shown = lib.requestsOf(sent[0][0].user);
+  assert.equal(shown.length, 2, 'the page answers two requests');
+  assert.deepEqual(sent[0].slice(1, 5), [{ user: `# Write\n${shown[0].request}` }, { model: '```def\n' + shown[0].program + '```' }, { user: `# Write\n${shown[1].request}` }, { model: '```def\n' + shown[1].program + '```' }], 'asked and answered, before this request');
+  assert.match(sent[0].at(-1).user, /# Write\ntake two points from user[\s\S]*every line a phrase from the page\. No explanation\.$/, 'what an answer is, last');
+  assert.equal(sent[1].at(-2).model, wrong, 'the conversation goes on');
+  assert.match(sent[1].at(-1).user, /The compiler said: the example `distance from 0 0 to 3 4` gives 5, not 7/);
   assert.deepEqual(steps.map(s => s.step), ['a new word: square root of NUMBER', 'a new word: distance from X1 Y1 to X2 Y2', 'the program']);
 
   await receive({ check: steps, comments: false });
