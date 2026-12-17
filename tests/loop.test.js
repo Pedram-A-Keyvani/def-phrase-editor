@@ -142,24 +142,16 @@ async function asked(replies) {
   return { sent, posted, logged, file, receive, text: () => text, write: made => { text = made; } };
 }
 
-test('Write this plan with Copilot: one conversation after the language page; the compiler and the examples check it; the words are left to describe', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
-  const wrong = answer.replace('Example: distance from 0 0 to 3 4\n         → 5', 'Example: distance from 0 0 to 3 4\n         → 7');
-  const { sent, posted, logged, file, receive, text: written } = await asked([first, wrong, answer]);
-  const { steps } = posted.pop();
-  assert.equal(sent.length, 3, 'what does not read is said back, and an example that gives another value');
+test('Write this plan with Copilot: one answer, after the language page; the compiler and the examples check it; the words are left to describe', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const { sent, posted, logged, file, receive, text: written } = await asked([answer]);
+  const { steps, note } = posted.pop();
+  assert.equal(sent.length, 1, 'one answer is taken');
+  assert.equal(note, '', 'it all reads');
   assert.match(sent[0][0].user, /^# The kernel\n[\s\S]*\n# Writing def-phrase\n[\s\S]*\n# Phrases\n/, 'the kernel\'s page, the language\'s and the phrases come first');
-  assert.equal(sent[2][0].user, sent[0][0].user, 'the same page, read once');
   const shown = lib.requestsOf(sent[0][0].user);
   assert.equal(shown.length, 2, 'the page answers two requests');
   assert.deepEqual(sent[0].slice(1, 5), [{ user: `# Write\n${shown[0].request}` }, { model: '```def\n' + shown[0].program + '```' }, { user: `# Write\n${shown[1].request}` }, { model: '```def\n' + shown[1].program + '```' }], 'asked and answered, before this request');
   assert.match(sent[0].at(-1).user, /# Write\ntake two points from user[\s\S]*every line a phrase from the page\. Comments have no `#`\. A line no phrase says[^$]*No explanation\.$/, 'what an answer is, last');
-  assert.equal(sent[1].at(-2).model, first, 'the conversation goes on');
-  const told = sent[1].at(-1).user;
-  assert.match(told, /^The compiler said, for each part that does not read:\n/);
-  assert.match(told, /- `def distance between Point1 and Point2`: Point2 is a word of the phrase [^\n]*\(`POINT2` for Point2\)\n/);
-  assert.match(told, /- `def point with x and y`: x is a word of the phrase [^\n]*\(`X` for x\)\n/);
-  assert.doesNotMatch(told, /point is not set/, 'not what a part set aside leaves unset');
-  assert.match(sent[2].at(-1).user, /The compiler said: the example `distance from 0 0 to 3 4` gives 5, not 7/);
   assert.deepEqual(steps.map(s => s.step), ['a new word: difference squared of A and B', 'a new word: distance from X1 Y1 to X2 Y2', 'the program']);
 
   await receive({ check: steps, comments: false });
@@ -179,13 +171,34 @@ test('Write this plan with Copilot: one conversation after the language page; th
   assert.deepEqual(logged.filter(line => /plan panel|language model/.test(line)), [], 'nothing failed');
 });
 
-test('what does not read is said once for all the parts it is said of, as the language means it', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
-  const { sent, posted } = await asked([later, later, later]);
-  const told = sent[1].at(-1).user;
-  assert.match(told, /^The compiler said, for each part that does not read:\n- `# sqrt`, `# sqrt is the square root of`, `# Example: sqrt of 25` and \d+ more like them: a comment is plain lines with --- under them, or === under what the file is: take the `#` off each line, the `---` line too\n/);
-  assert.match(told, /- `def point with X and Y`: no value here is written `\{x: \.\.\.\}`: a table of parts is made by a word of its own/);
-  assert.match(told, /: no word here is written `sqrt\(\.\.\.\)`: a word is a phrase of the listed words/);
-  assert.match(told, /- `set sqrt is the square root of` and `set Gives is a phrase for describing output`: no word here starts with `set`: a line is a phrase of the listed words, or `NAME is VALUE`\n/);
-  assert.doesNotMatch(told, /`(sqrt|Example|Gives|→|set) is \.\.\.`/, 'never told to set what is not a name');
-  assert.match(posted.pop().error, /did not write def-phrase that reads, in three tries/);
+test('an example that gives another value is said, and the answer is kept', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const wrong = answer.replace('Example: distance from 0 0 to 3 4\n         → 5', 'Example: distance from 0 0 to 3 4\n         → 7');
+  const { sent, posted } = await asked([wrong]);
+  const { steps, note } = posted.pop();
+  assert.equal(sent.length, 1);
+  assert.equal(steps.length, 3);
+  assert.match(note, /the example `distance from 0 0 to 3 4` gives 5, not 7/);
 });
+
+// The program the steps write in a.def, as checked: the words with the bodies the model wrote
+function program(steps) {
+  return lib.withSteps(`use lib/languages/def\nuse lib/console\n\n${request}\n${'-'.repeat(request.length)}\n`, 3, 5, lib.asChecked(steps), '').text;
+}
+
+for (const [name, reply] of [['first', first], ['later', later]]) {
+  test(`what does not read is left as a comment saying why, and the rest is kept (${name})`, { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+    const { sent, posted, file } = await asked([reply]);
+    const { steps, note } = posted.pop();
+    assert.equal(sent.length, 1, 'one answer is taken');
+    assert.match(note, /^\d+ parts did not read and are left as a comment saying why, to write or ask for again: /);
+    const text = program(steps);
+    assert.match(text, /\n\nStill to write: /, 'an empty line over it: a comment goes back to one');
+    fs.writeFileSync(file, text);
+    execFileSync(compiler, ['problems', file], { stdio: 'pipe' }); // it reads
+    if (name === 'later') {
+      assert.match(text, /Still to write: a comment is plain lines with --- under them, or === under what the file is: take\nthe `#` off each line, the `---` line too\n`# sqrt`\n`# sqrt is the square root of`\n/, 'parts said alike, one comment');
+      assert.match(text, /\n`def point with X and Y`\n`    \{x: X, y: Y\}`\n/, 'its lines, in backticks');
+      assert.match(text, /\nask for X1\n/, 'a line that reads stays');
+    }
+  });
+}

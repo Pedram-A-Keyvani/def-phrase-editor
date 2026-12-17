@@ -1491,54 +1491,46 @@ async function copilotPlan(target, plan) {
     ...lib.requestsOf(guide).flatMap(shown => [{ user: `# Write\n${shown.request}` }, { model: '```def\n' + shown.program + '```' }]),
     { user: lib.requestPrompt({ request: plan, file: pathNode.basename(file), text: rows.join('\n'), line: target.from, inDef }) }];
   const token = new vscode.CancellationTokenSource().token;
-  let steps = null, error = '';
-  for (let attempt = 0; attempt < 3; attempt++) {
-    let reply;
+  // One answer is taken: a program is not written whole in one go. What of it does not read is left as a
+  // comment saying what the compiler said, for the person to write, or to ask for again.
+  let reply = '', made = [];
+  for (let attempt = 0; attempt < 2 && !made.length; attempt++) { // asked again only when it wrote no lines
     try {
       reply = await askModel(models[0], turns, token, guide);
     } catch (failed) {
       log.appendLine(`the language model: ${failed && failed.message || failed}`);
-      return steps ? { steps } : { error: `${name} gave no answer: ${failed && failed.message || failed}` };
+      return { error: `${name} gave no answer: ${failed && failed.message || failed}` };
     }
     turns.push({ model: reply });
-    const answer = lib.requestFromReply(reply);
-    const made = lib.requestSteps(answer, inDef ? `the body of ${inDef}` : 'the program', !!inDef);
-    if (!made.length) { turns.push({ user: 'You wrote no lines. Write them, in one ```def block.' }); continue; }
-    steps = made;
+    made = lib.requestSteps(lib.requestFromReply(reply), inDef ? `the body of ${inDef}` : 'the program', !!inDef);
+    if (!made.length) turns.push({ user: 'You wrote no lines. Write them, in one ```def block.' });
+  }
+  if (!made.length) return { error: `${name} wrote no lines of def-phrase. Say the plan in other words, or choose another model (def-phrase: Choose the Copilot model…).` };
+  const label = inDef ? `the body of ${inDef}` : 'the program';
+  let block = lib.linesFromReply(reply).join('\n'), answer = lib.requestFromReply(reply), steps = made, note = '';
+  const left = [];
+  for (let checks = 0; checks < 30; checks++) {
     const whole = lib.withSteps(document.getText(), target.from, target.to, lib.asChecked(steps), target.indent);
     const problem = await problemWith(target.compiler, file, whole.text);
-    const ours = problem && problem.line >= whole.first && problem.line < whole.first + whole.count;
-    if (problem && !ours && /has only a comment under it/.test(problem.message)) // another word is still to describe: the compiler stops there
-      return { steps, note: `checked as far as the compiler goes: ${problem.message}` };
-    const said = problem ? await problemsWith(target.compiler, file, whole.text, problem) : [];
-    error = said.length ? said[0].message : await examplesWrong(target.compiler, file, whole.text, answer.words);
-    if (!error) return { steps };
-    turns.push({ user: said.length > 1 || (said.length && said[0].at.length > 1)
-      ? `The compiler said, for each part that does not read:\n${said.map(p => `- ${lib.partsSaid(p.at)}: ${p.message}`).join('\n')}\nWrite it all again so that every part reads, in one \`\`\`def block.`
-      : `The compiler said: ${error}\nWrite it all again so that it reads, in one \`\`\`def block.` });
+    if (!problem) break;
+    const ours = problem.line >= whole.first && problem.line < whole.first + whole.count;
+    if (!ours) { // another word is still to describe, or the rest of the file: the compiler stops there
+      note = `checked as far as the compiler goes: ${problem.message}`;
+      break;
+    }
+    const at = lib.lineOfAnswer(block, whole.text.split('\n'), problem.line, whole.first);
+    if (at < 0) break;
+    const commented = lib.asComment(block, at, problem.message);
+    if (commented.text === block) break;
+    left.push(commented.removed);
+    block = commented.text;
+    answer = lib.requestFromReply('```def\n' + block + '\n```');
+    steps = lib.requestSteps(answer, label, !!inDef);
   }
-  const last = turns.filter(turn => turn.model !== undefined).pop();
-  return { error: `${name} did not write def-phrase that reads, in three tries${error ? `: ${error}` : ''}. Say the plan in other words, or choose another model (def-phrase: Choose the Copilot model…).${last ? `\n\nIts last answer:\n${lib.linesFromReply(last.model).join('\n')}` : ''}` };
-}
-
-// What the compiler says of TEXT, the file beside FILE, after its FIRST problem: each part that does not read,
-// the def or line it is in set aside to check what is after it, MOST messages, each with the first lines of the
-// parts it is said of. [{ at: [first line of each part], message }]
-async function problemsWith(compiler, file, text, first, most = 5) {
-  const out = [], aside = [];
-  for (let problem = first, checks = 0; problem && checks < 8 * most; checks++) {
-    const echo = lib.usesSetAside(text, problem.line, aside); // it uses a def set aside: what it says is only that
-    const without = lib.withoutProblem(text, problem.line);
-    const said = out.find(p => p.message === problem.message); // said of an earlier part too: one message for all
-    if (!echo && said) said.at.push(without.removed || '(the file)');
-    else if (!echo && out.length === most) break;
-    else if (!echo) out.push({ at: [without.removed || '(the file)'], message: problem.message });
-    if (!without.removed) break;
-    if (without.word) aside.push(without.word);
-    text = without.text;
-    problem = await problemWith(compiler, file, text);
-  }
-  return out;
+  const wrong = left.length ? '' : await examplesWrong(target.compiler, file, lib.withSteps(document.getText(), target.from, target.to, lib.asChecked(steps), target.indent).text, answer.words);
+  if (left.length) note = `${left.length} part${left.length > 1 ? 's' : ''} did not read and ${left.length > 1 ? 'are' : 'is'} left as a comment saying why, to write or ask for again: ${lib.partsSaid(left.map(l => l.replace(/`/g, '')))}`;
+  else if (wrong) note = `${wrong}: the comment over it may say another value`;
+  return { steps, note };
 }
 
 // What is wrong with the examples of WORDS in TEXT, the file beside FILE: '' when each gives what it says
