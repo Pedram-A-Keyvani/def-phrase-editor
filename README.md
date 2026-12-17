@@ -143,9 +143,9 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   what is said, whatever the words. It writes the whole program, each new word whole, with a comment and
   an example (a square root it needs is a few lines of its own). One answer is taken, as a first
   draft: a program is not written whole in one go. The compiler checks it, and each part that does not
-  read is left as a comment saying what the compiler said of it, with its lines in backticks, for you
-  to write or to ask for again (parts said alike share one comment); an example that gives another
-  value is said under the panel. The panel shows each new word as a `def` to describe in its body, with the body Copilot wrote, checked, to
+  read is left as a comment of its own words, a plan for you to write or to ask for again (what the
+  compiler said of it is under the panel), with the parts that need it; an example that gives another
+  value is said there too. The panel shows each new word as a `def` to describe in its body, with the body Copilot wrote, checked, to
   take instead, and the lines that use them. Describe a word in its body, in words, and **Ctrl+Space**
   there writes it in turn, the same way: a word that body needs goes over the def. This needs
   def-phrase-lib v0.24.0 or later for the page on the language (v0.26.0 for its requests); with an earlier

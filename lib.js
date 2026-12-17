@@ -2318,50 +2318,17 @@ function withoutProblem(text, line) {
   return { text: rows.join('\n'), removed, word: word && !/^[A-Z][A-Z0-9_]*$/.test(word) ? word : '' };
 }
 
-// The line of BLOCK, a model's answer, that line LINE of ROWS is, where the answer was written from line
-// FIRST of ROWS: the same words, as many times over as there; -1 when it is none of them
-function lineOfAnswer(block, rows, line, first) {
-  const said = (rows[line] || '').trim(), lines = String(block).split('\n');
-  if (!said) return -1;
-  let before = 0;
-  for (let i = first; i < line; i++) if ((rows[i] || '').trim() === said) before++;
-  const at = lines.map((l, i) => (l.trim() === said ? i : -1)).filter(i => i >= 0);
-  return at.length ? at[Math.min(before, at.length - 1)] : -1;
-}
-
-// TEXT cut into lines of at most WIDTH letters, at spaces
-function wrapped(text, width) {
-  const out = [];
-  for (const word of String(text).split(' ')) {
-    if (out.length && [...out[out.length - 1]].length + 1 + [...word].length <= width) out[out.length - 1] += ' ' + word;
-    else out.push(word);
-  }
-  return out;
-}
-
-// TEXT with what line LINE (from 0) is in (partAt) made a comment, for a person to write: what the compiler
-// said of it (SAID), then its lines in backticks, an empty line over it and under it. { text, removed }
-function asComment(text, line, said) {
+// TEXT with what line LINE (from 0) is in (partAt) made a comment of its own words, a plan to write or to
+// ask for again, with an empty line over it and under it. { text, removed: its first line }
+function asComment(text, line) {
   const rows = text.split('\n');
   if (line < 0 || line >= rows.length) return { text, removed: '' };
   const { from, end, header } = partAt(rows, line);
   const removed = rows[header >= 0 ? header : line].trim(), indent = /^\s*/.exec(rows[from])[0];
-  const lines = [...wrapped(`Still to write: ${said}`, 100), ...rows.slice(from, end).filter(r => r.trim() && !/^\s*(-{3,}|={3,})\s*$/.test(r)).map(r => `\`${r.slice(indent.length).replace(/\s+$/, '')}\``)];
-  const told = lines.slice(0, lines.length - rows.slice(from, end).filter(r => r.trim() && !/^\s*(-{3,}|={3,})\s*$/.test(r)).length);
-  let marked = from - 1; // the comment just over it, when it says the same: one comment for both
-  while (marked >= 0 && !rows[marked].trim()) marked--;
-  let top = marked;
-  while (top > 0 && rows[top - 1].trim() && !/^\s*-{3,}\s*$/.test(rows[top - 1])) top--;
-  if (marked >= 0 && /^\s*-{3,}\s*$/.test(rows[marked]) && told.every((l, i) => rows[top + i] === indent + l)) {
-    const kept = [...rows.slice(top, marked), ...lines.slice(told.length).map(l => indent + l)];
-    const marks = '-'.repeat(Math.max(3, ...kept.map(l => [...l].length - indent.length)));
-    const after = end < rows.length && rows[end].trim() ? [''] : [];
-    rows.splice(top, end - top, ...kept, indent + marks, ...after);
-    return { text: rows.join('\n'), removed };
-  }
-  const marks = '-'.repeat(Math.max(3, ...lines.map(l => [...l].length)));
+  const lines = rows.slice(from, end).filter(r => r.trim() && !/^\s*(-{3,}|={3,})\s*$/.test(r)).map(r => r.replace(/\s+$/, ''));
+  const marks = '-'.repeat(Math.max(3, ...lines.map(l => [...l].length - indent.length)));
   const before = from > 0 && rows[from - 1].trim() ? [''] : [], after = end < rows.length && rows[end].trim() ? [''] : [];
-  rows.splice(from, end - from, ...before, ...[...lines, marks].map(l => indent + l), ...after);
+  rows.splice(from, end - from, ...before, ...lines, indent + marks, ...after);
   return { text: rows.join('\n'), removed };
 }
 
@@ -2409,7 +2376,7 @@ function requestFromReply(reply) {
   const uses = rows.filter(l => /^use\s+\S/.test(l));
   const words = [], taken = new Set();
   rows.forEach((row, n) => {
-    if (!/^(naming\s+)?def(\[[^\]]*\])?\s+\S/.test(row)) return;
+    if (!/^(naming\s+)?def(\[[^\]]*\])?\s+\S/.test(row) || comments.has(n)) return; // a def written in a comment is a plan
     let from = n;
     while (from > 0 && comments.has(from - 1) && comments.get(from - 1) === n - 1) from--;
     let end = n + 1;
@@ -2496,7 +2463,7 @@ function joinedSpans(spans, line) {
 module.exports = {
   joinedSpans, tidyComment,
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, lineOfAnswer, usesSetAside, partsSaid, madeBy, wordPrompt, wordFromReply, withWord, defPlace,
+  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, usesSetAside, partsSaid, madeBy, wordPrompt, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, useInsertion,

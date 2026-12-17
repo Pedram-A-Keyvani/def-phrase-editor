@@ -190,14 +190,14 @@ for (const [name, reply] of [['first', first], ['later', later]]) {
     const { sent, posted, file } = await asked([reply]);
     const { steps, note } = posted.pop();
     assert.equal(sent.length, 1, 'one answer is taken');
-    assert.match(note, /^\d+ parts did not read and are left as a comment saying why, to write or ask for again: /);
+    assert.match(note, /^\d+ parts did not read and are left as a comment of its own words, a plan to write or to ask for again: `/);
     const text = program(steps);
-    assert.match(text, /\n\nStill to write: /, 'an empty line over it: a comment goes back to one');
+    assert.doesNotMatch(text, /Still to write/, 'only its own words');
     fs.writeFileSync(file, text);
     execFileSync(compiler, ['problems', file], { stdio: 'pipe' }); // it reads
     if (name === 'later') {
-      assert.match(text, /Still to write: a comment is plain lines with --- under them, or === under what the file is: take\nthe `#` off each line, the `---` line too\n`# sqrt`\n`# sqrt is the square root of`\n/, 'parts said alike, one comment');
-      assert.match(text, /\n`def point with X and Y`\n`    \{x: X, y: Y\}`\n/, 'its lines, in backticks');
+      assert.match(note, /`# sqrt` \(a comment is plain lines with --- under them/, 'what the compiler said is in the note');
+      assert.match(text, /\n\ndef point with X and Y\n    \{x: X, y: Y\}\n-+\n/, 'a def and its body, as a comment, an empty line over it');
       assert.match(text, /\nask for X1\n/, 'a line that reads stays');
     }
   });

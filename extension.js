@@ -1507,7 +1507,7 @@ async function copilotPlan(target, plan) {
   }
   if (!made.length) return { error: `${name} wrote no lines of def-phrase. Say the plan in other words, or choose another model (def-phrase: Choose the Copilot model…).` };
   const label = inDef ? `the body of ${inDef}` : 'the program';
-  let block = lib.linesFromReply(reply).join('\n'), answer = lib.requestFromReply(reply), steps = made, note = '';
+  let answer = lib.requestFromReply(reply), steps = made, note = '';
   const left = [];
   for (let checks = 0; checks < 30; checks++) {
     const whole = lib.withSteps(document.getText(), target.from, target.to, lib.asChecked(steps), target.indent);
@@ -1518,17 +1518,15 @@ async function copilotPlan(target, plan) {
       note = `checked as far as the compiler goes: ${problem.message}`;
       break;
     }
-    const at = lib.lineOfAnswer(block, whole.text.split('\n'), problem.line, whole.first);
-    if (at < 0) break;
-    const commented = lib.asComment(block, at, problem.message);
-    if (commented.text === block) break;
-    left.push(commented.removed);
-    block = commented.text;
-    answer = lib.requestFromReply('```def\n' + block + '\n```');
+    const region = whole.text.split('\n').slice(whole.first, whole.first + whole.count).join('\n'); // the answer as checked
+    const commented = lib.asComment(region, problem.line - whole.first);
+    if (commented.text === region) break;
+    left.push({ part: commented.removed, said: problem.message });
+    answer = lib.requestFromReply('```def\n' + [...answer.uses, '', commented.text].join('\n') + '\n```');
     steps = lib.requestSteps(answer, label, !!inDef);
   }
   const wrong = left.length ? '' : await examplesWrong(target.compiler, file, lib.withSteps(document.getText(), target.from, target.to, lib.asChecked(steps), target.indent).text, answer.words);
-  if (left.length) note = `${left.length} part${left.length > 1 ? 's' : ''} did not read and ${left.length > 1 ? 'are' : 'is'} left as a comment saying why, to write or ask for again: ${lib.partsSaid(left.map(l => l.replace(/`/g, '')))}`;
+  if (left.length) note = `${left.length > 1 ? `${left.length} parts did not read and are` : 'A part did not read and is'} left as a comment of its own words, a plan to write or to ask for again: ${left.map(l => `\`${l.part}\` (${l.said})`).join('; ')}`;
   else if (wrong) note = `${wrong}: the comment over it may say another value`;
   return { steps, note };
 }

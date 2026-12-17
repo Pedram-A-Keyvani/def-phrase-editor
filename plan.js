@@ -63,7 +63,8 @@ footer { position: fixed; bottom: 0; left: 0; right: 0; padding: 8px 1.5em; back
 </footer>
 <script nonce="${nonce}">
 const vscode = acquireVsCodeApi();
-const state = vscode.getState() || { plan: ${json(plan)}, steps: [], statuses: [], note: '' };
+const kept = vscode.getState(); // the panel as it was, when it is shown again for the same plan; another plan starts afresh
+const state = kept && kept.asked === ${json(plan)} ? kept : { asked: ${json(plan)}, plan: ${json(plan)}, steps: [], statuses: [], note: '' };
 if (${json(plan)}) state.plan = ${json(plan)}, state.steps = [], state.statuses = []; /* a plan selected anew */
 const $ = id => document.getElementById(id);
 const html = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

@@ -73,6 +73,7 @@ test('the page shows the plan it is given, and its script is JavaScript', () => 
   assert.ok(!page.includes('say </script>'), 'the plan cannot end the script');
   const script = /<script nonce="n1">([\s\S]*)<\/script>/.exec(page)[1];
   assert.doesNotThrow(() => new Function(script));
+  assert.ok(script.includes('const state = kept && kept.asked === "say \\u003c/script> \\"hi\\"" ? kept : { asked: '), 'the panel shown again for another plan starts afresh, not with the last one');
 });
 
 // ---- the panel, with the compiler
