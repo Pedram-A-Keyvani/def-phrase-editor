@@ -309,3 +309,14 @@ test('a `from` of a phrase is no statement: its FILES are file names, and those 
   assert.strictEqual(at('for each place in (numbers from 1 to (count of books))', 28), null);
   assert.strictEqual(at('say (1 + 2 from lib/math)', 12), '( PART from FILES )');
 });
+
+test('a hyphen is part of one variable name, not the minus sign', () => {
+  const indexes = indexFiles([
+    ['main.def', ['byte-count is counting bytes in TEXT', 'say byte-count'].join('\n')],
+  ]);
+  assert.deepEqual([...lib.variableNames(indexes)], ['byte-count']);
+  assert.equal(lib.wordAt(indexes[0].lines[1], 5).text, 'byte-count');
+  assert.deepEqual(lib.findVariable('byte-count', 'main.def', indexes), { file: 'main.def', line: 0 });
+  assert.deepEqual(places(lib.referencesForVariable('byte-count', 'main.def', indexes)),
+    ['main.def:1:0', 'main.def:2:4']);
+});

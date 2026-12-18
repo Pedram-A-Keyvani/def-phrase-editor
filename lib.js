@@ -136,9 +136,9 @@ function readableToRegex(text, argumentName) {
     else if (word.length > 2 && word[0] === '"' && word[word.length - 1] === '"' && argument.test(word.slice(1, -1))) tokens.push([true, '\u0001+', true, 'text']);
     else {
       // a fixed word only matches a whole word, like the compiler reads it: `place` not inside `places`
-      const letter = /[\p{L}\p{Nd}\p{Nl}\u2080-\u2089_]/u;
-      const before = letter.test(word[0]) ? '(?<![\\p{L}\\p{Nd}\\p{Nl}\\u2080-\\u2089_])' : '';
-      const after = letter.test(word[word.length - 1]) ? '(?![\\p{L}\\p{Nd}\\p{Nl}\\u2080-\\u2089_])' : '';
+      const letter = /[\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]/u;
+      const before = letter.test(word[0]) ? '(?<![\\p{L}\\p{Nd}\\p{Nl}_\\u2080-\\u2089-])' : '';
+      const after = letter.test(word[word.length - 1]) ? '(?![\\p{L}\\p{Nd}\\p{Nl}_\\u2080-\\u2089-])' : '';
       tokens.push([!letter.test(word), before + '(?<k' + keywords++ + '>' + escapeRegex(word) + ')' + after, false]);
     }
   }
@@ -154,7 +154,7 @@ function readableToRegex(text, argumentName) {
   // no fixed words at all (like the number-words def): the whole match counts, as whole words only,
   // so `ten` isn't found inside `written`
   return keywords ? { source, keywords, ...edges }
-    : { source: '(?<![\\p{L}\\p{Nd}\\p{Nl}\\u2080-\\u2089_])(?<k0>' + source + ')(?![\\p{L}\\p{Nd}\\p{Nl}\\u2080-\\u2089_])', keywords: 0 };
+    : { source: '(?<![\\p{L}\\p{Nd}\\p{Nl}\\u2080-\\u2089-])(?<k0>' + source + ')(?![\\p{L}\\p{Nd}\\p{Nl}\\u2080-\\u2089-])', keywords: 0 };
 }
 
 function compile(made) {
@@ -347,7 +347,7 @@ function findDefinitions(line, column, indexes) {
 // Words that are the language's own syntax; they keep their keyword color.
 const SYNTAX_WORDS = new Set(['is', 'not', 'are', 'does', 'do', 'and', 'or', 'both', 'either', 'if', 'otherwise',
   'repeat', 'times', 'while', 'for', 'each', 'in', 'when']);
-const isSyntax = phrase => phrase.split(/\s+/).every(word => SYNTAX_WORDS.has(word) || !/[\p{L}\p{Nd}\p{Nl}\u2080-\u2089_]/u.test(word));
+const isSyntax = phrase => phrase.split(/\s+/).every(word => SYNTAX_WORDS.has(word) || !/[\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]/u.test(word));
 
 // Every def phrase on a line, as [start, end]: fixed words of one def that sit next
 // to each other ("count the visit"), longest first when two overlap. Used to color
@@ -526,11 +526,11 @@ function structureAt(line, column, indexes, order) {
 function variableNames(indexes) {
   const names = new Set();
   const patterns = [
-    /^\s*`?([\p{L}\p{Nd}\p{Nl}\u2080-\u2089_]+)\s+is\s/u,
-    /^\s*shared\s+([\p{L}\p{Nd}\p{Nl}\u2080-\u2089_]+)/u,
-    /^\s*`?give\s+(?:\d+\s+)?([\p{L}\p{Nd}\p{Nl}\u2080-\u2089_]+)/u,
-    /^\s*for\s+each\s+([\p{L}\p{Nd}\p{Nl}\u2080-\u2089_]+)\s+in\s/u,
-    /^\s*add\s+.+\s+to\s+([\p{L}\p{Nd}\p{Nl}\u2080-\u2089_]+)\s*$/u,
+    /^\s*`?([\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]+)\s+is\s/u,
+    /^\s*shared\s+([\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]+)/u,
+    /^\s*`?give\s+(?:\d+\s+)?([\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]+)/u,
+    /^\s*for\s+each\s+([\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]+)\s+in\s/u,
+    /^\s*add\s+.+\s+to\s+([\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]+)\s*$/u,
   ];
   for (const index of indexes) {
     index.lines.forEach((line, n) => {
@@ -554,7 +554,7 @@ function variableNames(indexes) {
 function variablesIn(line, names, phrases) {
   const masked = maskStrings(line);
   const found = [];
-  for (const m of masked.matchAll(/[\p{L}\p{Nd}\p{Nl}\u2080-\u2089_]+/gu)) {
+  for (const m of masked.matchAll(/[\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]+/gu)) {
     const [start, end] = [m.index, m.index + m[0].length];
     if (!names.has(m[0]) || phrases.some(([s, e]) => start < e && s < end)) continue;
     found.push([start, end]);
@@ -602,11 +602,11 @@ function madeBy(word, indexes) {
 }
 
 function findVariable(word, currentFile, indexes) {
-  if (!/^[\p{L}\p{Nd}\p{Nl}\u2080-\u2089_]+$/u.test(word)) return null;
+  if (!/^[\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]+$/u.test(word)) return null;
   const w = escapeRegex(word);
   const patterns = [
     new RegExp('^\\s*(?:shared\\s+)?' + w + '\\s+is\\s'),
-    new RegExp('^\\s*`?give\\s+(?:\\S+\\s+)?' + w + '\\b'),
+    new RegExp('^\\s*`?give\\s+(?:\\S+\\s+)?' + w + '(?=\\s|$)'),
     new RegExp('^\\s*for\\s+each\\s+' + w + '\\s+in\\s'),
     new RegExp('^\\s*add\\s+.+\\s+to\\s+' + w + '\\s*$'),
   ];
@@ -646,7 +646,7 @@ function uniqueLocations(found) {
     .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.start - b.start);
 }
 
-const wordPattern = name => new RegExp('(?<![\\p{L}\\p{Nd}\\p{Nl}\\u2080-\\u2089_])' + escapeRegex(name) + '(?![\\p{L}\\p{Nd}\\p{Nl}\\u2080-\\u2089_])', 'gdu');
+const wordPattern = name => new RegExp('(?<![\\p{L}\\p{Nd}\\p{Nl}_\\u2080-\\u2089-])' + escapeRegex(name) + '(?![\\p{L}\\p{Nd}\\p{Nl}_\\u2080-\\u2089-])', 'gdu');
 
 const isDefPhraseLine = (index, n) => !index.commentLines.has(n) && !index.bodyLines.has(n) && !index.htmlLines.has(n);
 
@@ -1260,7 +1260,7 @@ function sourceOf(index, line, limit = 15) {
 
 // The word under the cursor: { text, start } or null.
 function wordAt(text, column) {
-  for (const m of text.matchAll(/[\p{L}\p{Nd}\p{Nl}\u2080-\u2089_]+/gu)) {
+  for (const m of text.matchAll(/[\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]+/gu)) {
     if (m.index <= column && column < m.index + m[0].length) return { text: m[0], start: m.index };
   }
   return null;
@@ -1715,7 +1715,7 @@ function headerArguments(header) {
     if (its) its[1].split(/\s+/).forEach(name => named.add(name));
   }
   const found = [];
-  for (const m of rest.matchAll(/(?<![\p{L}\p{Nd}\p{Nl}\u2080-\u2089_])([\p{Lu}][\p{Lu}\p{Nd}\p{Nl}\u2080-\u2089_]*)(?![\p{L}\p{Nd}\p{Nl}\u2080-\u2089_])/gu))
+  for (const m of rest.matchAll(/(?<![\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-])([\p{Lu}][\p{Lu}\p{Nd}\p{Nl}\u2080-\u2089_]*)(?![\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-])/gu))
     found.push({ name: m[1], written: named.has(m[1]) });
   return found;
 }
@@ -1828,14 +1828,14 @@ function colorsIn(index, indexes, order) {
   const found = entries.filter(e => e.file === index.file && e.color).map(e => ({ ...e, from: { file: e.file, line: e.line } }));
   index.lines.forEach((text, line) => {
     if (isComment(index, line)) return;
-    for (const m of text.matchAll(/(?<![\p{L}\p{Nd}\p{Nl}\u2080-\u2089_&#])#[0-9a-fA-F]{3,8}(?![\p{L}\p{Nd}\p{Nl}\u2080-\u2089_])/gu)) {
+    for (const m of text.matchAll(/(?<![\p{L}\p{Nd}\p{Nl}\u2080-\u2089_&#])#[0-9a-fA-F]{3,8}(?![\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-])/gu)) {
       const hex = hexColor(m[0]);
       if (hex) found.push({ line, start: m.index, end: m.index + m[0].length, name: m[0], ...hex, hex: true });
     }
   });
   index.lines.forEach((text, line) => {
     if (isComment(index, line) || index.bodyLines.has(line) || index.htmlLines.has(line) || /^\s*(def|machine)\s/.test(text)) return;
-    for (const m of text.matchAll(/[\p{L}][\p{L}\p{Nd}\p{Nl}\u2080-\u2089_]*/gu)) {
+    for (const m of text.matchAll(/[\p{L}][\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]*/gu)) {
       if (!COLOR_NAMES[m[0].toLowerCase()] && !entries.some(e => e.name === m[0])) continue;
       if (found.some(f => f.line === line && f.start <= m.index && m.index < f.end)) continue;
       const argument = argumentAt(text, m.index, indexes, order);
