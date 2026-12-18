@@ -82,8 +82,8 @@ test('every line that is a pattern underlines its words solid and what fills the
   assert.deepStrictEqual(shows(header, header.indexOf('for')), [['for', 'in'], ['SIGN', '[+, -]']]);
   assert.deepStrictEqual(shows(header, header.indexOf('inside')), [['inside'], ['thousand']]);
   assert.deepStrictEqual(shows(header, header.indexOf('A SIGN')), [[], ['A', 'SIGN', 'B']]);
-  const callable = 'def[c dl_letters] letters counted in TEXT';
-  assert.deepStrictEqual(shows(callable, callable.indexOf('c')), [['c'], ['dl_letters']]);
+  const callable = 'machine[c dl_letters] number of letters in TEXT';
+  assert.deepStrictEqual(shows(callable, callable.indexOf('[c') + 1), [['c'], ['dl_letters']]);
   assert.deepStrictEqual(shows('def[X is its name] UNIT of X', 7), [['is its name'], ['X']]);
   const each = 'machine[block BODY, ITEM has its name] for each ITEM in ITEMS BODY';
   assert.deepStrictEqual(shows(each, each.indexOf('has')), [['has its name'], ['ITEM']]);
@@ -114,11 +114,14 @@ test('an inside flag says what it does', () => {
   assert.match(on.markdown, /\*\*inside\*\*: the phrase goes inside phrases with the words after it/);
 });
 
-test('a stable C name says how machine C calls this def word', () => {
-  const i = lib.indexText('/nowhere/stable.def', 'def[c dl_letters] letters counted in TEXT\n    byte-count is counting bytes in TEXT');
-  const on = (word) => help.explainAt(i, 0, i.lines[0].indexOf(word), [i]);
-  assert.match(on('c').markdown, /stable C name/);
-  assert.match(on('dl_letters').markdown, /stable C function the compiler writes for `letters counted in TEXT`/);
+test('a C name says how C calls this machine word, also where C calls it', () => {
+  const i = lib.indexText('/nowhere/named.def', 'machine[c dl_letters] number of letters in TEXT\n    given text, gives int\n        return 0;\n\nmachine length of TEXT\n    given text, gives int\n        return dl_letters(TEXT, where);');
+  const on = (word) => help.explainAt(i, 0, i.lines[0].indexOf(word) + (word === '[c' ? 1 : 0), [i]);
+  assert.match(on('[c').markdown, /calls this machine word by the name after it/);
+  assert.match(on('dl_letters').markdown, /C calls `number of letters in TEXT` as `dl_letters\(TEXT, where\)`/);
+  const called = help.explainAt(i, 6, i.lines[6].indexOf('dl_letters'), [i]);
+  assert.match(called.markdown, /dl_letters\(TEXT, where\)/);
+  assert.deepStrictEqual(called.target, { file: '/nowhere/named.def', line: 0 });
 });
 
 test('a block place is the lines below, not a word of the line', () => {

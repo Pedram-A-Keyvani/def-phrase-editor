@@ -277,8 +277,8 @@ function bracket(header, hit, line, column, all) {
   const { word, start } = hit;
   if (word === 'inside') return { markdown: '**inside**: the phrase goes inside phrases with the words after it, where the kinds cannot tell which goes inside which: `COUNT hundred [inside thousand million]` makes `two thousand three hundred` `two thousand (three hundred)`.' };
   if (word === 'literal') return { markdown: '**literal**: the words after it are part of the phrase, though they are in capitals.' };
-  if (word === 'c') return { markdown: `**c**: gives this def word a stable C name, so the C of a machine word can call it. The first version is narrow: one text in, a whole number out, with no block or later places.` };
-  if (header.stableCName === word) return { markdown: `**${word}**: the stable C function the compiler writes for \`${header.phrase}\`, taking \`where\` and its one text.` };
+  if (word === 'c') return { markdown: `**c**: the C of other words, and shared C, calls this machine word by the name after it: its places in order, then \`where\`. It is the same function the word runs, so the call costs nothing more.` };
+  if (header.stableCName === word) return { markdown: cCall(header) };
   const made = header.items.map(item => '`' + header.names.reduce((t, name, i) => t.replace(new RegExp('\\b' + name + '\\b', 'g'), () => item[i] || name), header.phrase) + '`');
   if (word === 'for' || word === 'in' && header.names.length) return { markdown: `**for ${header.names.join(' ')} in [...]**: makes one word for each item: ${made.join(', ')}.` };
   if (header.names.includes(word)) return { markdown: family(header, word) };
@@ -286,7 +286,10 @@ function bracket(header, hit, line, column, all) {
   return null;
 }
 
-// A name in the C of a library: an argument, a helper, or the runtime's or kernel's.
+// How C calls a machine word that has a C name: `dl_letters(TEXT, where)`.
+const cCall = (header) => `**${header.stableCName}**: C calls \`${header.phrase}\` as \`${header.stableCName}(${[...header.arguments, 'where'].join(', ')})\`.`;
+
+// A name in the C of a library: an argument, a helper, a machine word's C name, or the runtime's or kernel's.
 function cName(index, n, hit, c, all, headers) {
   const { word } = hit;
   const line = index.lines[n];
@@ -327,6 +330,10 @@ function cName(index, n, hit, c, all, headers) {
       return { markdown: '```c\n' + lines[i].replace(/\s*\/\*.*$/, '').trim() + '\n```\n\nA field of `' + struct + '`.' + (comment ? ' ' + comment[1] : ''), target: { file: headers.kernel, line: i } };
     }
     return null;
+  }
+  for (const other of [index, ...all.filter(i => i !== index)]) {
+    const at = other.lines.findIndex(l => { const h = /^machine\[/.test(l) && headerOf(l); return h && h.stableCName === word; });
+    if (at >= 0) return { markdown: cCall(headerOf(other.lines[at])), target: { file: other.file, line: at } };
   }
   const places = [];
   if (c.kind === 'word') places.push({ file: index.file, lines: index.lines, from: c.given + 1, to: n + 1 });
