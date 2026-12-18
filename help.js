@@ -128,11 +128,12 @@ function headerOf(line) {
   const flags = m[3] || '';
   const family = /\bfor\s+([\w ]+?)\s+in\s+\[([^\]]*)\]/.exec(flags);
   const literal = /\bliteral\s+([^,\]]+)/.exec(flags);
+  const stableCName = /\bc\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(flags);
   const names = family ? family[1].trim().split(/\s+/) : [];
   const items = family ? family[2].split(',').map(item => item.trim().split(/\s+/)) : [];
   const fixed = new Set(literal ? literal[1].trim().split(/\s+/) : []);
   const phrase = m[4];
-  return { phrase, flags, names, items, literal: fixed, from: line.lastIndexOf(phrase),
+  return { phrase, flags, names, items, literal: fixed, stableCName: stableCName && stableCName[1], from: line.lastIndexOf(phrase),
     arguments: (phrase.match(NAME) || []).filter(w => ARGUMENT.test(w) && !fixed.has(w) && !names.includes(w)) };
 }
 const valuesOf = (header, name) => header.items.map(item => item[header.names.indexOf(name)]).filter(Boolean);
@@ -276,6 +277,8 @@ function bracket(header, hit, line, column, all) {
   const { word, start } = hit;
   if (word === 'inside') return { markdown: '**inside**: the phrase goes inside phrases with the words after it, where the kinds cannot tell which goes inside which: `COUNT hundred [inside thousand million]` makes `two thousand three hundred` `two thousand (three hundred)`.' };
   if (word === 'literal') return { markdown: '**literal**: the words after it are part of the phrase, though they are in capitals.' };
+  if (word === 'c') return { markdown: `**c**: gives this def word a stable C name, so the C of a machine word can call it. The first version is narrow: one text in, a whole number out, with no block or later places.` };
+  if (header.stableCName === word) return { markdown: `**${word}**: the stable C function the compiler writes for \`${header.phrase}\`, taking \`where\` and its one text.` };
   const made = header.items.map(item => '`' + header.names.reduce((t, name, i) => t.replace(new RegExp('\\b' + name + '\\b', 'g'), () => item[i] || name), header.phrase) + '`');
   if (word === 'for' || word === 'in' && header.names.length) return { markdown: `**for ${header.names.join(' ')} in [...]**: makes one word for each item: ${made.join(', ')}.` };
   if (header.names.includes(word)) return { markdown: family(header, word) };
@@ -391,12 +394,12 @@ function shapeAt(index, n, column) {
   if (given) return shape(split(words(0, line.length, w => ['given', 'gives', 'or', 'answers'].includes(w))));
   const header = headerOf(line);
   if (!header) return null;
-  // each flag in the brackets is a pattern: `inside ...`, `literal ...`, `for ... in [...]`, `... is its name`
+  // each flag in the brackets is a pattern: `inside ...`, `literal ...`, `c NAME`, `for ... in [...]`, `... is its name`
   const open = line.indexOf('[');
   if (open >= 0 && column > open && column < header.from) {
-    for (const m of line.slice(0, header.from).matchAll(/\b(?:(for)\s+([\w ]+?)\s+(in)\s+(\[[^\]]*\])|(inside|literal)\s+([^,\]]+)|([A-Z][\w ]*?)\s+((?:is|has)\s+its\s+name))/dg)) {
+    for (const m of line.slice(0, header.from).matchAll(/\b(?:(for)\s+([\w ]+?)\s+(in)\s+(\[[^\]]*\])|(c)\s+([A-Za-z_][A-Za-z0-9_]*)|(inside|literal)\s+([^,\]]+)|([A-Z][\w ]*?)\s+((?:is|has)\s+its\s+name))/dg)) {
       const i = m.indices;
-      const parts = m[1] ? { solid: [i[1], i[3]], dotted: [i[2], i[4]] } : m[5] ? { solid: [i[5]], dotted: [i[6]] } : { solid: [i[8]], dotted: [i[7]] };
+      const parts = m[1] ? { solid: [i[1], i[3]], dotted: [i[2], i[4]] } : m[5] ? { solid: [i[5]], dotted: [i[6]] } : m[7] ? { solid: [i[7]], dotted: [i[8]] } : { solid: [i[10]], dotted: [i[9]] };
       if (column >= m.index && column < m.index + m[0].length) return shape(parts);
     }
     return null;

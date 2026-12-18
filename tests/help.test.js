@@ -82,6 +82,8 @@ test('every line that is a pattern underlines its words solid and what fills the
   assert.deepStrictEqual(shows(header, header.indexOf('for')), [['for', 'in'], ['SIGN', '[+, -]']]);
   assert.deepStrictEqual(shows(header, header.indexOf('inside')), [['inside'], ['thousand']]);
   assert.deepStrictEqual(shows(header, header.indexOf('A SIGN')), [[], ['A', 'SIGN', 'B']]);
+  const callable = 'def[c dl_letters] letters counted in TEXT';
+  assert.deepStrictEqual(shows(callable, callable.indexOf('c')), [['c'], ['dl_letters']]);
   assert.deepStrictEqual(shows('def[X is its name] UNIT of X', 7), [['is its name'], ['X']]);
   const each = 'machine[block BODY, ITEM has its name] for each ITEM in ITEMS BODY';
   assert.deepStrictEqual(shows(each, each.indexOf('has')), [['has its name'], ['ITEM']]);
@@ -110,6 +112,13 @@ test('an inside flag says what it does', () => {
   const i = lib.indexText('/nowhere/t.def', 'def[inside thousand] COUNT hundred\n    COUNT * 100');
   const on = help.explainAt(i, 0, i.lines[0].indexOf('inside'), [i]);
   assert.match(on.markdown, /\*\*inside\*\*: the phrase goes inside phrases with the words after it/);
+});
+
+test('a stable C name says how machine C calls this def word', () => {
+  const i = lib.indexText('/nowhere/stable.def', 'def[c dl_letters] letters counted in TEXT\n    byte-count is counting bytes in TEXT');
+  const on = (word) => help.explainAt(i, 0, i.lines[0].indexOf(word), [i]);
+  assert.match(on('c').markdown, /stable C name/);
+  assert.match(on('dl_letters').markdown, /stable C function the compiler writes for `letters counted in TEXT`/);
 });
 
 test('a block place is the lines below, not a word of the line', () => {
