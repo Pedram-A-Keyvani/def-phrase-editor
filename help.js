@@ -18,7 +18,8 @@ const HOOKS = {
 // What a def-phrase hook can say of the word it makes (`hook define WORD`) or of a statement's line
 // (`hook line LINE`): `WORD["FACT"] is VALUE`, as def-phrase's KERNEL.md has it.
 const FACTS = {
-  naming: 'true: the word takes a name, not a value, in its first place (`give weight`), and sets it.',
+  'has its name': 'a place that takes the name of a variable, not a value, and the variable gets what the word gives (`give weight`): `WORD["has its name"] is "NAME"`, as `[NAME has its name]` says.',
+  'is its name': 'places whose value is the name written there, as a text (`x of point` gives ITEM the text "x"): `add "NAMES" to WORD["is its name"]`, as `[ITEM is its name]` says.',
   block: 'places that take the lines indented under the line, which the word\'s C puts where they run: `add "NAMES" to WORD["block"]`.',
   later: 'places worked out where the word\'s C uses them, not before it runs: a question (`given bool`), a step (`given nothing`) or a value it gives with `GIVE(PLACE)`.',
   decides: 'the question that picks the first later place (true) or the second (false). When its answer is known while compiling, only that place is written.',
@@ -472,7 +473,7 @@ function wordsAt(index, n, column, all, headers) {
       const named = on[2] && start === line.lastIndexOf(on[2]);
       const said = named ? hookName(on[1], on[2])
         : start === line.indexOf(on[1], indent + 5) ? `**${word}**: ${HOOKS[word][0].toUpperCase()}${HOOKS[word].slice(1)}`
-        : on[2] ? `**hook ${on[1]} ${on[2]}**: ${HOOKS[on[1]]} The def-phrase below sets facts the compiler acts on, like \`${on[2]}["naming"] is true\`.`
+        : on[2] ? `**hook ${on[1]} ${on[2]}**: ${HOOKS[on[1]]} The def-phrase below sets facts the compiler acts on, like \`${on[2]}["has its name"] is "NAME"\`.`
         : `**hook ${on[1]}**: ${HOOKS[on[1]]} The C below runs while compiling, as the body of \`void hook(Hook *self)\`.`;
       return answer({ markdown: said }, hit, named);
     }

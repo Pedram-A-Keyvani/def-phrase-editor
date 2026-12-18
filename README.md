@@ -209,7 +209,7 @@ trusted workspace; setting `def-phrase.suggestLines` turns it off.
     100-107) shows as the terminal shows it; a name no table has shows its usual color.
 
 - **Hover in a library file** also explains `use` lines, the flags and arguments of a
-  definition, `words` and `hook` lines, the facts a def-phrase hook sets (`WORD["naming"] is true`),
+  definition, `words` and `hook` lines, the facts a def-phrase hook sets (`WORD["has its name"] is "NAME"`),
   `answers` lines (`answers int or float`, `answers +`, read through `[for SIGN in ...]`), and the
   names in C bodies, such as `dl_compare` or the macro `dl_overflows`.
 - **Underlines** show a pattern: its own words solid, what fills it dotted.

@@ -36,6 +36,9 @@ function addFlag(flags, text) {
   for (const word of text.split(/[\s,]+/)) {
     if (word) flags.add(word === 'written' ? 'as written' : word);
   }
+  for (const fact of ['is its name', 'has its name']) {
+    if (text.includes(fact)) flags.add(fact);
+  }
 }
 
 // `def say A0`, `machine[inside of] A0 squared`, `html greeting`: a definition line starts with
@@ -1264,7 +1267,7 @@ function wordAt(text, column) {
 const KEY_HELP = {
   'language': '**language**: a way to start a word, like `def` or `machine`. Its hooks say who reads the body of a word written with it.',
   'flag': '**flag**: something written in `[...]` after a language, like `def[inside boxes]`. Its hooks act on the word as it is made.',
-  'modifier': '**modifier**: a word written before a language, like `naming` in `naming machine`. Its hooks act on the word that follows it.',
+  'modifier': '**modifier**: a word written before a language, like `changes` in `changes def`. Its hooks act on the word that follows it.',
   'statement': '**statement**: a line of its own kind, which is not a call of a word, like `cshared`. Its `hook line` runs when the line is read.',
   'mistake': '**mistake**: how a library\'s words are often written wrong. When a line written as its `words` cannot be read, the compiler reads its `write` instead, with what the names took, and if that reads says `because`: what is meant, and why.',
   'words': '**words**: how a statement, flag or mistake is written, when its name is not. Its names in capitals take the words in their places.',
@@ -1560,7 +1563,6 @@ function render(parts, formatted) {
 const COMPILER_HELP = {
   def: 'A word written in def-phrase: the lines under it are its body, and the last line that has a value gives the word its value.',
   machine: 'A word with a body in C. Under it, one `given KINDS, gives KIND` line for each kind of value it takes, and under that its C. The first version that fits runs.',
-  naming: 'In front of a `machine` or `def`: its first place takes the name of a variable, and the variable gets what the word gives (`NAME is VALUE`).',
   cshared: 'C that the words of this library share: helpers, includes, types.',
   use: '`use FILE`: the lines of this file are read with the words and entries of FILE, not with what FILE uses in turn.',
   given: 'The kinds of value this version of the word takes, one for each argument, in order. The first version whose kinds fit runs.',
