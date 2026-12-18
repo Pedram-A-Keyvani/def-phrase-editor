@@ -20,7 +20,7 @@ LANGUAGES = {  # flag word -> (VS Code grammar scope, VS Code language id)
     "yaml": ("source.yaml", "yaml"),
     "toml": ("source.toml", "toml"),
 }
-MODIFIER = r"(?:naming)"  # words in front of a definition
+MODIFIER = r"(?:[a-z]\w*)"  # a word in front of a definition: a modifier a file declares
 HOOKS = r"(?:define|body|line|read|lines|done|command)"  # hook MOMENT under an entry
 NUMBER_WORDS = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
                 "fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy "
@@ -43,7 +43,7 @@ def body_rule(name, scope):
     """NAME[flags] PATTERN: the indented body below is written in that language."""
     return {
         "name": f"meta.def.{name}.def",
-        "begin": rf"^((?:{MODIFIER}\s+)*)({name})(\[[^\]]*\])?\s+(\S.*)$",
+        "begin": rf"^()({name})(\[[^\]]*\])?\s+(\S.*)$",  # no modifier in front: `render html page` is a call
         "beginCaptures": {
             "1": {"name": "storage.modifier.def"},
             "2": {"name": "storage.type.def.def"},
@@ -69,7 +69,7 @@ ON_RULE = {
                   "patterns": [{"include": "source.c"}]}],
 }
 
-# hook MOMENT NAME: def-phrase below that sets facts of NAME, like `WORD["naming"] is true`
+# hook MOMENT NAME: def-phrase below that sets facts of NAME, like `WORD["has its name"] is "NAME"`
 NAMED_HOOK_RULE = {
     "name": "meta.hook.named.def",
     "begin": rf"^(\s+)(hook)\s+({HOOKS})\s+([A-Z][A-Za-z0-9_]*)\s*$",

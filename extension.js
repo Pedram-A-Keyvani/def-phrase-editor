@@ -410,7 +410,7 @@ function activate(context) {
       const current = all.find(i => i.file === document.uri.fsPath);
       const ownLine = !current || (!lib.isComment(current, position.line) &&
         !current.bodyLines.has(position.line) && !current.htmlLines.has(position.line));
-      // a word of the compiler (machine, naming, cshared, given, int, ...): what it means; the lines
+      // a word of the compiler (machine, cshared, given, int, ...): what it means; the lines
       // under a ccode count as another language, but its given lines are the compiler's
       if (document.languageId === 'def-phrase' && current && ownLine) {
         const entryWord = lib.entryWordAt(document.lineAt(position.line).text, position.character, lib.visibleIndexes(document.uri.fsPath, all), lib.filesNamed(document.getText(), document.uri.fsPath));

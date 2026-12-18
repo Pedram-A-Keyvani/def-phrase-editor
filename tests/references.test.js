@@ -90,7 +90,7 @@ test('the words of the C compiler have help where they start a definition', () =
     ['cshared', 3, 'cshared'], ['    given int, int, gives bool', 6, 'given'],
     ['    given int, int, gives bool', 22, 'gives'], ['machine[block BODY] repeat A0 times BODY', 2, 'machine']])
     assert.equal((lib.compilerWordAt(line, column) || {}).word, word, line);
-  for (const [line, column] of [['say naming', 6], ['def A0 given', 8], ['        return gives;', 11], ['cshared x', 3]])
+  for (const [line, column] of [['say cshared', 6], ['def A0 given', 8], ['        return gives;', 11], ['cshared x', 3]])
     assert.equal(lib.compilerWordAt(line, column), null, line);
 });
 
@@ -104,10 +104,10 @@ test('hover help covers every compiler word in the library files', { skip: !fs.e
       const where = `${file}:${n + 1}: ${line}`;
       const words = [...line.matchAll(/[A-Za-z_][A-Za-z_0-9]*/g)];
       const expect = [];
-      if (/^(naming )*(def|machine|use|cshared)\b/.test(line)) {
+      if (/^(def|machine|use|cshared)\b/.test(line)) {
         const tokens = line.split(/[\s\[]+/);
         if (tokens[0] === 'use') tokens.length = 1; /* the rest of a use line is a file, or the kernel: help for them is the use line's */
-        for (const w of tokens) { if (['naming', 'def', 'machine', 'cshared', 'use'].includes(w)) expect.push(w); else break; }
+        for (const w of tokens) { if (['def', 'machine', 'cshared', 'use'].includes(w)) expect.push(w); else break; }
       } else if (/^ {4}given\b/.test(line)) {
         for (const m of words) if (['given', 'gives', 'or'].includes(m[0]) || kinds.has(m[0])) expect.push(m[0]);
       } else if (/^ {4}for \w+ in\b/.test(line)) expect.push('for', 'in');

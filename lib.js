@@ -5,7 +5,11 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const MODIFIERS = /^(?:naming\s+)*/; // words in front of a definition, when no file declares its own
+const MODIFIERS = /^(?:[a-z]\w*\s+)*?(?=(?:def|machine)\b)|^/; // words in front of a definition, when no file declares its own: any, before def or machine
+// a def line, after any modifiers: `def area of SIZE`, `changes def NAME becomes its name`, `def[level 2] N doubled`
+const DEF_HEAD = '^(?:[a-z]\\w*\\s+)*?def(\\[[^\\]]*\\])?';
+const DEF_LINE = new RegExp(DEF_HEAD + '\\s'), DEF_WITH_PHRASE = new RegExp(DEF_HEAD + '\\s+\\S');
+const DEF_LEAD = new RegExp(DEF_HEAD + '\\s*'), DEF_LEAD_SPACED = new RegExp(DEF_HEAD + '\\s+');
 const LANGUAGE_LINE = /^language[ \t]+(\w+(?:[ \t]+\w+)*)[ \t]*$/;
 // Lines under an entry: `words`, `write`, `because`, and its hooks, each with a body
 const ENTRY_FIELD = /^(hook|words|write|because)\b/;
@@ -17,7 +21,7 @@ const ENTRY_LINE = /^(language|flag|modifier|statement|mistake)[ \t]+(\S.*?)[ \t
 function languageNames(texts) {
   const names = new Set();
   // the modifiers any file declares go with the names: they stand in front of a language
-  names.modifiers = new Set(['naming']);
+  names.modifiers = new Set();
   for (const text of texts) {
     for (const m of text.matchAll(/^language[ \t]+(\w+(?:[ \t]+\w+)*)[ \t]*$/gm)) names.add(m[1]);
     for (const m of text.matchAll(/^modifier[ \t]+(\w+)[ \t]*$/gm)) names.modifiers.add(m[1]);
@@ -1583,7 +1587,7 @@ const COMPILER_HELP = {
 };
 const KIND_WORDS = new Set(['value', 'int', 'float', 'text', 'list', 'table', 'bool', 'range', 'stream', 'nothing']);
 // The compiler word under the cursor on a line of a library file, or null:
-// { word, start, end }. Definition words start a line (after naming), `cshared`
+// { word, start, end }. Definition words start a line (after any modifiers), `cshared`
 // is a line of its own, `given` lines and `for NAME in ...` lines are one level in,
 // and the C below them (two levels in) has no compiler words.
 function compilerWordAt(text, character) {
@@ -1605,8 +1609,7 @@ function compilerWordAt(text, character) {
     const oneIn = /^( {4}|\t)$/.test(indent);
     if (indent === '') { // a definition line
       if (w === 'cshared') return text.trim() === 'cshared' ? hit : null;
-      if (['def', 'machine', 'use'].includes(w)) return before.every(x => x === 'naming') && (w !== 'use' || before.length === 0) ? hit : null;
-      if (w === 'naming') return before.every(x => x === 'naming') ? hit : null;
+      if (['def', 'machine', 'use'].includes(w)) return before.every(x => /^[a-z]\w*$/.test(x)) && (w !== 'use' || before.length === 0) ? hit : null;
       return null;
     }
     if (!oneIn) return null;
@@ -1620,7 +1623,7 @@ function compilerWordAt(text, character) {
 }
 
 // The entry word under the cursor on a line: a modifier or language at the start of a definition
-// (`naming machine NAME is VALUE`), a statement (`cshared`), or a flag one level in
+// (`changes def NAME becomes its name`), a statement (`cshared`), or a flag one level in
 // (`for OP in > <`), declared by `modifier`, `language`, `statement` or `flag` in a library.
 // { entry, start, end }, the entry being { kind, name, file, line }.
 function entryWordAt(text, column, indexes, files) {
@@ -1939,7 +1942,7 @@ function planLines(output, inDef = false) {
 // comment over it, or on the empty line just over one. { header (its line, from 0), apart (a line of code
 // is just over it: an empty line goes over the comment, so that the code does not join it) }, or null.
 function describeTargetAt(lines, line) {
-  const isHeader = n => /^(naming\s+)?def(\[[^\]]*\])?\s/.test(lines[n] || '');
+  const isHeader = n => DEF_LINE.test(lines[n] || '');
   const header = isHeader(line) ? line : !(lines[line] || '').trim() && isHeader(line + 1) ? line + 1 : -1;
   if (header < 0 || commentsOf(lines).has(header - 1)) return null;
   return { header, apart: header > 0 && !!lines[header - 1].trim() };
@@ -2178,7 +2181,7 @@ function planOfBody(lines, line, plan) {
 function defAround(lines, line) {
   for (let n = line; n >= 0; n--) {
     if (!lines[n].trim() || /^\s/.test(lines[n])) continue;
-    return /^(naming\s+)?def(\[[^\]]*\])?\s/.test(lines[n]) && n < line ? lines[n] : '';
+    return DEF_LINE.test(lines[n]) && n < line ? lines[n] : '';
   }
   return '';
 }
@@ -2336,7 +2339,7 @@ function wordsProgram(text, line) {
   if (!uses.includes('use lib/console')) uses.push('use lib/console');
   const defs = [];
   rows.forEach((row, n) => {
-    if (!/^(naming\s+)?def(\[[^\]]*\])?\s/.test(row)) return;
+    if (!DEF_LINE.test(row)) return;
     let end = n + 1;
     while (end < rows.length && (!rows[end].trim() || /^\s/.test(rows[end]))) end++;
     defs.push(...rows.slice(n, end), '');
@@ -2383,7 +2386,7 @@ function partAt(rows, line) {
   let from = line;
   while (from > 0 && /^\s/.test(rows[from]) && rows[from].trim()) from--;
   while (from > 0 && !rows[from].trim()) from++;
-  const header = /^(naming\s+)?def(\[[^\]]*\])?\s/.test(rows[from]) || /^(naming\s+)?def\[[^\]]*\]$/.test(rows[from].trim()) ? from : -1;
+  const header = DEF_LINE.test(rows[from]) || /^(?:[a-z]\w*\s+)*?def\[[^\]]*\]$/.test(rows[from].trim()) ? from : -1;
   if (header < 0 && from !== line && !/^\s/.test(rows[line])) from = line;
   let end = (header >= 0 ? header : from) + 1;
   while (end < rows.length && (!rows[end].trim() || /^\s/.test(rows[end]) && /^\s*/.exec(rows[end])[0].length > /^\s*/.exec(rows[from])[0].length)) end++;
@@ -2403,7 +2406,7 @@ function withoutProblem(text, line) {
   const { from, end, header } = partAt(rows, line);
   const removed = rows[header >= 0 ? header : line].trim();
   rows.splice(from, end - from);
-  const word = header >= 0 ? removed.replace(/^(naming\s+)?def(\[[^\]]*\])?\s*/, '').split(/\s+/)[0] : ''; // the word it starts with: `point`
+  const word = header >= 0 ? removed.replace(DEF_LEAD, '').split(/\s+/)[0] : ''; // the word it starts with: `point`
   return { text: rows.join('\n'), removed, word: word && !/^[A-Z][A-Z0-9_]*$/.test(word) ? word : '' };
 }
 
@@ -2501,14 +2504,14 @@ function requestFromReply(reply) {
   const uses = rows.filter(l => /^use\s+\S/.test(l));
   const words = [], taken = new Set();
   rows.forEach((row, n) => {
-    if (!/^(naming\s+)?def(\[[^\]]*\])?\s+\S/.test(row) || comments.has(n)) return; // a def written in a comment is a plan
+    if (!DEF_WITH_PHRASE.test(row) || comments.has(n)) return; // a def written in a comment is a plan
     let from = n;
     while (from > 0 && comments.has(from - 1) && comments.get(from - 1) === n - 1) from--;
     let end = n + 1;
     while (end < rows.length && (!rows[end].trim() || /^\s/.test(rows[end]))) end++;
     while (end > n + 1 && !rows[end - 1].trim()) end--;
     for (let k = from; k < end; k++) taken.add(k);
-    words.push({ header: row.trim(), phrase: row.trim().replace(/^(naming\s+)?def(\[[^\]]*\])?\s+/, ''), comment: tidyComment(rows.slice(from, n)), body: withoutStrayMarks(rows.slice(n + 1, end)) });
+    words.push({ header: row.trim(), phrase: row.trim().replace(DEF_LEAD_SPACED, ''), comment: tidyComment(rows.slice(from, n)), body: withoutStrayMarks(rows.slice(n + 1, end)) });
   });
   const described = n => comments.has(n) && /^\s*=/.test(rows[comments.get(n)]); // what the file is: the file says that
   const rest = rows.filter((l, n) => !taken.has(n) && !/^use\s+\S/.test(l) && !described(n)); // a part it left as a plan stays a comment

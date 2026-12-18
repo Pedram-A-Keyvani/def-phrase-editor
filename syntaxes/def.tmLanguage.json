@@ -158,7 +158,7 @@
     },
     "html-def": {
       "name": "meta.def.html.def",
-      "begin": "^((?:(?:naming)\\s+)*)(html)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
+      "begin": "^()(html)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -197,7 +197,7 @@
     },
     "css-def": {
       "name": "meta.def.css.def",
-      "begin": "^((?:(?:naming)\\s+)*)(css)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
+      "begin": "^()(css)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -236,7 +236,7 @@
     },
     "javascript-def": {
       "name": "meta.def.javascript.def",
-      "begin": "^((?:(?:naming)\\s+)*)(javascript)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
+      "begin": "^()(javascript)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -275,7 +275,7 @@
     },
     "rust-def": {
       "name": "meta.def.rust.def",
-      "begin": "^((?:(?:naming)\\s+)*)(rust)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
+      "begin": "^()(rust)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -314,7 +314,7 @@
     },
     "js-def": {
       "name": "meta.def.js.def",
-      "begin": "^((?:(?:naming)\\s+)*)(js)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
+      "begin": "^()(js)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -353,7 +353,7 @@
     },
     "sql-def": {
       "name": "meta.def.sql.def",
-      "begin": "^((?:(?:naming)\\s+)*)(sql)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
+      "begin": "^()(sql)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -392,7 +392,7 @@
     },
     "markdown-def": {
       "name": "meta.def.markdown.def",
-      "begin": "^((?:(?:naming)\\s+)*)(markdown)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
+      "begin": "^()(markdown)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -431,7 +431,7 @@
     },
     "json-def": {
       "name": "meta.def.json.def",
-      "begin": "^((?:(?:naming)\\s+)*)(json)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
+      "begin": "^()(json)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -470,7 +470,7 @@
     },
     "shell-def": {
       "name": "meta.def.shell.def",
-      "begin": "^((?:(?:naming)\\s+)*)(shell)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
+      "begin": "^()(shell)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -509,7 +509,7 @@
     },
     "bash-def": {
       "name": "meta.def.bash.def",
-      "begin": "^((?:(?:naming)\\s+)*)(bash)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
+      "begin": "^()(bash)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -548,7 +548,7 @@
     },
     "yaml-def": {
       "name": "meta.def.yaml.def",
-      "begin": "^((?:(?:naming)\\s+)*)(yaml)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
+      "begin": "^()(yaml)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -587,7 +587,7 @@
     },
     "toml-def": {
       "name": "meta.def.toml.def",
-      "begin": "^((?:(?:naming)\\s+)*)(toml)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
+      "begin": "^()(toml)(\\[[^\\]]*\\])?\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -626,7 +626,7 @@
     },
     "machine-def": {
       "name": "meta.machine.def",
-      "begin": "^((?:(?:naming)\\s+)*)(machine)(\\[(?:[^\\[\\]]|\\[[^\\[\\]]*\\])*\\])?\\s+(.*)$",
+      "begin": "^((?:(?:[a-z]\\w*)\\s+)*)(machine)(\\[(?:[^\\[\\]]|\\[[^\\[\\]]*\\])*\\])?\\s+(.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -740,7 +740,7 @@
       ]
     },
     "def": {
-      "match": "^((?:(?:naming)\\s+)*)(def)(\\[[^\\]]*\\])?\\s+(.*)$",
+      "match": "^((?:(?:[a-z]\\w*)\\s+)*)(def)(\\[[^\\]]*\\])?\\s+(.*)$",
       "captures": {
         "1": {
           "name": "storage.modifier.def"

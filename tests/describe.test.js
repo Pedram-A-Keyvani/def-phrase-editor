@@ -3,10 +3,10 @@ const assert = require('node:assert');
 const lib = require('../lib');
 
 test('Ctrl+Space drafts what a def does on its header, or on the empty line just over it, when no comment is over it', () => {
-  const lines = ['use lib/math', '', 'def twice N', '    N * 2', '', 'naming def[level 2] NAME doubled', '    NAME * 2', 'say 1', 'def thrice N', '    N * 3', '', 'Twice N.', '---', 'def again N', ''];
+  const lines = ['use lib/math', '', 'def twice N', '    N * 2', '', 'changes def[level 2] NAME doubled', '    NAME * 2', 'say 1', 'def thrice N', '    N * 3', '', 'Twice N.', '---', 'def again N', ''];
   assert.deepEqual(lib.describeTargetAt(lines, 1), { header: 2, apart: false });
   assert.deepEqual(lib.describeTargetAt(lines, 2), { header: 2, apart: false }, 'on the header itself');
-  assert.deepEqual(lib.describeTargetAt(lines, 4), { header: 5, apart: false }, 'naming and facts in brackets');
+  assert.deepEqual(lib.describeTargetAt(lines, 4), { header: 5, apart: false }, 'a modifier and facts in brackets');
   assert.deepEqual(lib.describeTargetAt(lines, 8), { header: 8, apart: true }, 'code just over it: an empty line goes over the comment');
   assert.deepEqual(lib.describeTargetAt(['def twice N', '    N * 2'], 0), { header: 0, apart: false }, 'at the top of the file');
   assert.equal(lib.describeTargetAt(lines, 6), null, 'a line of a body');
