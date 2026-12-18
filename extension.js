@@ -146,8 +146,8 @@ async function lookup(document, position) {
   const entryWord = document.languageId === 'def-phrase' && lib.entryWordAt(text, position.character, visible, lib.filesNamed(document.getText(), document.uri.fsPath));
   if (entryWord) return { all, hits: [{ ...entryWord.entry }], range: range(entryWord.start, entryWord.end), solid: [range(entryWord.start, entryWord.end)], dotted: [] };
   // a variable name wins over a phrase whose signs happen to spell the same text:
-  // `byte-count` is one name, not the arithmetic phrase `A - B`.
-  const named = lib.wordAt(text, position.character);
+  // `a+b` is one name, while `a + b` is the plus phrase.
+  const named = lib.variableAt(text, position.character, visible);
   const variable = named && lib.findVariable(named.text, document.uri.fsPath, visible);
   const namedRange = named && range(named.start, named.start + named.text.length);
   if (variable) return { all, found: variable, name: named.text, range: namedRange, solid: [namedRange], dotted: [] };

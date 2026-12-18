@@ -526,11 +526,11 @@ function structureAt(line, column, indexes, order) {
 function variableNames(indexes) {
   const names = new Set();
   const patterns = [
-    /^\s*`?([\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]+)\s+is\s/u,
-    /^\s*shared\s+([\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]+)/u,
-    /^\s*`?give\s+(?:\d+\s+)?([\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]+)/u,
-    /^\s*for\s+each\s+([\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]+)\s+in\s/u,
-    /^\s*add\s+.+\s+to\s+([\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]+)\s*$/u,
+    /^\s*`?([^\s"]+)\s+is\s/u,
+    /^\s*shared\s+([^\s"]+)/u,
+    /^\s*`?give\s+(?:\d+\s+)?([^\s"]+)/u,
+    /^\s*for\s+each\s+([^\s"]+)\s+in\s/u,
+    /^\s*add\s+.+\s+to\s+([^\s"]+)\s*$/u,
   ];
   for (const index of indexes) {
     index.lines.forEach((line, n) => {
@@ -541,7 +541,7 @@ function variableNames(indexes) {
         return;
       }
       for (const pattern of patterns) {
-        const m = pattern.exec(maskStrings(line));
+        const m = pattern.exec(line);
         if (m && !SYNTAX_WORDS.has(m[1])) names.add(m[1]);
       }
     });
@@ -554,9 +554,11 @@ function variableNames(indexes) {
 function variablesIn(line, names, phrases) {
   const masked = maskStrings(line);
   const found = [];
-  for (const m of masked.matchAll(/[\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]+/gu)) {
+  for (const m of masked.matchAll(/[^\s"]+/gu)) {
     const [start, end] = [m.index, m.index + m[0].length];
-    if (!names.has(m[0]) || phrases.some(([s, e]) => start < e && s < end)) continue;
+    if (!names.has(m[0])) continue;
+    // a phrase can spell only part of a name (`a+b` has `+` in it); the whole name wins
+    if (phrases.some(([s, e]) => s <= start && end <= e)) continue;
     found.push([start, end]);
   }
   return found;
@@ -602,7 +604,7 @@ function madeBy(word, indexes) {
 }
 
 function findVariable(word, currentFile, indexes) {
-  if (!/^[\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]+$/u.test(word)) return null;
+  if (!/^[^\s"]+$/.test(word)) return null;
   const w = escapeRegex(word);
   const patterns = [
     new RegExp('^\\s*(?:shared\\s+)?' + w + '\\s+is\\s'),
@@ -617,7 +619,7 @@ function findVariable(word, currentFile, indexes) {
   for (const index of ordered) {
     for (let n = 0; n < index.lines.length; n++) {
       if (index.bodyLines.has(n)) continue;
-      const line = maskStrings(index.lines[n]);
+      const line = index.lines[n];
       if (patterns.some(p => p.test(line))) return { file: index.file, line: n };
     }
   }
@@ -646,7 +648,7 @@ function uniqueLocations(found) {
     .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.start - b.start);
 }
 
-const wordPattern = name => new RegExp('(?<![\\p{L}\\p{Nd}\\p{Nl}_\\u2080-\\u2089-])' + escapeRegex(name) + '(?![\\p{L}\\p{Nd}\\p{Nl}_\\u2080-\\u2089-])', 'gdu');
+const wordPattern = name => new RegExp('(?<!\\S)' + escapeRegex(name) + '(?!\\S)', 'gdu');
 
 const isDefPhraseLine = (index, n) => !index.commentLines.has(n) && !index.bodyLines.has(n) && !index.htmlLines.has(n);
 
@@ -1262,6 +1264,19 @@ function sourceOf(index, line, limit = 15) {
 function wordAt(text, column) {
   for (const m of text.matchAll(/[\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]+/gu)) {
     if (m.index <= column && column < m.index + m[0].length) return { text: m[0], start: m.index };
+  }
+  return null;
+}
+
+// A variable name under the cursor, even when it has signs in it: { text, start } or null.
+// Unlike wordAt, this knows the names the program declared, so `a+b` can be one name
+// while `+` on its own is still a phrase's sign.
+function variableAt(line, column, indexes) {
+  const masked = maskStrings(line);
+  for (const name of variableNames(indexes)) {
+    for (const m of masked.matchAll(wordPattern(name))) {
+      if (m.index <= column && column < m.index + m[0].length) return { text: name, start: m.index };
+    }
   }
   return null;
 }
@@ -2625,6 +2640,6 @@ module.exports = {
   indexText, findDefinitions, findEntry, findVariable, findLinks, sourceOf, headerOf, descriptionOf, splitDescription, readableToRegex,
   appFolder, startOf, filesIn, packageWordAt, packageTarget, PACKAGE_HELP, packageWords, packageFolder, programFolder, resolveImport, resolveImports, libraryFiles, packagesFor, packageOf, visibleIndexes, wordAt, phrasesIn, defOrder, orderStarts, structureAt,
   completionsAt, defSnippet, patternParts, importNames, formatText, formatTextWith, bodyLanguageAt,
-  variableNames, variablesIn, languageNames, findLanguage, isComment, MARKS, commentsOf, commentOver, toggleComment, htmlReferenceAt, resolveHtmlReference,
+  variableNames, variablesIn, variableAt, languageNames, findLanguage, isComment, MARKS, commentsOf, commentOver, toggleComment, htmlReferenceAt, resolveHtmlReference,
   referencesForPhrase, referencesForVariable, referencesForWord, referencesForHtml,
 };

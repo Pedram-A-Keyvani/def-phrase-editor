@@ -310,13 +310,17 @@ test('a `from` of a phrase is no statement: its FILES are file names, and those 
   assert.strictEqual(at('say (1 + 2 from lib/math)', 12), '( PART from FILES )');
 });
 
-test('a hyphen is part of one variable name, not the minus sign', () => {
+test('a variable name is one word, whatever is in it', () => {
   const indexes = indexFiles([
-    ['main.def', ['byte-count is counting bytes in TEXT', 'say byte-count'].join('\n')],
+    ['main.def', ['a+b is 1', 'a/b is 2', 'a!~;b is 3', 'say a+b a/b a!~;b'].join('\n')],
   ]);
-  assert.deepEqual([...lib.variableNames(indexes)], ['byte-count']);
-  assert.equal(lib.wordAt(indexes[0].lines[1], 5).text, 'byte-count');
-  assert.deepEqual(lib.findVariable('byte-count', 'main.def', indexes), { file: 'main.def', line: 0 });
-  assert.deepEqual(places(lib.referencesForVariable('byte-count', 'main.def', indexes)),
-    ['main.def:1:0', 'main.def:2:4']);
+  assert.deepEqual([...lib.variableNames(indexes)], ['a+b', 'a/b', 'a!~;b']);
+  const math = indexFiles([['math.def', ['machine[for SIGN CHECK in [+ add, - sub]] A SIGN B'].join('\n')]]);
+  assert.deepEqual(lib.findDefinitions('a + b', 2, math).map(def => def.pattern), ['A0 + A1'], 'spaces make the plus phrase');
+  for (const [name, column] of [['a+b', 4], ['a/b', 8], ['a!~;b', 12]]) {
+    assert.equal(lib.variableAt(indexes[0].lines[3], column, indexes).text, name);
+    assert.deepEqual(lib.findVariable(name, 'main.def', indexes), { file: 'main.def', line: ['a+b', 'a/b', 'a!~;b'].indexOf(name) });
+    assert.deepEqual(places(lib.referencesForVariable(name, 'main.def', indexes)),
+      [`main.def:${['a+b', 'a/b', 'a!~;b'].indexOf(name) + 1}:0`, `main.def:4:${column}`]);
+  }
 });

@@ -22,14 +22,14 @@ class Hover {
   constructor(contents, range) { this.contents = contents; this.range = range; }
 }
 
-test('hovering a hyphenated variable does not show it as subtraction', async () => {
+test('hovering a name with a sign does not show the phrase', async () => {
   const text = [
     'machine[for SIGN CHECK in [+ add, - sub]] A SIGN B',
     '    given int, int, gives int',
     '        return A + B;',
     '',
-    'byte-count is 10',
-    'say byte-count',
+    'a+b is 10',
+    'say a+b',
   ].join('\n');
   const document = {
     uri: { fsPath: '/nowhere/main.def', scheme: 'file', toString: () => '/nowhere/main.def' },
@@ -72,11 +72,11 @@ test('hovering a hyphenated variable does not show it as subtraction', async () 
   Module.prototype.require = original;
   extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
 
-  const hovers = await Promise.all(providers.map(provider => provider.provideHover(document, new Position(5, 6), {})));
+  const hovers = await Promise.all(providers.map(provider => provider.provideHover(document, new Position(5, 5), {})));
   const hover = hovers.filter(Boolean).at(-1);
   if (!hover) assert.fail(`no hover came back; panel said:\n${logs.join('\n')}`);
   const content = Array.isArray(hover.contents) ? hover.contents[0] : hover.contents;
   const markdown = content.parts.map(part => typeof part === 'string' ? part : part.code).join('\n');
-  assert.match(markdown, /\*\*byte-count\*\* gets its first value here:/);
-  assert.doesNotMatch(markdown, /A - B/);
+  assert.match(markdown, /\*\*a\+b\*\* gets its first value here:/);
+  assert.doesNotMatch(markdown, /A + B/);
 });
