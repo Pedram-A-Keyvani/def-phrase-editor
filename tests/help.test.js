@@ -82,7 +82,9 @@ test('every line that is a pattern underlines its words solid and what fills the
   assert.deepStrictEqual(shows(header, header.indexOf('for')), [['for', 'in'], ['SIGN', '[+, -]']]);
   assert.deepStrictEqual(shows(header, header.indexOf('inside')), [['inside'], ['thousand']]);
   assert.deepStrictEqual(shows(header, header.indexOf('A SIGN')), [[], ['A', 'SIGN', 'B']]);
-  assert.deepStrictEqual(shows('def UNIT of (X as written)', 20), [['as', 'written'], ['X']]);
+  assert.deepStrictEqual(shows('def[X is its name] UNIT of X', 7), [['is its name'], ['X']]);
+  const each = 'machine[block BODY, ITEM has its name] for each ITEM in ITEMS BODY';
+  assert.deepStrictEqual(shows(each, each.indexOf('has')), [['has its name'], ['ITEM']]);
 });
 
 test('how the compiler reads a line is shown as it says', () => {

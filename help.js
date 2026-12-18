@@ -389,19 +389,14 @@ function shapeAt(index, n, column) {
   const split = list => ({ solid: list.filter(w => w.solid).map(w => w.span), dotted: list.filter(w => !w.solid).map(w => w.span) });
   const given = /^\s+(given|answers)\b/.exec(line);
   if (given) return shape(split(words(0, line.length, w => ['given', 'gives', 'or', 'answers'].includes(w))));
-  const written = /\(\s*(\w+)\s+(as)\s+(written)\s*\)/d.exec(line);
-  if (written) {
-    const parts = shape({ solid: [written.indices[2], written.indices[3]], dotted: [written.indices[1]] });
-    if (parts) return parts;
-  }
   const header = headerOf(line);
   if (!header) return null;
-  // each flag in the brackets is a pattern: `inside ...`, `literal ...`, `for ... in [...]`
+  // each flag in the brackets is a pattern: `inside ...`, `literal ...`, `for ... in [...]`, `... is its name`
   const open = line.indexOf('[');
   if (open >= 0 && column > open && column < header.from) {
-    for (const m of line.slice(0, header.from).matchAll(/\b(?:(for)\s+([\w ]+?)\s+(in)\s+(\[[^\]]*\])|(inside|literal)\s+([^,\]]+))/dg)) {
+    for (const m of line.slice(0, header.from).matchAll(/\b(?:(for)\s+([\w ]+?)\s+(in)\s+(\[[^\]]*\])|(inside|literal)\s+([^,\]]+)|([A-Z][\w ]*?)\s+((?:is|has)\s+its\s+name))/dg)) {
       const i = m.indices;
-      const parts = m[1] ? { solid: [i[1], i[3]], dotted: [i[2], i[4]] } : { solid: [i[5]], dotted: [i[6]] };
+      const parts = m[1] ? { solid: [i[1], i[3]], dotted: [i[2], i[4]] } : m[5] ? { solid: [i[5]], dotted: [i[6]] } : { solid: [i[8]], dotted: [i[7]] };
       if (column >= m.index && column < m.index + m[0].length) return shape(parts);
     }
     return null;
@@ -451,10 +446,14 @@ function wordsAt(index, n, column, all, headers) {
   // the kernel's tables, under the name the file's `use kernel` gives it
   const kernel = index.lines.map(l => /^use\s+kernel(?:\s+as\s+(\w+))?\s*$/.exec(l)).find(Boolean);
   if (kernel && word === (kernel[1] || 'kernel') && line[hit.end] === '[') return answer({ markdown: `**${word}**: the kernel's tables, such as \`${word}["units"]["km"]\`. The name comes from this file's \`use kernel\`.` });
-  const written = /\(\s*(\w+)\s+(as\s+written)\s*\)/.exec(line);
-  if (written && start >= written.index && (word === 'as' || word === 'written')) {
-    return answer({ markdown: `**as written**: ${written[1]} is given what is written there, not its value.`,
-      start: line.indexOf(written[2], written.index), end: line.indexOf(written[2], written.index) + written[2].length });
+  // `[COLOR is its name]`, `[NAME has its name]`: what the flag says of its places
+  const its = /\[[^\]]*?([\p{Lu}][\p{Lu}\p{Nd}_ ]*?)\s+((?:is|has)\s+its\s+name)\b/u.exec(line);
+  if (its && ['is', 'has', 'its', 'name'].includes(word) && start >= its.index + its[0].indexOf(its[2]) && start <= its.index + its[0].length) {
+    const from = its.index + its[0].indexOf(its[2]);
+    return answer({ markdown: its[2].startsWith('is')
+      ? `**is its name**: the value of ${its[1].trim()} is the name written there, as a text, not a value.`
+      : `**has its name**: ${its[1].trim()} is the name of a variable, which gets what the word gives.`,
+      start: from, end: from + its[2].length });
   }
 
   const header = headerOf(line);

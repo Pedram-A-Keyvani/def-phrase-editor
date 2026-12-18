@@ -92,14 +92,14 @@ function parseDefinitionLine(text, languages) {
   return { language, flags, pattern: rest, family, literal };
 }
 
-// The C compiler's arguments are words in capitals (`PERCENT percent of WHOLE`), also taken
-// as written (`(UNIT as written)`): number them from the left, as the patterns here expect.
+// The C compiler's arguments are words in capitals (`PERCENT percent of WHOLE`): number them
+// from the left, as the patterns here expect.
 // The marks of mathematics are words of their own, as the compiler reads them: `N²` is `N ²`
 const MATH_MARKS = /([√∛²³×÷≤≥≠])/gu;
 const spacedMarks = text => text.replace(MATH_MARKS, ' $1 ').replace(/\s+/g, ' ').trim();
 
 function numbered(pattern, literal = []) {
-  const plain = spacedMarks(pattern.replace(/\(\s*([A-Z][A-Z0-9_]*)\s+as\s+written\s*\)/g, '$1'));
+  const plain = spacedMarks(pattern);
   const words = plain.split(/\s+/);
   // `"TEXT"` is an argument that takes a written text only
   const bare = word => word.replace(/^"(.*)"$/, '$1');
@@ -1701,13 +1701,19 @@ function entryDescription(index, line) {
   return commentOver(index.lines, index.commentLines, line).join('\n').trim();
 }
 
-// The arguments of a def line (`def TEXT in (COLOR as written)`), from the left: their names, and
-// whether each is given as written (the words themselves) instead of a value.
+// The arguments of a def line (`def[COLOR is its name] TEXT in COLOR`), from the left: their names,
+// and whether each is given as written (the name there, as a text) instead of a value.
 function headerArguments(header) {
-  const rest = header.replace(/^\s*(def|machine)(\[[^\]]*\])?\s+/, '');
+  const head = /^\s*(def|machine)(\[[^\]]*\])?\s+/.exec(header);
+  const rest = head ? header.slice(head[0].length) : header;
+  const named = new Set();
+  for (const flag of head && head[2] ? head[2].slice(1, -1).split(',') : []) {
+    const its = /^\s*(.+?)\s+is\s+its\s+name\s*$/.exec(flag);
+    if (its) its[1].split(/\s+/).forEach(name => named.add(name));
+  }
   const found = [];
-  for (const m of rest.matchAll(/\(\s*([\p{Lu}][\p{Lu}\p{Nd}\p{Nl}\u2080-\u2089_]*)\s+as\s+written\s*\)|(?<![\p{L}\p{Nd}\p{Nl}\u2080-\u2089_])([\p{Lu}][\p{Lu}\p{Nd}\p{Nl}\u2080-\u2089_]*)(?![\p{L}\p{Nd}\p{Nl}\u2080-\u2089_])/gu))
-    found.push({ name: m[1] || m[2], written: !!m[1] });
+  for (const m of rest.matchAll(/(?<![\p{L}\p{Nd}\p{Nl}\u2080-\u2089_])([\p{Lu}][\p{Lu}\p{Nd}\p{Nl}\u2080-\u2089_]*)(?![\p{L}\p{Nd}\p{Nl}\u2080-\u2089_])/gu))
+    found.push({ name: m[1], written: named.has(m[1]) });
   return found;
 }
 

@@ -10,10 +10,10 @@ self["colors"]["white"] is "37"
 self["backgrounds"] is a new table
 self["backgrounds"]["blue"] is ";44"
 
-def TEXT in (COLOR as written)
+def[COLOR is its name] TEXT in COLOR
     TEXT
 
-def TEXT in (COLOR as written) on (BACKGROUND as written)
+def[COLOR BACKGROUND is its name] TEXT in COLOR on BACKGROUND
     TEXT
 
 def TEXT shouted
@@ -32,10 +32,10 @@ test('a word given to an argument is found with its phrase', () => {
   const found = lib.argumentAt(index.lines[at], index.lines[at].indexOf('green'), [index], order);
   assert.strictEqual(found.name, 'COLOR');
   assert.strictEqual(found.written, true);
-  assert.strictEqual(found.hit.text, 'def TEXT in (COLOR as written)');
+  assert.strictEqual(found.hit.text, 'def[COLOR is its name] TEXT in COLOR');
 });
 test('the arguments of a def line', () => {
-  assert.deepStrictEqual(lib.headerArguments('def TEXT in (COLOR as written) on BACKGROUND'),
+  assert.deepStrictEqual(lib.headerArguments('def[COLOR is its name] TEXT in COLOR on BACKGROUND'),
     [{ name: 'TEXT', written: false }, { name: 'COLOR', written: true }, { name: 'BACKGROUND', written: false }]);
 });
 test('colors: the tables, and the words given to COLOR or BACKGROUND', () => {
@@ -64,7 +64,7 @@ text is "&#123; #include #12345 #abcdefg"`);
   assert.deepStrictEqual(found, ['2|#0dbc79|#0dbc79|1.00', '3|#fff8|#ffffff|0.53']);
 });
 test('a word is a whole argument up to the next phrase, however the line is grouped', () => {
-  const t = lib.indexText('/nowhere/c.def', `def TEXT in (COLOR as written)
+  const t = lib.indexText('/nowhere/c.def', `def[COLOR is its name] TEXT in COLOR
     TEXT
 
 def ACTION when QUESTION
@@ -78,7 +78,7 @@ say "hi" in light green`);
   assert.strictEqual(at(7, 'green'), null); // two words: `light green` is the argument
 });
 test('a bare word goes to the phrase that takes it as written', () => {
-  const t = lib.indexText('/nowhere/d.def', `def TEXT in (COLOR as written) on (BACKGROUND as written)
+  const t = lib.indexText('/nowhere/d.def', `def[COLOR BACKGROUND is its name] TEXT in COLOR on BACKGROUND
     TEXT
 
 def ACTION when QUESTION
@@ -90,7 +90,7 @@ say "hi" in red on white when 1 > 0`);
 });
 test('a word right after the phrase is its argument as written, when nothing says where it ends', () => {
   // no def for `when` here: nothing ends the argument after green
-  const t = lib.indexText('/nowhere/e.def', `def TEXT in (COLOR as written)
+  const t = lib.indexText('/nowhere/e.def', `def[COLOR is its name] TEXT in COLOR
     TEXT
 
 say "hi" in green when 1 > 0`);
