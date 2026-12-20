@@ -59,7 +59,7 @@ function parseDefinitionLine(text, languages) {
   let after = start[0].length;
   let family = null; // `[for SIGN in [>=, >]]`: one phrase for each item
   const literal = []; // `[literal HTML]`: in capitals, but part of the phrase
-  const blocks = []; // `[block BODY]`: the lines indented under the line, not a word of it
+  const blocks = []; // `[indented BODY]` (once `[block BODY]`): the lines indented under the line, not a word of it
   if (line[after] === '[') {
     let depth = 0, end = after;
     do { depth += line[end] === '[' ? 1 : line[end] === ']' ? -1 : 0; end++; } while (depth && end < line.length);
@@ -75,8 +75,8 @@ function parseDefinitionLine(text, languages) {
     for (const one of each) {
       const made = /^\s*for\s+(.+?)\s+in\s+\[(.*)\]\s*$/.exec(one);
       const words = /^\s*literal\s+(.+?)\s*$/.exec(one);
-      const lines = /^\s*block\s+(.+?)\s*$/.exec(one);
-      if (lines) { blocks.push(...lines[1].split(/\s+/)); addFlag(flags, 'block'); }
+      const lines = /^\s*(?:indented|block)\s+(.+?)\s*$/.exec(one);
+      if (lines) { blocks.push(...lines[1].split(/\s+/)); addFlag(flags, 'indented'); }
       else if (made) family = { names: made[1].split(/\s+/), items: made[2].split(',').map(item => item.trim().split(/\s+/)) };
       else if (words) literal.push(...words[1].split(/\s+/));
       else addFlag(flags, one);
@@ -84,7 +84,7 @@ function parseDefinitionLine(text, languages) {
     after = end;
   }
   let rest = line.slice(after).trim();
-  // a block place ends the line: `if QUESTION THEN otherwise ELSE` is written `if QUESTION`, and
+  // an indented place ends the line: `if QUESTION THEN otherwise ELSE` is written `if QUESTION`, and
   // `otherwise` is a line of its own below the lines of THEN
   if (blocks.length) {
     const words = rest.split(/\s+/);

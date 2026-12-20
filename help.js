@@ -20,7 +20,7 @@ const HOOKS = {
 const FACTS = {
   'has its name': 'a place that takes the name of a variable, not a value, and the variable gets what the word gives (`give weight`): `WORD["has its name"] is "NAME"`, as `[NAME has its name]` says.',
   'is its name': 'places whose value is the name written there, as a text (`x of point` gives ITEM the text "x"): `add "NAMES" to WORD["is its name"]`, as `[ITEM is its name]` says.',
-  block: 'places that take the lines indented under the line, which the word\'s C puts where they run: `add "NAMES" to WORD["block"]`.',
+  indented: 'places that take the lines indented under the line, which the word\'s C puts where they run: `add "NAMES" to WORD["indented"]`, as `[indented BODY]` says.',
   later: 'places worked out where the word\'s C uses them, not before it runs: a question (`given bool`), a step (`given nothing`) or a value it gives with `GIVE(PLACE)`.',
   decides: 'the question that picks the first later place (true) or the second (false). When its answer is known while compiling, only that place is written.',
   ends: 'true: the word\'s C may end the word it is in with `END(PLACE)`, which then gives that place\'s value.',
@@ -30,7 +30,7 @@ const FACTS = {
   'one for each': 'the line once for each item, with NAMES written as that item: `"NAMES in [a b, c d]"`, as `[for ...]` says.',
   'shared c': 'true: the lines below the statement are C that every word of the library shares.',
   'hook c': 'true: the lines below the statement are C that the hooks of this file share.',
-  prefer: 'def-phrase\'s: the files whose word the lines after this one, in its block, take where two words are written alike: the first file first.',
+  prefer: 'def-phrase\'s: the files whose word the lines after this one, at its indent, take where two words are written alike: the first file first.',
   'prefer below': 'def-phrase\'s: the files whose word the lines under this one take where two words are written alike: `from lib/math:`.',
   'prefer within': 'def-phrase\'s: the files whose word a bracket on a line takes where two words are written alike: `(2 + 5 from lib/math)`. Goes with `part`.',
   part: 'def-phrase\'s: the name of `words` that takes the words read in the bracket, for `prefer within`.',

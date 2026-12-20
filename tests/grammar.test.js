@@ -63,7 +63,7 @@ test('every such line in the libraries is recognized', { skip: !fs.existsSync(LI
 
 test('machine words, with flags in brackets, open C bodies too', () => {
   const machine = new RegExp(grammar.repository['machine-def'].begin);
-  for (const line of ['machine A * B', 'machine[NAME has its name] NAME is VALUE', 'machine[block BODY] repeat COUNT times BODY', 'machine[for SIGN in [>=, >, <=, <]] A SIGN B'])
+  for (const line of ['machine A * B', 'machine[NAME has its name] NAME is VALUE', 'machine[indented BODY] repeat COUNT times BODY', 'machine[for SIGN in [>=, >, <=, <]] A SIGN B'])
     assert.ok(machine.test(line), line);
   assert.equal(grammar.repository['machine-def'].patterns[1].patterns[0].include, 'source.c');
 });

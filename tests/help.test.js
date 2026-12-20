@@ -85,7 +85,7 @@ test('every line that is a pattern underlines its words solid and what fills the
   const callable = 'machine[c dl_letters] number of letters in TEXT';
   assert.deepStrictEqual(shows(callable, callable.indexOf('[c') + 1), [['c'], ['dl_letters']]);
   assert.deepStrictEqual(shows('def[X is its name] UNIT of X', 7), [['is its name'], ['X']]);
-  const each = 'machine[block BODY, ITEM has its name] for each ITEM in ITEMS BODY';
+  const each = 'machine[indented BODY, ITEM has its name] for each ITEM in ITEMS BODY';
   assert.deepStrictEqual(shows(each, each.indexOf('has')), [['has its name'], ['ITEM']]);
 });
 
@@ -124,8 +124,14 @@ test('a C name says how C calls this machine word, also where C calls it', () =>
   assert.deepStrictEqual(called.target, { file: '/nowhere/named.def', line: 0 });
 });
 
-test('a block place is the lines below, not a word of the line', () => {
-  const i = lib.indexText('/nowhere/f.def', 'loops\n---\nmachine[block BODY] repeat COUNT times BODY\n    given int\n        for (int64_t i = 0; i < COUNT; i++) BODY\n\nchoices\n---\nmachine[block THEN ELSE, decides QUESTION] if QUESTION THEN otherwise ELSE\n    given bool\n        if (QUESTION) THEN else ELSE');
+test('a library from before `indented` writes `[block BODY]`, read the same', () => {
+  const i = lib.indexText('/nowhere/f.def', 'loops\n---\nmachine[block BODY] repeat COUNT times BODY\n    given int\n        for (int64_t i = 0; i < COUNT; i++) BODY');
+  const [loop] = lib.findDefinitions('repeat 3 times', 2, [i]);
+  assert.strictEqual(loop.pattern, 'repeat A0 times');
+});
+
+test('an indented place is the lines below, not a word of the line', () => {
+  const i = lib.indexText('/nowhere/f.def', 'loops\n---\nmachine[indented BODY] repeat COUNT times BODY\n    given int\n        for (int64_t i = 0; i < COUNT; i++) BODY\n\nchoices\n---\nmachine[indented THEN ELSE, decides QUESTION] if QUESTION THEN otherwise ELSE\n    given bool\n        if (QUESTION) THEN else ELSE');
   const [loop] = lib.findDefinitions('repeat 3 times', 2, [i]);
   assert.strictEqual(loop.line, 2);
   assert.strictEqual(loop.pattern, 'repeat A0 times');
