@@ -613,19 +613,78 @@ function activate(context) {
     return finds.get(key);
   };
 
+  // Runtime model fallback: when `find` has no phrase by its words, Copilot picks existing phrases
+  // from the installed packages. Cached per file and typed line; a newer line cancels the old request.
+  const meanings = new Map(); // file + '\n' + typed -> { promise, request }
+  const lastMeaning = new Map(); // file -> { key, request }
+  const stopLastMeaning = file => {
+    const last = lastMeaning.get(file);
+    if (!last) return;
+    last.request.cancel();
+    if (meanings.has(last.key) && meanings.get(last.key).request === last.request) meanings.delete(last.key);
+    lastMeaning.delete(file);
+  };
+  const phraseMeaning = async (document, typed, token, all) => {
+    if (!vscode.workspace.isTrusted || !vscode.workspace.getConfiguration('def-phrase').get('suggestByMeaning', false)) return [];
+    if (token && token.isCancellationRequested) return [];
+    const file = document.uri.fsPath;
+    const key = file + '\n' + typed;
+    const kept = meanings.get(key);
+    if (kept) return kept.promise;
+    if (meanings.size > 100) meanings.clear();
+    stopLastMeaning(file);
+    const models = await copilotModels();
+    if (!models.length || (token && token.isCancellationRequested)) return [];
+    const candidates = lib.findCandidates(file, all);
+    if (!candidates.length) return [];
+    stopLastMeaning(file);
+    const request = modelToken(token);
+    let ok = false;
+    const entry = { request, promise: null };
+    entry.promise = (async () => {
+      try {
+        const reply = await askModel(models[0], lib.phrasePickPrompt({ typed, candidates }), request);
+        if (request.isCancellationRequested || (token && token.isCancellationRequested)) return [];
+        const picked = lib.phrasesFromReply(reply, candidates, typed);
+        ok = true;
+        return picked;
+      } catch (error) {
+        log.appendLine(`the language model (finding phrases): ${error && error.message || error}`);
+        return [];
+      } finally {
+        const last = lastMeaning.get(file);
+        if (last && last.request === request) lastMeaning.delete(file);
+      }
+    })();
+    meanings.set(key, entry);
+    lastMeaning.set(file, { key, request });
+    const forget = () => {
+      if (meanings.get(key) === entry) meanings.delete(key);
+    };
+    entry.promise.then(() => {
+      if (!ok || request.isCancellationRequested) forget();
+    }, forget);
+    return entry.promise;
+  };
+
   // The phrases `find` ranked for the typed line, as completion snippets that bring their `use`
-  // lines. The range is the line's text, so taking one replaces what was typed with the phrase.
-  function findPhraseItems(document, position, text, located, all) {
+  // lines. The range is the line's text, so taking one replaces what was typed with the phrase;
+  // a phrase picked by meaning replaces only the part from its first word already typed.
+  function findPhraseItems(document, position, text, located, all, partial = false) {
     const indent = /^\s*/.exec(text)[0].length;
     const items = [], seen = new Set();
     for (const hit of located.phrases || []) {
       if (!hit.phrase || seen.has(hit.phrase)) continue;
       seen.add(hit.phrase);
-      const snippet = lib.findSnippet(hit.phrase, lib.phraseDefinition(hit, all));
+      const def = lib.phraseDefinition(hit, all);
+      const snippet = lib.findSnippet(hit.phrase, def);
+      const place = partial ? lib.phrasePlacement(text, position.character, hit.phrase, def) : null;
+      const start = place ? place.start : indent;
+      const end = place ? place.end : text.length;
       const item = new vscode.CompletionItem(snippet.label, vscode.CompletionItemKind.Function);
       item.insertText = new vscode.SnippetString(snippet.insert);
-      item.filterText = text.slice(indent, position.character); // the finder matched it: let it stay listed
-      item.range = new vscode.Range(position.line, indent, position.line, text.length);
+      item.filterText = text.slice(start, position.character); // the finder matched it: let it stay listed
+      item.range = new vscode.Range(position.line, start, position.line, end);
       item.sortText = '\u0001' + String(items.length).padStart(3, '0');
       const adds = hit.use && !document.getText().split('\n').some(l => l.trim() === hit.use) ? [hit.use] : [];
       item.detail = 'def-phrase: ' + (hit.file ? pathNode.basename(hit.file) : 'phrase') + (adds.length ? ' · adds ' + adds.join(', ') : '');
@@ -664,6 +723,13 @@ function activate(context) {
         !(lib.bodyLanguageAt(current, position.line) || lib.isComment(current, position.line));
       const ranked = codeLine && typed && vscode.workspace.isTrusted ? await findFor(document, typed) : null;
       if (codeLine) found = found.filter(item => item.kind !== 'phrase' && item.kind !== 'follow');
+      const foundLine = ranked && lib.usableFindLines(typed, ranked.write || []).length;
+      let picked = [];
+      if (codeLine && typed && !foundLine && !(ranked && ranked.phrases && ranked.phrases.length)) {
+        const hits = await phraseMeaning(document, typed, token, all);
+        if (token && token.isCancellationRequested) return [];
+        picked = findPhraseItems(document, position, text, { phrases: hits }, all, true);
+      }
       if (token && token.isCancellationRequested) return [];
       const items = found.map(found => {
         const made = new vscode.CompletionItem(found.label, KINDS[found.kind]);
@@ -676,6 +742,7 @@ function activate(context) {
         return made;
       });
       if (ranked) items.push(...findPhraseItems(document, position, text, ranked, all));
+      items.push(...picked);
       return items;
     }),
   }, '.', '<', ':', '"', '/'));
@@ -686,7 +753,8 @@ function activate(context) {
   context.subscriptions.push(vscode.languages.registerCompletionItemProvider(selector, {
     provideCompletionItems: logged('line suggestions', async (document, position, token, completion) => {
       if (!vscode.workspace.isTrusted || !vscode.workspace.getConfiguration('def-phrase').get('suggestLines', true)) return [];
-      if (completion && completion.triggerKind === vscode.CompletionTriggerKind.Invoke) { // Ctrl+Space in a plan written as comments, or over a def
+      const invoked = completion && completion.triggerKind === vscode.CompletionTriggerKind.Invoke;
+      if (invoked) { // Ctrl+Space in a plan written as comments, or over a def
         const items = [...defineCompletions(document, position), ...wordCompletions(document, position), ...(await describeCompletions(document, position, token) || []), ...(await planCompletions(document, position, token) || [])];
         if (items.length) return items;
       }
@@ -704,7 +772,15 @@ function activate(context) {
       if (token.isCancellationRequested) return [];
       const located = await findFor(document, typed);
       if (token.isCancellationRequested || !located) return [];
-      const lines = located.write || [];
+      const lines = lib.usableFindLines(typed, located.write || []);
+      if (invoked && !lines.length && !(located.phrases || []).length) {
+        const hits = await phraseMeaning(document, typed, token, all);
+        if (token.isCancellationRequested) return [];
+        for (const hit of hits) {
+          const def = lib.phraseDefinition(hit, all);
+          lines.push({ text: lib.lineWithPhrase(typed, hit.phrase, def), uses: hit.use ? [hit.use] : [] });
+        }
+      }
       const indent = /^\s*/.exec(text)[0];
       const start = indent.length;
       return lib.lineCompletions(lines, typed).map((suggestion, n) => {
@@ -1191,6 +1267,31 @@ async function languageGuide(compiler, file) {
   return guides.get(key);
 }
 
+// A cancellation token under BASE that the extension can cancel too (`cancel()`), for a model
+// request left behind when the line typed changes.
+function modelToken(base) {
+  let cancelled = false;
+  const listeners = new Set();
+  const token = {
+    get isCancellationRequested() { return cancelled || !!(base && base.isCancellationRequested); },
+    onCancellationRequested(listener) {
+      if (token.isCancellationRequested) { listener(); return { dispose() {} }; }
+      listeners.add(listener);
+      return { dispose: () => listeners.delete(listener) };
+    },
+    cancel() {
+      if (cancelled) return;
+      cancelled = true;
+      for (const listener of [...listeners]) { try { listener(); } catch { /* gone */ } }
+      listeners.clear();
+    },
+  };
+  if (base && typeof base.onCancellationRequested === 'function') {
+    try { base.onCancellationRequested(token.cancel); } catch { /* no listener there */ }
+  }
+  return token;
+}
+
 // What MODEL answers PROMPT: a text, or the turns of a conversation so far ({ user } or { model }), after
 // GUIDE, the page on the language, when there is one: the same first turn every time
 async function askModel(model, prompt, token, guide = '') {
@@ -1235,7 +1336,7 @@ async function writeLine(args) {
   const options = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'def-phrase: writing the line', cancellable: true }, async (progress, token) => {
     const out = [];
     progress.report({ message: 'the phrase finder' });
-    const found = lib.parseFind((await run(compiler, ['find', request, file], folder)).output || '');
+    const found = lib.usableFindLines(request, lib.parseFind((await run(compiler, ['find', request, file], folder)).output || ''));
     if (found.length) {
       const uses = [...new Set(found.flatMap(f => f.uses))];
       const tried = await tryLines(compiler, document, from, to, found.map(f => f.text), indent, uses);
@@ -1244,6 +1345,28 @@ async function writeLine(args) {
     const models = await copilotModels();
     if (!models.length) return out;
     progress.report({ message: models[0].name || 'Copilot' });
+    if (!found.length && !token.isCancellationRequested) {
+      const all = await indexes(document);
+      const candidates = lib.findCandidates(file, all);
+      if (candidates.length) {
+        try {
+          const reply = await askModel(models[0], lib.phrasePickPrompt({ typed: request, candidates }), token);
+          if (!token.isCancellationRequested) {
+            for (const hit of lib.phrasesFromReply(reply, candidates, request)) {
+              const line = lib.lineWithPhrase(request, hit.phrase, lib.phraseDefinition(hit, all));
+              const uses = hit.use && !document.getText().split('\n').some(l => l.trim() === hit.use) ? [hit.use] : [];
+              const tried = await tryLines(compiler, document, from, to, [line], indent, uses);
+              if (!tried.error) {
+                out.unshift({ by: 'phrase meaning', lines: [line], uses, error: null, made: tried.made });
+                return out;
+              }
+            }
+          }
+        } catch (error) {
+          log.appendLine(`the language model (finding phrases): ${error && error.message || error}`);
+        }
+      }
+    }
     const guide = await languageGuide(compiler, file);
     const text = document.getText().split('\n');
     text.splice(from, to - from, '');

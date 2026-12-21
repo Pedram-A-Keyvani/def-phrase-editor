@@ -188,9 +188,14 @@ suggestions and the plan panel's closest phrases share the same vocabulary.
 **Ctrl+Space** on a line of code ranks the phrases to what is typed there with `def-phrase find`
 and the libraries' `find.index`: on `open a file` it offers `file PATH exists`, `text of file PATH`,
 and the other ways to work with a file, not every phrase in the libraries. Each comes with its
-places as tab stops, what it does and its examples, and adds the `use` line it needs. A line the
-finder can write as a whole is offered first; statements, variables and names after `use` are
-listed as before.
+places as tab stops, what it does and its examples, and the `use` line it needs is added when taken.
+When `find` has no phrase by the words typed (for example `beta is an empty object`), setting
+`def-phrase.suggestByMeaning` (off by default) lets Ctrl+Space ask the signed-in Copilot model to
+pick from the installed phrases by meaning: it may pick `an empty table`, and taking it replaces
+only `an empty object`, keeping `beta is ` before it. Picks are checked against the installed
+phrases, cached per query, and a newer keystroke cancels the request. Without Copilot or when the
+setting is off, Ctrl+Space is the same deterministic `find` result. A line the finder can write as
+a whole is offered first; statements, variables and names after `use` are listed as before.
 
 ### Reading
 

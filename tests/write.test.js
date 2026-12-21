@@ -137,6 +137,73 @@ test('Write a line from words offers the lines that read, the model\'s first, an
   assert.deepEqual(fs.readdirSync(app).sort(), ['a.def', 'package.txt'], 'the tried files are gone');
 });
 
+test('Write a line from words offers a picked installed phrase when the finder has no line', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-write-meaning-'));
+  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  const file = path.join(app, 'a.def');
+  fs.writeFileSync(file, 'use lib/languages/def\nuse lib/console\nuse lib/forms\n\nbeta is 1\nbeta is an empty object\n');
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  const document = {
+    uri: { fsPath: file, toString: () => file, scheme: 'file' }, languageId: 'def-phrase', isDirty: false, lineCount: lines.length,
+    getText: range => range ? lines.slice(range.start.line, range.end.line + 1).join('\n') : lines.join('\n'),
+    lineAt: n => ({ text: lines[n] }),
+  };
+  const asked = [], offered = [], edits = [];
+  const model = {
+    name: 'Stand-in',
+    sendRequest: async messages => {
+      asked.push(messages.at(-1));
+      return { text: (async function* () { yield '```text\nan empty table\n```'; })() };
+    },
+  };
+  class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
+  const vscode = {
+    Range, ProgressLocation: { Notification: 15 },
+    LanguageModelChatMessage: { User: text => text },
+    lm: { selectChatModels: async () => [model] },
+    window: {
+      activeTextEditor: { document, selection: { start: { line: 5 }, end: { line: 5, character: 0 }, isEmpty: true } },
+      showInputBox: async options => options.value,
+      withProgress: async (options, run) => run({ report: () => {} }, { isCancellationRequested: false }),
+      showQuickPick: async items => { offered.push(...items); return items[0]; },
+      showInformationMessage: async message => { throw new Error(message); },
+      showErrorMessage: async message => { throw new Error(message); },
+      createOutputChannel: () => ({ appendLine: () => {} }),
+    },
+    workspace: {
+      isTrusted: true,
+      getConfiguration: () => ({ get: key => key === 'compiler' ? compiler : undefined }),
+      applyEdit: async edit => { edits.push(edit); return true; },
+    },
+    WorkspaceEdit,
+  };
+  const anything = () => {
+    const thing = new Proxy(function () {}, { get: (t, key) => key === Symbol.iterator ? [][Symbol.iterator].bind([]) : key === 'then' ? undefined : thing, apply: () => thing, construct: () => thing });
+    return thing;
+  };
+  const commands = {};
+  const stand = new Proxy({ ...vscode, commands: { registerCommand: (name, run) => { commands[name] = run; return anything(); }, executeCommand: anything() } },
+    { get: (target, key) => key in target ? target[key] : anything() });
+  const deep = object => new Proxy(object, { get: (target, key) => key in target ? target[key] : anything() });
+  stand.window = deep(vscode.window), stand.workspace = deep(vscode.workspace);
+  const original = Module.prototype.require;
+  Module.prototype.require = function (name) { return name === 'vscode' ? stand : original.apply(this, arguments); };
+  delete require.cache[require.resolve('../extension')];
+  const extension = require('../extension');
+  Module.prototype.require = original;
+  extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
+
+  await commands['def-phrase.writeLine']();
+  assert.equal(asked.length, 1);
+  assert.match(asked[0], /# Line\nbeta is an empty object/);
+  assert.match(asked[0], /- an empty table — use lib\/phrases/);
+  assert.equal(offered.length, 1);
+  assert.match(offered[0].label, /beta is an empty table/);
+  assert.equal(offered[0].description, 'phrase meaning · adds use lib/phrases');
+  assert.equal(offered[0].detail, 'reads');
+  assert.equal(edits[0].applied(document.getText()), 'use lib/languages/def\nuse lib/console\nuse lib/forms\nuse lib/phrases\n\nbeta is 1\nbeta is an empty table\n');
+});
+
 test('while typing: the steps together first, then each; a question keeps its lines; the line as typed is left out', () => {
   const found = [
     { text: 'add 3 to list', uses: ['use lib/lists'] },
@@ -303,4 +370,208 @@ test('Ctrl+Space on a code line lists the phrases the find index ranks for what 
   // a comment asks the finder nothing
   const comment = await general.provider.provideCompletionItems(document, new Position(6, lines[6].length), token, ctrlSpace);
   assert.deepEqual(comment, []);
+});
+
+function openMeaningEditor({ text, suggestByMeaning = true, available = true, reply = async () => 'NONE' }) {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-meaning-'));
+  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  const file = path.join(app, 'a.def');
+  fs.writeFileSync(file, text);
+  const lines = text.split('\n');
+  const document = {
+    uri: { fsPath: file, toString: () => file, scheme: 'file' }, fileName: file, languageId: 'def-phrase', isDirty: false, version: 1, lineCount: lines.length,
+    getText: () => text, lineAt: n => ({ text: lines[n] }),
+  };
+  class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
+  class Position { constructor(line, character) { this.line = line; this.character = character; } }
+  class CompletionItem { constructor(label, kind) { this.label = label; this.kind = kind; } }
+  class MarkdownString { constructor(value = '') { this.value = value; } appendCodeblock(code) { this.value = code; return this; } }
+  class SnippetString { constructor(value = '') { this.value = value; } }
+  const anything = () => {
+    const thing = new Proxy(function () {}, { get: (t, key) => key === Symbol.iterator ? [][Symbol.iterator].bind([]) : key === 'then' ? undefined : thing, apply: () => thing, construct: () => thing });
+    return thing;
+  };
+  const deep = object => new Proxy(object, { get: (target, key) => key in target ? target[key] : anything() });
+  const providers = [], calls = [], logs = [];
+  const model = {
+    name: 'Stand-in',
+    sendRequest: async (messages, options, token) => {
+      const call = { messages, options, token, prompt: messages.at(-1) };
+      calls.push(call);
+      const answer = await reply(call);
+      return { text: (async function* () { yield answer; })() };
+    },
+  };
+  const stand = deep({
+    Range, Position, CompletionItem, MarkdownString, SnippetString,
+    CompletionItemKind: { Snippet: 27, Function: 1, Keyword: 13, Operator: 24, Variable: 5, File: 16 },
+    CompletionTriggerKind: { Invoke: 0, TriggerCharacter: 1 },
+    LanguageModelChatMessage: { User: text => text, Assistant: text => text },
+    TextEdit: { insert: (at, inserted) => ({ at, inserted }) },
+    lm: deep({ selectChatModels: async () => available ? [model] : [] }),
+    languages: deep({ getDiagnostics: () => [], registerCompletionItemProvider: (selector, provider, ...characters) => { providers.push({ provider, characters }); return anything(); } }),
+    workspace: deep({
+      isTrusted: true, textDocuments: [document], workspaceFolders: [],
+      getConfiguration: () => ({ get: (key, fallback) => key === 'compiler' ? compiler : key === 'suggestByMeaning' ? suggestByMeaning : key === 'suggestLines' ? true : fallback }),
+      findFiles: async () => [],
+    }),
+    window: deep({ createOutputChannel: () => ({ appendLine: line => logs.push(line) }), visibleTextEditors: [] }),
+    commands: deep({ registerCommand: () => anything() }),
+  });
+  const original = Module.prototype.require;
+  Module.prototype.require = function (name) { return name === 'vscode' ? stand : original.apply(this, arguments); };
+  delete require.cache[require.resolve('../extension')];
+  const extension = require('../extension');
+  Module.prototype.require = original;
+  extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
+  return {
+    document, lines, calls, logs, Position, general: providers.find(p => p.characters.includes('.')),
+    typing: providers.find(p => p.characters.includes(' ')),
+  };
+}
+
+test('meaning fallback picks only installed phrases, replaces the typed part, and is cached per query', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const text = [
+    'use lib/languages/def',
+    'use lib/console',
+    '',
+    'beta is {}',
+    'beta is an empty object',
+    '',
+    'an empty object',
+    '',
+    'open a file',
+    '',
+    'set x to 5',
+    '',
+  ].join('\n');
+  const editor = openMeaningEditor({
+    text, suggestByMeaning: true,
+    reply: async () => '```text\nan empty table\n```',
+  });
+  const line = editor.lines.indexOf('beta is an empty object');
+  const token = { isCancellationRequested: false };
+  const ctrlSpace = { triggerKind: 0 };
+  const position = new editor.Position(line, editor.lines[line].length);
+  const items = await editor.general.provider.provideCompletionItems(editor.document, position, token, ctrlSpace);
+  const item = items.find(i => i.label === 'an empty table');
+  assert.ok(item, 'the phrase of the installed library is offered');
+  assert.equal(item.insertText.value, 'an empty table');
+  assert.equal(item.filterText, 'an empty object');
+  assert.deepEqual([item.range.start.line, item.range.start.character, item.range.end.line, item.range.end.character], [line, 8, line, editor.lines[line].length]);
+  assert.equal(item.detail, 'def-phrase: phrases.def · adds use lib/phrases');
+  assert.match(item.documentation.value, /A table with no names in it yet/);
+  assert.match(item.documentation.value, /an empty table` → `\{\}/);
+  assert.match(item.documentation.value, /Needs `use lib\/phrases`/);
+  assert.equal(item.additionalTextEdits[0].at.line, 2);
+  assert.equal(item.additionalTextEdits[0].inserted, 'use lib/phrases\n');
+  const accepted = editor.lines[line].slice(0, item.range.start.character) + item.insertText.value + editor.lines[line].slice(item.range.end.character);
+  assert.equal(accepted, 'beta is an empty table');
+  assert.equal(editor.calls.length, 1);
+  const prompt = editor.calls[0].prompt;
+  assert.match(prompt, /# Line\nbeta is an empty object/);
+  assert.match(prompt, /- an empty table — use lib\/phrases — A table with no names/);
+  assert.match(prompt, /Never invent a phrase/);
+
+  const written = await editor.typing.provider.provideCompletionItems(editor.document, position, token, ctrlSpace);
+  assert.equal(written[0].label, 'beta is an empty table');
+  assert.match(written[0].detail, /adds use lib\/phrases/);
+  assert.equal(editor.calls.length, 1, 'the same query is answered from the cache');
+  const again = await editor.general.provider.provideCompletionItems(editor.document, position, token, ctrlSpace);
+  assert.ok(again.some(i => i.label === 'an empty table'));
+  assert.equal(editor.calls.length, 1, 'asking the same line again asks the model once');
+
+  const deterministic = [
+    ['an empty object', 'an empty table'],
+    ['open a file', 'file PATH exists'],
+  ];
+  for (const [typed, label] of deterministic) {
+    const at = editor.lines.indexOf(typed);
+    const list = await editor.general.provider.provideCompletionItems(editor.document, new editor.Position(at, typed.length), token, ctrlSpace);
+    assert.ok(list.some(i => i.label === label), `${typed} keeps its finder phrases`);
+  }
+  const writeLine = editor.lines.indexOf('set x to 5');
+  await editor.general.provider.provideCompletionItems(editor.document, new editor.Position(writeLine, 'set x to 5'.length), token, ctrlSpace);
+  assert.equal(editor.calls.length, 1, 'a good finder line does not ask the model');
+});
+
+test('model picks are checked: invented and misleading phrases never show, and missing/failing models leave find use', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const text = 'use lib/languages/def\nuse lib/console\n\nbeta is {}\nbeta is an empty object\n\nopen a file\n';
+  const invalid = openMeaningEditor({ text, reply: async () => '```text\nVALUE is empty\na made up phrase\n```' });
+  const line = invalid.lines.indexOf('beta is an empty object');
+  const token = { isCancellationRequested: false };
+  const ctrlSpace = { triggerKind: 0 };
+  const position = new invalid.Position(line, invalid.lines[line].length);
+  const items = await invalid.general.provider.provideCompletionItems(invalid.document, position, token, ctrlSpace);
+  const written = await invalid.typing.provider.provideCompletionItems(invalid.document, position, token, ctrlSpace);
+  for (const list of [items, written]) {
+    assert.ok(!list.some(i => i.label === 'VALUE is empty'));
+    assert.ok(!list.some(i => i.label === 'a made up phrase'));
+    assert.ok(!list.some(i => /beta is empty/.test(i.label)));
+  }
+  assert.equal(invalid.calls.length, 1);
+
+  const off = openMeaningEditor({ text, suggestByMeaning: false, reply: async () => '```text\nan empty table\n```' });
+  const offLine = off.lines.indexOf('beta is an empty object');
+  const offItems = await off.general.provider.provideCompletionItems(off.document, new off.Position(offLine, off.lines[offLine].length), token, ctrlSpace);
+  assert.ok(!offItems.some(i => i.label === 'an empty table'));
+  assert.equal(off.calls.length, 0);
+  const offOpen = off.lines.indexOf('open a file');
+  const offFound = await off.general.provider.provideCompletionItems(off.document, new off.Position(offOpen, 'open a file'.length), token, ctrlSpace);
+  assert.ok(offFound.some(i => i.label === 'file PATH exists'));
+
+  const none = openMeaningEditor({ text, available: false });
+  const noneLine = none.lines.indexOf('beta is an empty object');
+  const noneItems = await none.general.provider.provideCompletionItems(none.document, new none.Position(noneLine, none.lines[noneLine].length), token, ctrlSpace);
+  assert.ok(!noneItems.some(i => i.label === 'an empty table'));
+  const noneOpen = none.lines.indexOf('open a file');
+  const noneFound = await none.general.provider.provideCompletionItems(none.document, new none.Position(noneOpen, 'open a file'.length), token, ctrlSpace);
+  assert.ok(noneFound.some(i => i.label === 'file PATH exists'));
+
+  const failing = openMeaningEditor({ text, reply: async () => { throw new Error('no network'); } });
+  const failingLine = failing.lines.indexOf('beta is an empty object');
+  const failingItems = await failing.general.provider.provideCompletionItems(failing.document, new failing.Position(failingLine, failing.lines[failingLine].length), token, ctrlSpace);
+  assert.ok(!failingItems.some(i => i.label === 'an empty table'));
+  assert.equal(failing.calls.length, 1);
+  assert.ok(failing.logs.some(l => /the language model \(finding phrases\): no network/.test(l)));
+  const failingOpen = failing.lines.indexOf('open a file');
+  const failingFound = await failing.general.provider.provideCompletionItems(failing.document, new failing.Position(failingOpen, 'open a file'.length), token, ctrlSpace);
+  assert.ok(failingFound.some(i => i.label === 'file PATH exists'));
+});
+
+test('a newer query cancels the stale model request and its stale pick is ignored', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder', timeout: 20000 }, async () => {
+  const text = 'use lib/languages/def\nuse lib/console\n\nbeta is {}\nbeta is an empty object\nalpha is an empty object\n';
+  let firstStarted, firstToken, cancelled = false;
+  const started = new Promise(resolve => { firstStarted = resolve; });
+  const editor = openMeaningEditor({
+    text,
+    reply: async call => {
+      if (!firstToken) {
+        firstToken = call.token;
+        firstStarted();
+        return new Promise(resolve => {
+          let done = false;
+          const finish = () => { if (!done) { done = true; resolve('```text\nan empty list\n```'); } };
+          call.token.onCancellationRequested(() => { cancelled = true; finish(); });
+          setTimeout(finish, 1000);
+        });
+      }
+      return '```text\nan empty table\n```';
+    },
+  });
+  const beta = editor.lines.indexOf('beta is an empty object');
+  const alpha = editor.lines.indexOf('alpha is an empty object');
+  const token = { isCancellationRequested: false };
+  const ctrlSpace = { triggerKind: 0 };
+  const first = editor.general.provider.provideCompletionItems(editor.document, new editor.Position(beta, editor.lines[beta].length), token, ctrlSpace);
+  await started;
+  const second = await editor.general.provider.provideCompletionItems(editor.document, new editor.Position(alpha, editor.lines[alpha].length), token, ctrlSpace);
+  assert.equal(cancelled, true, 'the older request was cancelled when the newer query started');
+  assert.equal(firstToken.isCancellationRequested, true);
+  assert.equal(editor.calls.length, 2);
+  assert.ok(second.some(i => i.label === 'an empty table'));
+  assert.ok(!second.some(i => i.label === 'an empty list'));
+  const firstItems = await first;
+  assert.ok(!firstItems.some(i => i.label === 'an empty list'));
+  assert.ok(!firstItems.some(i => i.label === 'an empty table'));
 });
