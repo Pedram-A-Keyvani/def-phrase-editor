@@ -907,7 +907,7 @@ function registerPackageFiles(context) {
     provideCompletionItems: logged('package completion', (document, position) => {
       const before = document.lineAt(position.line).text.slice(0, position.character);
       if (/^\s*\w*$/.test(before)) {
-        return ['start', 'needs', 'replace'].map(word => {
+        return ['start', 'index', 'needs', 'replace'].map(word => {
           const item = new vscode.CompletionItem(word, vscode.CompletionItemKind.Keyword);
           item.documentation = new vscode.MarkdownString(lib.PACKAGE_HELP[word]);
           return item;

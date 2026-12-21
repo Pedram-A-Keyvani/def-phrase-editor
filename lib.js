@@ -970,9 +970,10 @@ function missingPackages(app) {
   return missing;
 }
 
-// ---- package.txt: its lines are `start FILE`, `needs ADDRESS VERSION as NAME` and `replace ADDRESS => FOLDER`
+// ---- package.txt: its lines are `start FILE`, `index FILE`, `needs ADDRESS VERSION as NAME` and `replace ADDRESS => FOLDER`
 const PACKAGE_HELP = {
   start: '**start FILE**: the file the app begins in. `def-phrase run` (with no program) runs it, and it can have any name. A package without a `start` line is a library: it has words but no program.',
+  index: '**index FILE**: the library\'s standard find index, `find.index` when left out. `find` and `plan` use it to rank their phrases from plain words. `def-phrase index --write PROGRAM` writes it.',
   needs: '**needs ADDRESS VERSION as NAME**: this package uses another one. ADDRESS is where git finds it, VERSION a tag like `v1.2.0`, and NAME what this package calls it: `use NAME/FILE` brings in a file of it. `def-phrase add` writes this line.',
   as: '**as NAME**: what this package calls the one it needs. A name is used once, and `kernel` is taken.',
   replace: '**replace ADDRESS => FOLDER**: an app uses the folder instead of the fetched package, to work on it. It is ignored in a package that another one uses, and the folder is written from this one.',
@@ -998,6 +999,7 @@ function packageWordAt(line, character) {
   const at = (kind, help) => ({ kind, value: w.text, start: w.start, end: w.end, line: words.map(x => x.text), help });
   if (i === 0) return PACKAGE_HELP[w.text] ? at('keyword', PACKAGE_HELP[w.text]) : null;
   if (keyword === 'start' && i === 1) return at('file');
+  if (keyword === 'index' && i === 1) return at('file');
   if (keyword === 'needs') {
     if (i === 1) return at('address');
     if (i === 2) return at('version');

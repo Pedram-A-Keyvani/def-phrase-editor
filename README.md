@@ -181,7 +181,9 @@ When a line has two words or more, the completion list starts with the line as t
 it: `say the sum of the numbers` lists `say sum of numbers`, and `add 3 to the list and then say the sum of it`
 lists both steps together, then each. Taking one writes it in place of the line and adds the `use` lines
 it needs (the list says which). It asks `def-phrase find` with the line, so it needs the compiler and a
-trusted workspace; setting `def-phrase.suggestLines` turns it off.
+trusted workspace; setting `def-phrase.suggestLines` turns it off. `find` ranks the phrases with each
+library package's standard find index (`find.index`, written by `def-phrase index --write`), so its
+suggestions and the plan panel's closest phrases share the same vocabulary.
 
 ### Reading
 
@@ -224,9 +226,9 @@ trusted workspace; setting `def-phrase.suggestLines` turns it off.
 - **Packages**: the extension reads the app's `package.txt` and `package.sum` itself, so `use`
   lines, hover and Ctrl+click reach the libraries of the packages the app lists
   (`use lib/math`), and a package's own files see what its own `package.txt` lists.
-- **package.txt and package.sum**: colored, with hover on every word (what `start`, `needs`, `as` and
-  `replace` mean, and where a package is kept or whether it is installed), Ctrl+click on the start file or a
-  package to open it, and completion of the line words.
+- **package.txt and package.sum**: colored, with hover on every word (what `start`, `index`, `needs`, `as` and
+  `replace` mean, and where a package is kept or whether it is installed), Ctrl+click on the start file,
+  index or package to open it, and completion of the line words.
 - **Blocks of html, css and javascript**: `{name}` in a block of `html` shows what fills it in. A
   part the page has the server put in (`{style}`) leads to the line that replaces it
   (`... with "{style}" replaced by site style`) and to what that names. A field the browser fills

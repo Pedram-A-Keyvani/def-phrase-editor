@@ -255,6 +255,8 @@ test('the words of a package.txt line are told apart', () => {
   const at = (line, text) => { const w = lib.packageWordAt(line, line.indexOf(text) + 1); return w && [w.kind, w.value]; };
   assert.deepEqual(at('start website.def', 'start'), ['keyword', 'start']);
   assert.deepEqual(at('start website.def', 'website'), ['file', 'website.def']);
+  assert.deepEqual(at('index find.index', 'index'), ['keyword', 'index']);
+  assert.deepEqual(at('index find.index', 'find'), ['file', 'find.index']);
   const needs = 'needs github.com/a/shapes v1.2.0 as geo // note';
   assert.deepEqual(at(needs, 'github'), ['address', 'github.com/a/shapes']);
   assert.deepEqual(at(needs, 'v1'), ['version', 'v1.2.0']);
