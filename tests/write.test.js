@@ -175,7 +175,7 @@ test('while typing, the line is listed as the phrases write it, with the `use` l
   const stand = deep({
     Range, Position, CompletionItem, MarkdownString, CompletionItemKind: { Snippet: 27 },
     TextEdit: { insert: (at, inserted) => ({ at, inserted }) },
-    languages: deep({ registerCompletionItemProvider: (selector, provider, ...characters) => { providers.push({ provider, characters }); return anything(); } }),
+    languages: deep({ getDiagnostics: () => [], registerCompletionItemProvider: (selector, provider, ...characters) => { providers.push({ provider, characters }); return anything(); } }),
     workspace: deep({
       isTrusted: true, textDocuments: [document], workspaceFolders: [],
       getConfiguration: () => ({ get: (key, fallback) => key === 'compiler' ? compiler : fallback }),
@@ -205,4 +205,102 @@ test('while typing, the line is listed as the phrases write it, with the `use` l
   assert.deepEqual(await typing.provider.provideCompletionItems(one, new Position(5, 3), token, {}), []);
   const comment = { ...document, lineAt: () => ({ text: '// say the sum' }) };
   assert.deepEqual(await typing.provider.provideCompletionItems(comment, new Position(5, 14), token, {}), []);
+});
+
+test('find --json: the ranked phrases, each with its use line, comment and examples', () => {
+  const output = JSON.stringify({
+    query: 'open a file',
+    write: [{ line: 'say sum', uses: ['use lib/lists'] }],
+    parts: [{
+      part: 'open a file',
+      phrases: [{
+        phrase: 'file PATH exists', file: '/x/files.def', line: 102, use: 'use lib/files',
+        does: 'True if there is a file at PATH.', examples: [{ line: 'file "a.txt" exists', gives: 'True' }], kinds: ['given value'],
+      }],
+    }],
+  });
+  assert.deepEqual(lib.parseFindJson(output), {
+    query: 'open a file',
+    write: [{ text: 'say sum', uses: ['use lib/lists'] }],
+    phrases: [{
+      phrase: 'file PATH exists', file: '/x/files.def', line: 102, use: 'use lib/files',
+      does: 'True if there is a file at PATH.', examples: [{ line: 'file "a.txt" exists', gives: 'True' }], kinds: ['given value'],
+    }],
+  });
+  assert.equal(lib.parseFindJson('not json'), null);
+});
+
+test('Ctrl+Space on a code line lists the phrases the find index ranks for what is typed, not the whole library', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-ctrl-space-'));
+  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  const file = path.join(app, 'a.def');
+  const text = 'use lib/languages/def\nuse lib/console\n\nopen a file\nsay the sum of the numbers\n\nopen a file\n-----------\n\nsay "Hello"\n';
+  fs.writeFileSync(file, text);
+  const lines = text.split('\n');
+  const document = {
+    uri: { fsPath: file, toString: () => file, scheme: 'file' }, fileName: file, languageId: 'def-phrase', isDirty: false, version: 1, lineCount: lines.length,
+    getText: () => text, lineAt: n => ({ text: lines[n] }),
+  };
+  class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
+  class Position { constructor(line, character) { this.line = line; this.character = character; } }
+  class CompletionItem { constructor(label, kind) { this.label = label; this.kind = kind; } }
+  class MarkdownString { constructor(value = '') { this.value = value; } appendCodeblock(code) { this.value = code; return this; } }
+  class SnippetString { constructor(value = '') { this.value = value; } }
+  const anything = () => {
+    const thing = new Proxy(function () {}, { get: (t, key) => key === Symbol.iterator ? [][Symbol.iterator].bind([]) : key === 'then' ? undefined : thing, apply: () => thing, construct: () => thing });
+    return thing;
+  };
+  const deep = object => new Proxy(object, { get: (target, key) => key in target ? target[key] : anything() });
+  const providers = [];
+  const stand = deep({
+    Range, Position, CompletionItem, MarkdownString, SnippetString,
+    CompletionItemKind: { Snippet: 27, Function: 1, Keyword: 13, Operator: 24, Variable: 5, File: 16 },
+    CompletionTriggerKind: { Invoke: 0, TriggerCharacter: 1 },
+    TextEdit: { insert: (at, inserted) => ({ at, inserted }) },
+    languages: deep({ getDiagnostics: () => [], registerCompletionItemProvider: (selector, provider, ...characters) => { providers.push({ provider, characters }); return anything(); } }),
+    workspace: deep({
+      isTrusted: true, textDocuments: [document], workspaceFolders: [],
+      getConfiguration: () => ({ get: (key, fallback) => key === 'compiler' ? compiler : fallback }),
+      findFiles: async () => [],
+    }),
+    window: deep({ createOutputChannel: () => ({ appendLine: () => {} }), visibleTextEditors: [] }),
+  });
+  const original = Module.prototype.require;
+  Module.prototype.require = function (name) { return name === 'vscode' ? stand : original.apply(this, arguments); };
+  delete require.cache[require.resolve('../extension')];
+  const extension = require('../extension');
+  Module.prototype.require = original;
+  extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
+
+  const general = providers.find(p => p.characters.includes('.'));
+  const typing = providers.find(p => p.characters.includes(' '));
+  const token = { isCancellationRequested: false };
+  const ctrlSpace = { triggerKind: 0 }; // CompletionTriggerKind.Invoke
+  const items = await general.provider.provideCompletionItems(document, new Position(3, lines[3].length), token, ctrlSpace);
+  const labels = items.map(i => i.label);
+  assert.ok(labels.includes('file PATH exists'), 'the phrases that fit the typed line are offered');
+  assert.ok(!labels.includes('say VALUE') && !labels.includes('sum of NUMBERS'), 'unrelated phrases are not listed');
+  assert.ok(items.length < 20, 'not almost all of the library');
+  const fileItem = items.find(i => i.label === 'file PATH exists');
+  assert.equal(fileItem.insertText.value, 'file ${1:PATH} exists');
+  assert.equal(fileItem.filterText, 'open a file');
+  assert.deepEqual([fileItem.range.start.line, fileItem.range.start.character, fileItem.range.end.line, fileItem.range.end.character], [3, 0, 3, lines[3].length]);
+  assert.equal(fileItem.detail, 'def-phrase: files.def · adds use lib/files');
+  assert.match(fileItem.documentation.value, /True if there is a file/);
+  assert.match(fileItem.documentation.value, /file "no\/such\/file\.txt" exists/);
+  assert.match(fileItem.documentation.value, /Needs `use lib\/files`/);
+  assert.deepEqual(fileItem.additionalTextEdits, [{ at: new Position(2, 0), inserted: 'use lib/files\n' }]);
+  // the line that `find` can write is offered too, from the line suggestions provider
+  const written = await typing.provider.provideCompletionItems(document, new Position(4, lines[4].length), token, ctrlSpace);
+  assert.equal(written[0].label, 'say sum of numbers');
+  assert.equal(written[0].detail, 'def-phrase: as the phrases write it · adds use lib/lists');
+  const ranked = await general.provider.provideCompletionItems(document, new Position(4, lines[4].length), token, ctrlSpace);
+  assert.deepEqual(ranked.filter(i => i.kind === stand.CompletionItemKind.Function).map(i => i.label), ['say VALUE']);
+  assert.equal(ranked.find(i => i.label === 'say VALUE').insertText.value, 'say ${1:VALUE}');
+  // an empty line has nothing to rank: no wall of phrases
+  const empty = await general.provider.provideCompletionItems(document, new Position(5, 0), token, ctrlSpace);
+  assert.ok(empty.every(i => i.kind !== stand.CompletionItemKind.Function));
+  // a comment asks the finder nothing
+  const comment = await general.provider.provideCompletionItems(document, new Position(6, lines[6].length), token, ctrlSpace);
+  assert.deepEqual(comment, []);
 });

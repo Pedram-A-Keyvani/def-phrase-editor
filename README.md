@@ -185,6 +185,13 @@ trusted workspace; setting `def-phrase.suggestLines` turns it off. `find` ranks 
 library package's standard find index (`find.index`, written by `def-phrase index --write`), so its
 suggestions and the plan panel's closest phrases share the same vocabulary.
 
+**Ctrl+Space** on a line of code ranks the phrases to what is typed there with `def-phrase find`
+and the libraries' `find.index`: on `open a file` it offers `file PATH exists`, `text of file PATH`,
+and the other ways to work with a file, not every phrase in the libraries. Each comes with its
+places as tab stops, what it does and its examples, and adds the `use` line it needs. A line the
+finder can write as a whole is offered first; statements, variables and names after `use` are
+listed as before.
+
 ### Reading
 
 - **Hover on a phrase**: the phrase, what it does, how the compiler groups the line, and where it

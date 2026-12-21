@@ -594,6 +594,56 @@ function activate(context) {
     follow: vscode.CompletionItemKind.Operator, variable: vscode.CompletionItemKind.Variable,
     import: vscode.CompletionItemKind.File,
   };
+
+  // What `def-phrase find --json` says for a typed line, cached for both completion providers so a
+  // Ctrl+Space asks the compiler once. The indexes belong to the libraries' packages (`find.index`).
+  const finds = new Map(); // file + line typed -> { write, phrases }
+  const findFor = (document, typed) => {
+    const file = document.uri.fsPath;
+    const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+    if (!compiler) return Promise.resolve(null);
+    const key = file + '\n' + typed;
+    if (!finds.has(key)) {
+      if (finds.size > 100) finds.clear();
+      finds.set(key, run(compiler, ['find', '--json', typed, file], pathNode.dirname(file)).then(result => {
+        if (result.error && result.errors) log.appendLine(`find of ${file}: ${result.errors}`);
+        return lib.parseFindJson(result.output || '') || { write: [], phrases: [] };
+      }));
+    }
+    return finds.get(key);
+  };
+
+  // The phrases `find` ranked for the typed line, as completion snippets that bring their `use`
+  // lines. The range is the line's text, so taking one replaces what was typed with the phrase.
+  function findPhraseItems(document, position, text, located, all) {
+    const indent = /^\s*/.exec(text)[0].length;
+    const items = [], seen = new Set();
+    for (const hit of located.phrases || []) {
+      if (!hit.phrase || seen.has(hit.phrase)) continue;
+      seen.add(hit.phrase);
+      const snippet = lib.findSnippet(hit.phrase, lib.phraseDefinition(hit, all));
+      const item = new vscode.CompletionItem(snippet.label, vscode.CompletionItemKind.Function);
+      item.insertText = new vscode.SnippetString(snippet.insert);
+      item.filterText = text.slice(indent, position.character); // the finder matched it: let it stay listed
+      item.range = new vscode.Range(position.line, indent, position.line, text.length);
+      item.sortText = '\u0001' + String(items.length).padStart(3, '0');
+      const adds = hit.use && !document.getText().split('\n').some(l => l.trim() === hit.use) ? [hit.use] : [];
+      item.detail = 'def-phrase: ' + (hit.file ? pathNode.basename(hit.file) : 'phrase') + (adds.length ? ' · adds ' + adds.join(', ') : '');
+      const doc = [];
+      if (hit.does) doc.push(hit.does);
+      if (hit.kinds.length) doc.push('Takes or gives: ' + hit.kinds.join('; '));
+      for (const example of hit.examples) doc.push('`' + example.line + '`' + (example.gives ? ' → `' + example.gives + '`' : ''));
+      if (hit.use) doc.push('Needs `' + hit.use + '`.');
+      if (doc.length) item.documentation = new vscode.MarkdownString(doc.join('\n\n'));
+      if (adds.length) {
+        const at = lib.useInsertion(document.getText(), adds[0]);
+        item.additionalTextEdits = [vscode.TextEdit.insert(new vscode.Position(at.line, 0), adds[0] + at.text.slice(adds[0].length))];
+      }
+      items.push(item);
+    }
+    return items;
+  }
+
   context.subscriptions.push(vscode.languages.registerCompletionItemProvider(selector, {
     provideCompletionItems: logged('completions', async (document, position, token, completion) => {
       const all = await indexes(document);
@@ -603,7 +653,19 @@ function activate(context) {
       // in def-phrase, the extra trigger characters (for HTML and CSS) open nothing
       if (!language && completion.triggerCharacter && completion.triggerCharacter !== '.') return [];
       if (language) return embeddedCompletions(document, position, language, completion.triggerCharacter);
-      return lib.completionsAt(current, position.line, position.character, all).map(found => {
+      const invoked = completion && completion.triggerKind === vscode.CompletionTriggerKind.Invoke;
+      let found = lib.completionsAt(current, position.line, position.character, all);
+      const text = document.lineAt(position.line).text;
+      const typed = text.slice(0, position.character).trim();
+      const header = /^(\/\/|use\b|def\b|machine\b|statement\b|modifier\b|language\b|flag\b|mistake\b)/;
+      // Ctrl+Space on a line of code: the find index ranks the phrases that fit what was typed,
+      // instead of listing the whole library. An empty line has nothing to rank yet.
+      const codeLine = invoked && !header.test(typed) &&
+        !(lib.bodyLanguageAt(current, position.line) || lib.isComment(current, position.line));
+      const ranked = codeLine && typed && vscode.workspace.isTrusted ? await findFor(document, typed) : null;
+      if (codeLine) found = found.filter(item => item.kind !== 'phrase' && item.kind !== 'follow');
+      if (token && token.isCancellationRequested) return [];
+      const items = found.map(found => {
         const made = new vscode.CompletionItem(found.label, KINDS[found.kind]);
         made.insertText = new vscode.SnippetString(found.insert);
         made.filterText = found.filter;
@@ -613,13 +675,14 @@ function activate(context) {
         if (found.documentation) made.documentation = new vscode.MarkdownString(found.documentation);
         return made;
       });
+      if (ranked) items.push(...findPhraseItems(document, position, text, ranked, all));
+      return items;
     }),
   }, '.', '<', ':', '"', '/'));
 
   // The line being typed, as the phrases would write it: `def-phrase find` is given the line, and what it
   // writes is listed first (setting "def-phrase.suggestLines"). Taking one writes the line, and adds the
   // `use` lines it needs. A space asks too, so the list follows the words as they are typed.
-  const found = new Map(); // file + line text -> what the finder wrote
   context.subscriptions.push(vscode.languages.registerCompletionItemProvider(selector, {
     provideCompletionItems: logged('line suggestions', async (document, position, token, completion) => {
       if (!vscode.workspace.isTrusted || !vscode.workspace.getConfiguration('def-phrase').get('suggestLines', true)) return [];
@@ -639,13 +702,9 @@ function activate(context) {
       if (!compiler) return [];
       await new Promise(done => setTimeout(done, 150)); // a key typed meanwhile asks again
       if (token.isCancellationRequested) return [];
-      const key = file + '\n' + typed;
-      if (!found.has(key)) {
-        if (found.size > 100) found.clear();
-        found.set(key, run(compiler, ['find', typed, file], pathNode.dirname(file)).then(r => lib.parseFind(r.output || '')));
-      }
-      const lines = await found.get(key);
-      if (token.isCancellationRequested) return [];
+      const located = await findFor(document, typed);
+      if (token.isCancellationRequested || !located) return [];
+      const lines = located.write || [];
       const indent = /^\s*/.exec(text)[0];
       const start = indent.length;
       return lib.lineCompletions(lines, typed).map((suggestion, n) => {

@@ -277,10 +277,10 @@ function indexText(file, text, languages = languageNames([text])) {
       const made = family ? family.items.map(item => family.names.reduce((text, name, n) =>
         text.replace(new RegExp('(?<![\\w])' + name + '(?![\\w])', 'g'), () => item[n] || name), rest))
         : [rest];
-      const texts = made.map(text => numbered(text, parsed.literal));
+      const texts = made.map(text => ({ readable: text.trim(), pattern: numbered(text, parsed.literal).trim() }));
       for (const t of texts) {
-        const pattern = compile(readableToRegex(t.trim(), argumentName));
-        if (pattern) defs.push({ file, line: number, text: line.trim(), pattern: t.trim(), argumentName, group, flags, language, ...pattern });
+        const pattern = compile(readableToRegex(t.pattern, argumentName));
+        if (pattern) defs.push({ file, line: number, text: line.trim(), pattern: t.pattern, readable: t.readable, argumentName, group, flags, language, ...pattern });
       }
       return;
     }
@@ -1883,6 +1883,69 @@ function parseFind(output) {
   return lines;
 }
 
+// What `def-phrase find --json` says: { query, write: [{ text, uses }], phrases: [...] }, with the
+// phrases ranked by the libraries' find indexes, each with its `use` line, comment and examples.
+// null when the output is not a find result.
+function parseFindJson(output) {
+  let json;
+  try { json = JSON.parse(output); } catch { return null; }
+  if (!json || !Array.isArray(json.write) || !Array.isArray(json.parts)) return null;
+  const phrases = [];
+  for (const part of json.parts) for (const phrase of part.phrases || []) phrases.push({
+    phrase: phrase.phrase || '',
+    file: phrase.file || '',
+    line: phrase.line,
+    use: phrase.use || '',
+    does: phrase.does || '',
+    examples: phrase.examples || [],
+    kinds: phrase.kinds || [],
+  });
+  return {
+    query: json.query || '',
+    write: json.write.map(line => ({ text: line.line || '', uses: line.uses || [] })),
+    phrases,
+  };
+}
+
+// The def of a phrase that `find --json` returned: by its file and line, else a def of the same
+// readable phrase. null when the editor has no index of that package.
+function phraseDefinition(hit, indexes) {
+  const line = Number.isInteger(hit.line) ? hit.line - 1 : -1;
+  const matches = [];
+  for (const index of indexes) for (const def of index.defs) {
+    if (def.readable !== hit.phrase) continue;
+    if (hit.file && path.resolve(def.file) === path.resolve(hit.file) && def.line === line) return def;
+    if (hit.file && path.basename(def.file) === path.basename(hit.file) && def.line === line) matches.unshift(def);
+    else matches.push(def);
+  }
+  return matches[0] || null;
+}
+
+// A find result's phrase as a completion snippet, with its places as tab stops, named as the
+// package names them (`text of file PATH` -> `text of file ${1:PATH}`), and the fixed words to
+// match a typed prefix against.
+function findSnippet(phrase, def) {
+  const label = phrase.trim().replace(/\s+/g, ' ');
+  const words = label.split(' ');
+  if (def && def.pattern) {
+    const pattern = def.pattern.trim().split(/\s+/);
+    if (pattern.length === words.length) {
+      const argument = new RegExp('^"?' + escapeRegex(def.argumentName || 'A') + '\\d+"?$');
+      const fixed = [];
+      let stop = 0;
+      const insert = pattern.map((word, i) => {
+        if (!argument.test(word)) { fixed.push(words[i]); return snippetText(words[i]); }
+        const name = words[i].replace(/^"(.*)"$/, '$1');
+        const slot = '${' + (++stop) + ':' + snippetText(name) + '}';
+        return word.startsWith('"') ? '"' + slot + '"' : slot;
+      }).join(' ');
+      return { label, insert, filter: fixed.join(' ').trim(), leading: argument.test(pattern[0]) };
+    }
+    return { ...defSnippet(def), label };
+  }
+  return { label, insert: words.map(snippetText).join(' '), filter: label, leading: false };
+}
+
 // ---- writing from a plan: `def-phrase plan --json` writes each step of a plan in plain words as lines,
 // and the plan panel shows them a step at a time, to change, check and write into the file
 
@@ -2633,7 +2696,7 @@ function joinedSpans(spans, line) {
 module.exports = {
   skillsIn, addSkills, joinedSpans, tidyComment,
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, phraseOfCall, partBodyPrompt, wordLineProblem, withPart, wordFromReply, withWord, defPlace,
+  missingPackages, parseFind, parseFindJson, phraseDefinition, findSnippet, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, phraseOfCall, partBodyPrompt, wordLineProblem, withPart, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, withRewrites, useInsertion,
