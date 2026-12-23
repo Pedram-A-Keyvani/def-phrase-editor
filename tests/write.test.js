@@ -593,6 +593,22 @@ test('a finder line that does not read (delta is object) is no match: the meanin
   }
 });
 
+test('meaning fallback keeps the typed prefix for another wording: an empty collection offers an empty table', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const text = 'use lib/languages/def\nuse lib/console\n\ngamma is an empty collection\n';
+  const editor = openMeaningEditor({ text, reply: async () => '```text\nan empty table\n```' });
+  const line = editor.lines.indexOf('gamma is an empty collection');
+  const token = { isCancellationRequested: false };
+  const ctrlSpace = { triggerKind: 0 };
+  const position = new editor.Position(line, editor.lines[line].length);
+  const items = await editor.general.provider.provideCompletionItems(editor.document, position, token, ctrlSpace);
+  const item = items.find(i => i.label === 'an empty table');
+  assert.ok(item);
+  assert.deepEqual([item.range.start.character, item.range.end.character], [9, editor.lines[line].length]);
+  assert.equal(item.detail, 'def-phrase: phrases.def · adds use lib/phrases, use lib/forms');
+  const accepted = editor.lines[line].slice(0, 9) + item.insertText.value;
+  assert.equal(accepted, 'gamma is an empty table');
+});
+
 test('model picks are checked: invented and misleading phrases never show, and missing/failing models leave find use', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
   const text = 'use lib/languages/def\nuse lib/console\n\nbeta is {}\nbeta is an empty object\n\nopen a file\n';
   const invalid = openMeaningEditor({ text, reply: async () => '```text\nVALUE is empty\na made up phrase\n```' });

@@ -40,6 +40,16 @@ test('a phrase taken for a step: its words to fill in, and the `use` it needs', 
   assert.equal(taken.text, 'remove ITEM from LIST');
   assert.deepEqual(taken.uses, ['use lib/lists']);
   assert.equal(taken.found, true);
+  // a phrase found by meaning carries the whole line for the step and every `use` line it reads with
+  const unsaid = { ...steps[1], define: 'beta is an empty object', describe: 'describe how you want to beta is an empty object', guess: '"beta" is empty', left: ['object'], said: 'no phrase says this yet' };
+  const meant = lib.withPhrase(unsaid, { phrase: 'an empty table', use: 'use lib/phrases', line: 'beta is an empty table', uses: ['use lib/phrases', 'use lib/forms'] });
+  assert.equal(meant.text, 'beta is an empty table');
+  assert.deepEqual(meant.uses, ['use lib/phrases', 'use lib/forms']);
+  assert.equal(meant.define, '');
+  assert.equal(meant.describe, '');
+  assert.equal(meant.guess, '');
+  assert.deepEqual(meant.left, []);
+  assert.equal(lib.planDraft([meant]).uses.includes('use lib/forms'), true);
 });
 
 test('the draft: the lines of each step under its depth, a step no phrase says as a comment, and the `use` lines', () => {
@@ -162,6 +172,104 @@ test('Write from a plan: the selected plan is written a step at a time, checked,
   assert.equal(text, 'use lib/languages/def\nuse lib/console\nuse lib/forms\nuse lib/math\n\nask for height\nask for weight\nbmi is weight / height squared\nsay bmi rounded to 1 place\nsay "done"\n');
   assert.deepEqual(fs.readdirSync(app).sort(), ['a.def', 'package.txt'], 'the tried files are gone');
   assert.deepEqual(logged.filter(line => /plan panel/.test(line)), [], 'nothing failed');
+});
+
+test('a plan step with no phrase gets installed phrases by meaning, checked with the compiler and its `use` lines', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-plan-meaning-'));
+  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  const file = path.join(app, 'a.def');
+  let text = 'use lib/languages/def\nuse lib/console\n\nbeta is an empty object\ngamma is an empty collection\n-------------------------------------\n';
+  fs.writeFileSync(file, text);
+  const lines = () => text.split('\n');
+  const uri = { fsPath: file, toString: () => file, scheme: 'file' };
+  const document = {
+    uri, languageId: 'def-phrase', isDirty: false, get lineCount() { return lines().length; },
+    getText: range => range ? lines().slice(range.start.line, range.end.line).join('\n') + (range.end.character === 0 ? '\n' : '') : text,
+    lineAt: n => ({ text: lines()[n] }),
+  };
+  class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
+  class Position { constructor(line, character) { this.line = line; this.character = character; } }
+  class Selection { constructor(start, end) { this.start = start; this.end = end; } }
+  const posted = [], asked = [];
+  let receive, suggestByMeaning = false;
+  const panel = {
+    webview: {
+      cspSource: 'vscode-resource:', set html(page) {}, get html() { return ''; },
+      postMessage: async message => { posted.push(message); return true; },
+      onDidReceiveMessage: handler => { receive = handler; },
+    },
+    onDidDispose: () => {}, reveal: () => {},
+  };
+  const model = {
+    name: 'Stand-in',
+    sendRequest: async messages => {
+      const prompt = messages.at(-1);
+      asked.push(prompt);
+      const answer = /# Line\ngamma is an empty collection/.test(prompt) ? '```text\nan empty list\n```' : '```text\nan empty table\n```';
+      return { text: (async function* () { yield answer; })() };
+    },
+  };
+  class CancellationTokenSource { constructor() { this.token = { isCancellationRequested: false }; } }
+  const anything = () => {
+    const thing = new Proxy(function () {}, { get: (t, key) => key === Symbol.iterator ? [][Symbol.iterator].bind([]) : key === 'then' ? undefined : thing, apply: () => thing, construct: () => thing });
+    return thing;
+  };
+  const deep = object => new Proxy(object, { get: (target, key) => key in target ? target[key] : anything() });
+  const commands = {};
+  const stand = deep({
+    Range, Position, Selection, ViewColumn: { One: 1, Beside: -2 }, WorkspaceEdit, CancellationTokenSource,
+    LanguageModelChatMessage: { User: text => text, Assistant: text => text },
+    lm: deep({ selectChatModels: async () => [model] }),
+    commands: deep({ registerCommand: (name, run) => { commands[name] = run; return anything(); } }),
+    window: deep({
+      activeTextEditor: { document, selection: { start: { line: 3, character: 0 }, end: { line: 6, character: 0 }, isEmpty: false } },
+      createWebviewPanel: () => panel,
+      showTextDocument: async () => ({ revealRange: () => {} }),
+      showInformationMessage: async message => { throw new Error(message); },
+      showErrorMessage: async message => { throw new Error(message); },
+      createOutputChannel: () => ({ appendLine: () => {} }),
+    }),
+    workspace: deep({
+      isTrusted: true, textDocuments: [document], workspaceFolders: [],
+      getConfiguration: () => ({ get: (key, fallback) => key === 'compiler' ? compiler : key === 'suggestByMeaning' ? suggestByMeaning : key === 'checkForUpdates' ? false : fallback }),
+      findFiles: async () => [], openTextDocument: async () => document,
+      applyEdit: async edit => { text = edit.applied(text); return true; },
+    }),
+  });
+  const original = Module.prototype.require;
+  Module.prototype.require = function (name) { return name === 'vscode' ? stand : original.apply(this, arguments); };
+  delete require.cache[require.resolve('../extension')];
+  const extension = require('../extension');
+  Module.prototype.require = original;
+  extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
+
+  await commands['def-phrase.writeFromPlan']();
+  await receive({ suggest: 'beta is an empty object\ngamma is an empty collection' });
+  const plain = posted.pop().steps;
+  assert.equal(asked.length, 0, 'with the setting off no model is asked');
+  assert.ok(plain.every(step => !step.phrases.some(p => p.line)), 'deterministic plan stays as it was');
+
+  suggestByMeaning = true;
+  await receive({ suggest: 'beta is an empty object\ngamma is an empty collection' });
+  const enriched = posted.pop().steps;
+  assert.equal(asked.length, 2, 'each step no phrase says is asked once');
+  assert.match(asked[0], /# Line\nbeta is an empty object/);
+  assert.match(asked[0], /- an empty table — use lib\/phrases/);
+  assert.match(asked[1], /# Line\ngamma is an empty collection/);
+  assert.match(asked[1], /- an empty list — use lib\/phrases/);
+  const table = enriched[0].phrases.find(p => p.phrase === 'an empty table');
+  const list = enriched[1].phrases.find(p => p.phrase === 'an empty list');
+  assert.ok(table && list, 'only the picked installed phrases are added');
+  assert.equal(table.line, 'beta is an empty table');
+  assert.equal(list.line, 'gamma is an empty list');
+  for (const pick of [table, list]) for (const use of ['use lib/phrases', 'use lib/forms']) assert.ok(pick.uses.includes(use), `the whole line needs ${use}`);
+
+  await receive({ take: { step: enriched[0], phrase: table }, at: 0 });
+  const taken = posted.pop().taken;
+  assert.equal(taken.text, 'beta is an empty table');
+  assert.deepEqual([...taken.uses].sort(), ['use lib/forms', 'use lib/phrases']);
+  assert.equal(taken.define, '');
+  assert.equal(lib.planDraft([taken]).uses.includes('use lib/forms'), true);
 });
 
 test('the plan at the cursor: the comment it is on, or just above it; not the comment over a word', () => {

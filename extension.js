@@ -2029,6 +2029,55 @@ async function planOn(compiler, file, asked) {
   }
 }
 
+// When a plan step has no line that reads, ask the model for installed phrases that mean the
+// step, and keep only lines the compiler reads in this file with the `use` lines they need.
+// The picks join the step's phrases to take: `withPhrase` writes their whole line for the step.
+async function meaningPlanSteps(target, steps, open) {
+  if (!vscode.workspace.isTrusted || !vscode.workspace.getConfiguration('def-phrase').get('suggestByMeaning', false)) return steps;
+  if (!steps || !steps.length) return steps;
+  const models = await copilotModels();
+  if (!models.length) return steps;
+  const checked = await checkPlan(target.compiler, target, steps, false);
+  const need = steps.map((step, i) => checked.statuses[i] !== null);
+  if (!need.some(Boolean)) return steps;
+  const document = open || await vscode.workspace.openTextDocument(target.uri);
+  const all = await indexes(document);
+  const candidates = lib.findCandidates(target.uri.fsPath, all);
+  if (!candidates.length) return steps;
+  const token = new vscode.CancellationTokenSource().token;
+  const out = steps.map(step => ({ ...step }));
+  for (let i = 0; i < out.length; i++) {
+    if (!need[i] || token.isCancellationRequested) continue;
+    const step = out[i];
+    let reply;
+    try {
+      reply = await askModel(models[0], lib.phrasePickPrompt({ typed: step.step, candidates }), token);
+    } catch (error) {
+      log.appendLine(`the language model (finding phrases for a plan): ${error && error.message || error}`);
+      continue;
+    }
+    if (token.isCancellationRequested) break;
+    const picked = lib.phrasesFromReply(reply, candidates, step.step);
+    if (!picked.length) continue;
+    const indent = target.indent + ' '.repeat(4 * (step.depth || 0));
+    const have = new Set((step.phrases || []).map(p => String(p.phrase || '').trim().replace(/\s+/g, ' ').toLowerCase()));
+    const added = [];
+    for (const hit of picked) {
+      if (added.length >= 5) break;
+      const def = lib.phraseDefinition(hit, all);
+      const line = lib.lineWithPhrase(step.step, hit.phrase, def);
+      if (!line.trim()) continue;
+      const read = await withNeededUses(target.compiler, document, target.from, target.to, [line], indent, hit.use ? [hit.use] : [], token);
+      if (!read || read.error) continue;
+      const key = hit.phrase.trim().replace(/\s+/g, ' ').toLowerCase();
+      if (have.has(key) || added.some(p => p.phrase.toLowerCase() === key)) continue;
+      added.push({ ...hit, line, uses: read.uses });
+    }
+    if (added.length) out[i] = { ...step, phrases: [...added, ...(step.phrases || [])] };
+  }
+  return out;
+}
+
 // A plan written as comments, written as lines in its place: ARGS { uri, from, to, indent }
 async function writePlanBlock(args) {
   const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(args.uri));
@@ -2113,7 +2162,12 @@ async function writeFromPlan(args) {
       }
       const { output, errors } = await run(target.compiler, ['plan', '--json', message.suggest, at], pathNode.dirname(at));
       const steps = lib.parsePlan(output || '');
-      if (steps) return post({ steps });
+      if (steps) {
+        let offered = steps;
+        try { offered = await meaningPlanSteps(target, steps, open); }
+        catch (error) { log.appendLine(`the plan's phrases by meaning: ${error && error.message || error}`); }
+        return post({ steps: offered });
+      }
       const said = `${errors || ''}${output || ''}`.trim();
       return post({ error: /no command `def-phrase plan`/.test(said)
         ? 'This library has no `def-phrase plan`: it came with def-phrase-lib v0.18.0. Change the app\'s package.txt to need it, then install.'

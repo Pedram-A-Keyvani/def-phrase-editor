@@ -49,8 +49,10 @@ line is written already, `find` with it says whether it reads as it is, and offe
 
 drafts the whole plan at once, a step a sentence, and leaves a step no phrase says as a comment.
 When the person gives only a plan, start here: `def-phrase plan --json "PLAN" FILE` gives each
-step with its `found` lines and the phrases closest to it. A step with `found: false` has no line
-yet: make a new word for it with the new-word skill.
+step with its `found` lines and the phrases closest to it. A step with `found: false` has no drafted
+line yet: read its `phrases` list and try the step from an existing phrase (in the editor, the plan
+panel also adds installed phrases by meaning when `def-phrase.suggestByMeaning` is on); make a new
+word with the new-word skill only when no defined phrase says it.
 
 A line `find` or `plan` writes is a guide, not proof that the phrases mean the step. Check it with
 `def-phrase problems FILE`; if it does not read, or leaves out a word with no phrase to explain it

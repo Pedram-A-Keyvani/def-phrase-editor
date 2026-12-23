@@ -2,7 +2,7 @@
   "name": "def-phrase",
   "displayName": "def-phrase",
   "description": "The def-phrase language: edit .def programs and TOML configuration, with IntelliSense for library and settings files",
-  "version": "0.99.48",
+  "version": "0.99.49",
   "publisher": "def-phrase",
   "license": "MIT",
   "engines": {
@@ -388,7 +388,7 @@
         "def-phrase.suggestByMeaning": {
           "type": "boolean",
           "default": false,
-          "description": "When Ctrl+Space finds no phrase by its words, ask GitHub Copilot to pick the existing phrase that means the line, from the installed packages' phrases only. No invented phrases are shown; needs a signed-in Copilot and a trusted workspace.",
+          "description": "When Ctrl+Space finds no phrase by its words, or a plan step has no phrase, ask GitHub Copilot to pick the existing phrase that means it, from the installed packages' phrases only. No invented phrases are shown; needs a signed-in Copilot and a trusted workspace.",
           "keywords": [
             "def-phrase",
             "meaning",

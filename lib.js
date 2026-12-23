@@ -2214,8 +2214,12 @@ function describedLines(output) {
 }
 
 // A phrase taken for a step: its words, places in capitals to fill, and the `use` line it needs.
+// A phrase found by meaning also has its whole `line` for the step, and `uses` that make it read.
 function withPhrase(step, phrase) {
-  return { ...step, text: phrase.phrase, uses: phrase.use ? [phrase.use] : [], found: true, use: true };
+  const uses = Array.isArray(phrase.uses) ? phrase.uses : phrase.use ? [phrase.use] : [];
+  const out = { ...step, text: phrase.line || phrase.phrase, uses, found: true, use: true };
+  if (phrase.line) Object.assign(out, { guess: '', left: [], said: '', define: '', describe: '', literal: '', lineFor: '', lineUses: [] });
+  return out;
 }
 
 // The lines STEPS make, each under its depth: its lines, which say what they do (and the step as a comment

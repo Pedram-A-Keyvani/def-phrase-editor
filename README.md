@@ -197,8 +197,11 @@ only `an empty object`, keeping `beta is ` before it. A finder line that does no
 can offer the defined phrase that does (`an empty table`, with the `use` lines the whole line needs).
 Picks are checked against the installed phrases and the compiler, cached per query, and a newer
 keystroke cancels the request. Without Copilot or when the setting is off, Ctrl+Space is the same
-deterministic `find` result. A line the finder can write as a whole is offered first; statements,
-variables and names after `use` are listed as before.
+deterministic `find` result. A plan step that has no phrase, or whose drafted line does not read,
+also asks the model for installed phrases when the setting is on: each picked line is checked with
+the compiler and its `use` lines, and shown in the plan panel to take before making a new word. A
+line the finder can write as a whole is offered first; statements, variables and names after `use`
+are listed as before.
 
 ### Reading
 

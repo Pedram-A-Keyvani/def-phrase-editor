@@ -73,7 +73,7 @@ $('plan').value = state.plan || '';
 
 const statusOf = (step, i) => {
   if (!step.use) return { kind: 'off', text: 'left out' };
-  if (!step.text.trim() && step.define && step.describe) return { kind: 'none', text: 'a new word: def ' + step.define + ', its body to describe there, then Ctrl+Space on it' };
+  if (!step.text.trim() && step.define && step.describe) return { kind: 'none', text: (step.phrases.some(p => p.line) ? 'an existing phrase below may say it; or a new word: def ' : 'a new word: def ') + step.define + ', its body to describe there, then Ctrl+Space on it' };
   if (step.whole && step.text === step.skeleton) return { kind: 'none', text: state.statuses[i] === null ? 'to describe in its body, then Ctrl+Space there; the program reads with the body below' : state.statuses[i] === undefined ? 'checking…' : '⚠ ' + state.statuses[i] };
   if (!step.text.trim()) return { kind: 'none', text: 'no phrase says this yet' };
   const status = state.statuses[i];
@@ -86,6 +86,7 @@ const phraseHtml = (phrase, i, p) => {
   return '<div class="phrase"><div class="top"><code>' + html(phrase.phrase) + '</code>'
     + '<span class="use">' + (phrase.use ? html(phrase.use) : '') + '</span>'
     + '<button data-take="' + i + ':' + p + '">Use this</button></div>'
+    + (phrase.line && phrase.line !== phrase.phrase ? '<div class="does">Writes: <code>' + html(phrase.line) + '</code></div>' : '')
     + (phrase.does ? '<div class="does">' + html(phrase.does) + '</div>' : '')
     + (example ? '<div class="example">e.g. <code>' + html(example.line) + '</code>' + (example.gives ? ' → ' + html(example.gives) : '') + '</div>' : '')
     + '</div>';
