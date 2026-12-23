@@ -192,10 +192,13 @@ places as tab stops, what it does and its examples, and the `use` line it needs 
 When `find` has no phrase by the words typed (for example `beta is an empty object`), setting
 `def-phrase.suggestByMeaning` (off by default) lets Ctrl+Space ask the signed-in Copilot model to
 pick from the installed phrases by meaning: it may pick `an empty table`, and taking it replaces
-only `an empty object`, keeping `beta is ` before it. Picks are checked against the installed
-phrases, cached per query, and a newer keystroke cancels the request. Without Copilot or when the
-setting is off, Ctrl+Space is the same deterministic `find` result. A line the finder can write as
-a whole is offered first; statements, variables and names after `use` are listed as before.
+only `an empty object`, keeping `beta is ` before it. A finder line that does not read in the file
+(such as `delta is object` for `delta is an object`) counts as no match too, so the model fallback
+can offer the defined phrase that does (`an empty table`, with the `use` lines the whole line needs).
+Picks are checked against the installed phrases and the compiler, cached per query, and a newer
+keystroke cancels the request. Without Copilot or when the setting is off, Ctrl+Space is the same
+deterministic `find` result. A line the finder can write as a whole is offered first; statements,
+variables and names after `use` are listed as before.
 
 ### Reading
 
@@ -279,8 +282,9 @@ a whole is offered first; statements, variables and names after `use` are listed
   the open folder, in `.github/skills` for Copilot's agent mode and in `.claude/skills` for Claude
   Code. An agent loads a skill when its task fits it:
   - `write-def-phrase`: writing or changing a program. It reads the language with
-    `def-phrase index --models`, finds each step's phrase with `find` and `plan`, leaves what it
-    cannot write as a comment, then checks with `problems` and `run`.
+    `def-phrase index --models`, starts from the plan with `plan --json`, finds each step's phrase
+    with `find`, checks that the line reads, makes a new word for a step no defined phrase says
+    (see `new-word`), then checks with `problems` and `run`.
   - `new-word`: a `def` with its comment, example and body, for a step no phrase says.
   - `fix-problems`: what `problems --json` says, fixed one problem at a time.
 

@@ -48,6 +48,15 @@ line is written already, `find` with it says whether it reads as it is, and offe
     def-phrase plan "PLAN" FILE
 
 drafts the whole plan at once, a step a sentence, and leaves a step no phrase says as a comment.
+When the person gives only a plan, start here: `def-phrase plan --json "PLAN" FILE` gives each
+step with its `found` lines and the phrases closest to it. A step with `found: false` has no line
+yet: make a new word for it with the new-word skill.
+
+A line `find` or `plan` writes is a guide, not proof that the phrases mean the step. Check it with
+`def-phrase problems FILE`; if it does not read, or leaves out a word with no phrase to explain it
+(such as `delta is object` for `delta is an object`), do not keep it. Read the `phrases` list or
+run `find` again with other words from the step; if no defined phrase says it, make a new word with
+the new-word skill rather than inventing a phrase or a word.
 
 ## 4. Write
 

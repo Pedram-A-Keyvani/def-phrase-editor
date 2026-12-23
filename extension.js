@@ -667,38 +667,67 @@ function activate(context) {
     return entry.promise;
   };
 
+  // One phrase as a completion snippet that brings the `use` lines it needs (EXTRA_USES, for the
+  // rest of the line, besides the phrase's own). The range is the phrase's place in the line.
+  function phraseItem(document, position, text, hit, all, partial, extraUses, order) {
+    const indent = /^\s*/.exec(text)[0].length;
+    const def = lib.phraseDefinition(hit, all);
+    const snippet = lib.findSnippet(hit.phrase, def);
+    const place = partial ? lib.phrasePlacement(text, position.character, hit.phrase, def) : null;
+    const start = place ? place.start : indent;
+    const end = place ? place.end : text.length;
+    const item = new vscode.CompletionItem(snippet.label, vscode.CompletionItemKind.Function);
+    item.insertText = new vscode.SnippetString(snippet.insert);
+    item.filterText = text.slice(start, position.character); // the finder matched it: let it stay listed
+    item.range = new vscode.Range(position.line, start, position.line, end);
+    item.sortText = '\u0001' + String(order).padStart(3, '0');
+    const needed = [...new Set([...(hit.use ? [hit.use] : []), ...(extraUses || [])].filter(Boolean))];
+    const adds = needed.filter(use => !document.getText().split('\n').some(l => l.trim() === use));
+    item.detail = 'def-phrase: ' + (hit.file ? pathNode.basename(hit.file) : 'phrase') + (adds.length ? ' · adds ' + adds.join(', ') : '');
+    const doc = [];
+    if (hit.does) doc.push(hit.does);
+    if (hit.kinds.length) doc.push('Takes or gives: ' + hit.kinds.join('; '));
+    for (const example of hit.examples) doc.push('`' + example.line + '`' + (example.gives ? ' → `' + example.gives + '`' : ''));
+    for (const use of needed) doc.push('Needs `' + use + '`.');
+    if (doc.length) item.documentation = new vscode.MarkdownString(doc.join('\n\n'));
+    if (adds.length) {
+      const at = lib.useInsertion(document.getText(), adds[0]);
+      item.additionalTextEdits = [vscode.TextEdit.insert(new vscode.Position(at.line, 0), adds.join('\n') + at.text.slice(adds[0].length))];
+    }
+    return item;
+  }
+
   // The phrases `find` ranked for the typed line, as completion snippets that bring their `use`
   // lines. The range is the line's text, so taking one replaces what was typed with the phrase;
   // a phrase picked by meaning replaces only the part from its first word already typed.
   function findPhraseItems(document, position, text, located, all, partial = false) {
-    const indent = /^\s*/.exec(text)[0].length;
     const items = [], seen = new Set();
     for (const hit of located.phrases || []) {
       if (!hit.phrase || seen.has(hit.phrase)) continue;
       seen.add(hit.phrase);
+      items.push(phraseItem(document, position, text, hit, all, partial, [], items.length));
+    }
+    return items;
+  }
+
+  // Phrases picked by meaning as completions only when the rewritten line reads: any `use` lines the
+  // whole line needs besides the phrase's own are found by the compiler and added with it.
+  async function meaningPhraseItems(document, position, text, hits, all, token) {
+    const file = document.uri.fsPath;
+    const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+    const indent = /^\s*/.exec(text)[0];
+    const items = [];
+    for (const hit of hits) {
+      if (token && token.isCancellationRequested) return [];
       const def = lib.phraseDefinition(hit, all);
-      const snippet = lib.findSnippet(hit.phrase, def);
-      const place = partial ? lib.phrasePlacement(text, position.character, hit.phrase, def) : null;
-      const start = place ? place.start : indent;
-      const end = place ? place.end : text.length;
-      const item = new vscode.CompletionItem(snippet.label, vscode.CompletionItemKind.Function);
-      item.insertText = new vscode.SnippetString(snippet.insert);
-      item.filterText = text.slice(start, position.character); // the finder matched it: let it stay listed
-      item.range = new vscode.Range(position.line, start, position.line, end);
-      item.sortText = '\u0001' + String(items.length).padStart(3, '0');
-      const adds = hit.use && !document.getText().split('\n').some(l => l.trim() === hit.use) ? [hit.use] : [];
-      item.detail = 'def-phrase: ' + (hit.file ? pathNode.basename(hit.file) : 'phrase') + (adds.length ? ' · adds ' + adds.join(', ') : '');
-      const doc = [];
-      if (hit.does) doc.push(hit.does);
-      if (hit.kinds.length) doc.push('Takes or gives: ' + hit.kinds.join('; '));
-      for (const example of hit.examples) doc.push('`' + example.line + '`' + (example.gives ? ' → `' + example.gives + '`' : ''));
-      if (hit.use) doc.push('Needs `' + hit.use + '`.');
-      if (doc.length) item.documentation = new vscode.MarkdownString(doc.join('\n\n'));
-      if (adds.length) {
-        const at = lib.useInsertion(document.getText(), adds[0]);
-        item.additionalTextEdits = [vscode.TextEdit.insert(new vscode.Position(at.line, 0), adds[0] + at.text.slice(adds[0].length))];
+      const line = lib.lineWithPhrase(text, hit.phrase, def);
+      let extraUses = [];
+      if (compiler) {
+        const read = await withNeededUses(compiler, document, position.line, position.line + 1, [line.slice(indent.length)], indent, hit.use ? [hit.use] : [], token);
+        if (!read || read.error) continue; // it does not read in this file: not a fit
+        extraUses = read.uses.filter(use => use !== hit.use);
       }
-      items.push(item);
+      items.push(phraseItem(document, position, text, hit, all, true, extraUses, items.length));
     }
     return items;
   }
@@ -723,12 +752,25 @@ function activate(context) {
         !(lib.bodyLanguageAt(current, position.line) || lib.isComment(current, position.line));
       const ranked = codeLine && typed && vscode.workspace.isTrusted ? await findFor(document, typed) : null;
       if (codeLine) found = found.filter(item => item.kind !== 'phrase' && item.kind !== 'follow');
-      const foundLine = ranked && lib.usableFindLines(typed, ranked.write || []).length;
+      // a line `find` wrote is a good match only when it reads in this file (a form that leaves a
+      // name unset, like `delta is object`, is no match: the meaning fallback may pick a real phrase)
+      const foundLines = ranked ? lib.usableFindLines(typed, ranked.write || []) : [];
+      let foundLine = [];
+      if (foundLines.length) {
+        const compiler = lib.compilerFor(document.uri.fsPath, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+        if (!compiler) foundLine = foundLines;
+        else {
+          const indent = /^\s*/.exec(text)[0];
+          const read = await withNeededUses(compiler, document, position.line, position.line + 1,
+            foundLines.map(f => f.text), indent, foundLines.flatMap(f => f.uses || []), token);
+          if (read && !read.error) foundLine = foundLines.map(f => ({ ...f, uses: read.uses }));
+        }
+      }
       let picked = [];
-      if (codeLine && typed && !foundLine && !(ranked && ranked.phrases && ranked.phrases.length)) {
+      if (codeLine && typed && !foundLine.length && !(ranked && ranked.phrases && ranked.phrases.length)) {
         const hits = await phraseMeaning(document, typed, token, all);
         if (token && token.isCancellationRequested) return [];
-        picked = findPhraseItems(document, position, text, { phrases: hits }, all, true);
+        picked = await meaningPhraseItems(document, position, text, hits, all, token);
       }
       if (token && token.isCancellationRequested) return [];
       const items = found.map(found => {
@@ -772,16 +814,32 @@ function activate(context) {
       if (token.isCancellationRequested) return [];
       const located = await findFor(document, typed);
       if (token.isCancellationRequested || !located) return [];
-      const lines = lib.usableFindLines(typed, located.write || []);
-      if (invoked && !lines.length && !(located.phrases || []).length) {
-        const hits = await phraseMeaning(document, typed, token, all);
-        if (token.isCancellationRequested) return [];
-        for (const hit of hits) {
-          const def = lib.phraseDefinition(hit, all);
-          lines.push({ text: lib.lineWithPhrase(typed, hit.phrase, def), uses: hit.use ? [hit.use] : [] });
+      const found = lib.usableFindLines(typed, located.write || []);
+      const indent = /^\s*/.exec(text)[0];
+      let lines = [];
+      let foundReads = false;
+      if (found.length) {
+        const read = await withNeededUses(compiler, document, position.line, position.line + 1,
+          found.map(f => f.text), indent, found.flatMap(f => f.uses || []), token);
+        if (read && !read.error) {
+          foundReads = true;
+          lines = found.map(f => ({ ...f, uses: [...new Set([...(f.uses || []), ...read.uses])] }));
         }
       }
-      const indent = /^\s*/.exec(text)[0];
+      if (token.isCancellationRequested) return [];
+      if (invoked && !foundReads && !(located.phrases || []).length) {
+        const hits = await phraseMeaning(document, typed, token, all);
+        if (token.isCancellationRequested) return [];
+        const picked = [];
+        for (const hit of hits) {
+          const def = lib.phraseDefinition(hit, all);
+          const line = lib.lineWithPhrase(typed, hit.phrase, def);
+          const read = await withNeededUses(compiler, document, position.line, position.line + 1, [line], indent, hit.use ? [hit.use] : [], token);
+          if (!read || read.error) continue;
+          picked.push({ text: line, uses: read.uses });
+        }
+        lines = picked; // only phrases that read replace the finder's line
+      }
       const start = indent.length;
       return lib.lineCompletions(lines, typed).map((suggestion, n) => {
         const item = new vscode.CompletionItem(suggestion.label, vscode.CompletionItemKind.Snippet);
@@ -1231,24 +1289,67 @@ vscode.postMessage({});
 const run = (compiler, args, cwd) => new Promise(done =>
   childProcess.execFile(compiler, args, { cwd, timeout: 30000, maxBuffer: 8e6 }, (error, output, errors) => done({ error, output, errors })));
 
+let trialNumber = 0; // a fresh trial file for each compiler check, so checks running at once do not share one
+
 // Whether LINES read in place of lines from..to of the document: the file with them is checked by the
 // compiler beside it (so it finds the same packages). null when they read, else what it said.
 async function tryLines(compiler, document, from, to, lines, indent, uses) {
   const file = document.uri.fsPath, folder = pathNode.dirname(file);
   const made = lib.withLines(document.getText(), from, to, lines, indent, uses);
-  const trial = pathNode.join(folder, `.${pathNode.basename(file, '.def')}-try-${process.pid}.def`);
+  const trial = pathNode.join(folder, `.${pathNode.basename(file, '.def')}-try-${process.pid}-${++trialNumber}.def`);
   fsNode.writeFileSync(trial, made.text);
   try {
     const { error, output } = await run(compiler, ['problems', '--json', trial], folder);
-    if (!error) return { made, error: null };
+    if (!error) return { made, error: null, fixes: [] };
     const problem = lib.parseProblems(output);
-    if (!problem) return { made, error: 'the compiler could not check it' };
+    if (!problem) return { made, error: 'the compiler could not check it', fixes: [] };
     // an error after the new lines is not theirs: they read
-    if (problem.line >= made.first + made.count) return { made, error: null };
-    return { made, error: problem.message };
+    if (problem.line >= made.first + made.count) return { made, error: null, fixes: [] };
+    return { made, error: problem.message, fixes: problem.fixes || [] };
   } finally {
     try { fsNode.unlinkSync(trial); } catch { /* gone already */ }
   }
+}
+
+// LINES read in place when unrelated lines above them do not: the lines above that the compiler stops
+// on are blanked in the trial, so a completion on a later line still gets checked while editing.
+async function readingLines(compiler, document, from, to, lines, indent, uses, token) {
+  const file = document.uri.fsPath, folder = pathNode.dirname(file);
+  const made = lib.withLines(document.getText(), from, to, lines, indent, uses);
+  const rows = made.text.split('\n');
+  const trial = pathNode.join(folder, `.${pathNode.basename(file, '.def')}-reading-${process.pid}-${++trialNumber}.def`);
+  try {
+    for (let blanked = 0; blanked < 20; blanked++) {
+      if (token && token.isCancellationRequested) return null;
+      fsNode.writeFileSync(trial, rows.join('\n'));
+      const { error, output } = await run(compiler, ['problems', '--json', trial], folder);
+      if (!error) return { made, error: null, uses: [...uses], fixes: [] };
+      const problem = lib.parseProblems(output);
+      if (!problem) return { made, error: 'the compiler could not check it', uses: [...uses], fixes: [] };
+      if (problem.line >= made.first + made.count) return { made, error: null, uses: [...uses], fixes: [] };
+      if (problem.line < made.first) { rows[problem.line] = ''; continue; }
+      return { made, error: problem.message, uses: [...uses], fixes: problem.fixes || [] };
+    }
+    return { made, error: 'the compiler could not check it', uses: [...uses], fixes: [] };
+  } finally {
+    try { fsNode.unlinkSync(trial); } catch { /* gone already */ }
+  }
+}
+
+// LINES read in place with the `use` lines the compiler says they need, added a round at a time.
+// { uses, error, made }; null when TOKEN was cancelled.
+async function withNeededUses(compiler, document, from, to, lines, indent, uses, token) {
+  const wanted = [...new Set((uses || []).filter(Boolean))];
+  let tried;
+  for (let round = 0; round < 4; round++) {
+    tried = await readingLines(compiler, document, from, to, lines, indent, wanted, token);
+    if (!tried) return null;
+    if (!tried.error) return tried;
+    const more = (tried.fixes || []).filter(use => !wanted.includes(use));
+    if (!more.length) return tried;
+    wanted.push(...more);
+  }
+  return tried;
 }
 
 // The page on the language and its phrases for a model (`def-phrase index --models`), read once for each
@@ -1337,15 +1438,17 @@ async function writeLine(args) {
     const out = [];
     progress.report({ message: 'the phrase finder' });
     const found = lib.usableFindLines(request, lib.parseFind((await run(compiler, ['find', request, file], folder)).output || ''));
+    let finder = null;
     if (found.length) {
       const uses = [...new Set(found.flatMap(f => f.uses))];
       const tried = await tryLines(compiler, document, from, to, found.map(f => f.text), indent, uses);
-      out.push({ by: 'phrase finder', lines: found.map(f => f.text), uses, error: tried.error, made: tried.made });
+      finder = { by: 'phrase finder', lines: found.map(f => f.text), uses, error: tried.error, made: tried.made };
+      out.push(finder);
     }
     const models = await copilotModels();
     if (!models.length) return out;
     progress.report({ message: models[0].name || 'Copilot' });
-    if (!found.length && !token.isCancellationRequested) {
+    if ((!found.length || (finder && finder.error)) && !token.isCancellationRequested) {
       const all = await indexes(document);
       const candidates = lib.findCandidates(file, all);
       if (candidates.length) {
@@ -1354,12 +1457,12 @@ async function writeLine(args) {
           if (!token.isCancellationRequested) {
             for (const hit of lib.phrasesFromReply(reply, candidates, request)) {
               const line = lib.lineWithPhrase(request, hit.phrase, lib.phraseDefinition(hit, all));
-              const uses = hit.use && !document.getText().split('\n').some(l => l.trim() === hit.use) ? [hit.use] : [];
-              const tried = await tryLines(compiler, document, from, to, [line], indent, uses);
-              if (!tried.error) {
-                out.unshift({ by: 'phrase meaning', lines: [line], uses, error: null, made: tried.made });
-                return out;
-              }
+              const read = await withNeededUses(compiler, document, from, to, [line], indent, hit.use ? [hit.use] : [], token);
+              if (!read || read.error) continue;
+              const uses = read.uses.filter(use => !document.getText().split('\n').some(l => l.trim() === use));
+              if (finder && finder.error) out.splice(out.indexOf(finder), 1); // the finder line that does not read is no match
+              out.unshift({ by: 'phrase meaning', lines: [line], uses, error: null, made: read.made });
+              return out;
             }
           }
         } catch (error) {

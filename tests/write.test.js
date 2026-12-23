@@ -204,6 +204,72 @@ test('Write a line from words offers a picked installed phrase when the finder h
   assert.equal(edits[0].applied(document.getText()), 'use lib/languages/def\nuse lib/console\nuse lib/forms\nuse lib/phrases\n\nbeta is 1\nbeta is an empty table\n');
 });
 
+test('Write a line from words replaces a finder line that does not read with a picked phrase that does', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-write-meaning-delta-'));
+  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  const file = path.join(app, 'a.def');
+  fs.writeFileSync(file, 'use lib/languages/def\nuse lib/console\n\ndelta is an object\n');
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  const document = {
+    uri: { fsPath: file, toString: () => file, scheme: 'file' }, languageId: 'def-phrase', isDirty: false, lineCount: lines.length,
+    getText: range => range ? lines.slice(range.start.line, range.end.line + 1).join('\n') : lines.join('\n'),
+    lineAt: n => ({ text: lines[n] }),
+  };
+  const asked = [], offered = [], edits = [];
+  const model = {
+    name: 'Stand-in',
+    sendRequest: async messages => {
+      asked.push(messages.at(-1));
+      return { text: (async function* () { yield '```text\nan empty table\n```'; })() };
+    },
+  };
+  class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
+  const raw = {
+    Range, ProgressLocation: { Notification: 15 },
+    LanguageModelChatMessage: { User: text => text },
+    lm: { selectChatModels: async () => [model] },
+    window: {
+      activeTextEditor: { document, selection: { start: { line: 3 }, end: { line: 3, character: 0 }, isEmpty: true } },
+      showInputBox: async options => options.value,
+      withProgress: async (options, run) => run({ report: () => {} }, { isCancellationRequested: false }),
+      showQuickPick: async items => { offered.push(...items); return items[0]; },
+      showInformationMessage: async message => { throw new Error(message); },
+      showErrorMessage: async message => { throw new Error(message); },
+      createOutputChannel: () => ({ appendLine: () => {} }),
+    },
+    workspace: {
+      isTrusted: true,
+      getConfiguration: () => ({ get: key => key === 'compiler' ? compiler : undefined }),
+      applyEdit: async edit => { edits.push(edit); return true; },
+    },
+    WorkspaceEdit,
+  };
+  const anything = () => {
+    const thing = new Proxy(function () {}, { get: (t, key) => key === Symbol.iterator ? [][Symbol.iterator].bind([]) : key === 'then' ? undefined : thing, apply: () => thing, construct: () => thing });
+    return thing;
+  };
+  const commands = {};
+  const stand = new Proxy({ ...raw, commands: { registerCommand: (name, run) => { commands[name] = run; return anything(); }, executeCommand: anything() } },
+    { get: (target, key) => key in target ? target[key] : anything() });
+  const deep = object => new Proxy(object, { get: (target, key) => key in target ? target[key] : anything() });
+  stand.window = deep(raw.window), stand.workspace = deep(raw.workspace);
+  const original = Module.prototype.require;
+  Module.prototype.require = function (name) { return name === 'vscode' ? stand : original.apply(this, arguments); };
+  delete require.cache[require.resolve('../extension')];
+  const extension = require('../extension');
+  Module.prototype.require = original;
+  extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
+
+  await commands['def-phrase.writeLine']();
+  assert.equal(asked.length, 1);
+  assert.match(asked[0], /# Line\ndelta is an object/);
+  assert.equal(offered.length, 1, 'the finder line that does not read is not offered');
+  assert.match(offered[0].label, /delta is an empty table/);
+  assert.equal(offered[0].description, 'phrase meaning · adds use lib/phrases, use lib/forms');
+  assert.equal(offered[0].detail, 'reads');
+  assert.equal(edits[0].applied(document.getText()), 'use lib/languages/def\nuse lib/console\nuse lib/phrases\nuse lib/forms\n\ndelta is an empty table\n');
+});
+
 test('while typing: the steps together first, then each; a question keeps its lines; the line as typed is left out', () => {
   const found = [
     { text: 'add 3 to list', uses: ['use lib/lists'] },
@@ -301,7 +367,7 @@ test('Ctrl+Space on a code line lists the phrases the find index ranks for what 
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-ctrl-space-'));
   fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
   const file = path.join(app, 'a.def');
-  const text = 'use lib/languages/def\nuse lib/console\n\nopen a file\nsay the sum of the numbers\n\nopen a file\n-----------\n\nsay "Hello"\n';
+  const text = 'use lib/languages/def\nuse lib/console\nuse lib/forms\n\nnumbers is [1, 2, 3]\nopen a file\nsay the sum of the numbers\n\nopen a file\n-----------\n\nsay "Hello"\n';
   fs.writeFileSync(file, text);
   const lines = text.split('\n');
   const document = {
@@ -343,7 +409,7 @@ test('Ctrl+Space on a code line lists the phrases the find index ranks for what 
   const typing = providers.find(p => p.characters.includes(' '));
   const token = { isCancellationRequested: false };
   const ctrlSpace = { triggerKind: 0 }; // CompletionTriggerKind.Invoke
-  const items = await general.provider.provideCompletionItems(document, new Position(3, lines[3].length), token, ctrlSpace);
+  const items = await general.provider.provideCompletionItems(document, new Position(5, lines[5].length), token, ctrlSpace);
   const labels = items.map(i => i.label);
   assert.ok(labels.includes('file PATH exists'), 'the phrases that fit the typed line are offered');
   assert.ok(!labels.includes('say VALUE') && !labels.includes('sum of NUMBERS'), 'unrelated phrases are not listed');
@@ -351,24 +417,24 @@ test('Ctrl+Space on a code line lists the phrases the find index ranks for what 
   const fileItem = items.find(i => i.label === 'file PATH exists');
   assert.equal(fileItem.insertText.value, 'file ${1:PATH} exists');
   assert.equal(fileItem.filterText, 'open a file');
-  assert.deepEqual([fileItem.range.start.line, fileItem.range.start.character, fileItem.range.end.line, fileItem.range.end.character], [3, 0, 3, lines[3].length]);
+  assert.deepEqual([fileItem.range.start.line, fileItem.range.start.character, fileItem.range.end.line, fileItem.range.end.character], [5, 0, 5, lines[5].length]);
   assert.equal(fileItem.detail, 'def-phrase: files.def · adds use lib/files');
   assert.match(fileItem.documentation.value, /True if there is a file/);
   assert.match(fileItem.documentation.value, /file "no\/such\/file\.txt" exists/);
   assert.match(fileItem.documentation.value, /Needs `use lib\/files`/);
-  assert.deepEqual(fileItem.additionalTextEdits, [{ at: new Position(2, 0), inserted: 'use lib/files\n' }]);
+  assert.deepEqual(fileItem.additionalTextEdits, [{ at: new Position(3, 0), inserted: 'use lib/files\n' }]);
   // the line that `find` can write is offered too, from the line suggestions provider
-  const written = await typing.provider.provideCompletionItems(document, new Position(4, lines[4].length), token, ctrlSpace);
+  const written = await typing.provider.provideCompletionItems(document, new Position(6, lines[6].length), token, ctrlSpace);
   assert.equal(written[0].label, 'say sum of numbers');
   assert.equal(written[0].detail, 'def-phrase: as the phrases write it · adds use lib/lists');
-  const ranked = await general.provider.provideCompletionItems(document, new Position(4, lines[4].length), token, ctrlSpace);
+  const ranked = await general.provider.provideCompletionItems(document, new Position(6, lines[6].length), token, ctrlSpace);
   assert.deepEqual(ranked.filter(i => i.kind === stand.CompletionItemKind.Function).map(i => i.label), ['say VALUE']);
   assert.equal(ranked.find(i => i.label === 'say VALUE').insertText.value, 'say ${1:VALUE}');
   // an empty line has nothing to rank: no wall of phrases
-  const empty = await general.provider.provideCompletionItems(document, new Position(5, 0), token, ctrlSpace);
+  const empty = await general.provider.provideCompletionItems(document, new Position(7, 0), token, ctrlSpace);
   assert.ok(empty.every(i => i.kind !== stand.CompletionItemKind.Function));
   // a comment asks the finder nothing
-  const comment = await general.provider.provideCompletionItems(document, new Position(6, lines[6].length), token, ctrlSpace);
+  const comment = await general.provider.provideCompletionItems(document, new Position(8, lines[8].length), token, ctrlSpace);
   assert.deepEqual(comment, []);
 });
 
@@ -459,12 +525,13 @@ test('meaning fallback picks only installed phrases, replaces the typed part, an
   assert.equal(item.insertText.value, 'an empty table');
   assert.equal(item.filterText, 'an empty object');
   assert.deepEqual([item.range.start.line, item.range.start.character, item.range.end.line, item.range.end.character], [line, 8, line, editor.lines[line].length]);
-  assert.equal(item.detail, 'def-phrase: phrases.def · adds use lib/phrases');
+  assert.equal(item.detail, 'def-phrase: phrases.def · adds use lib/phrases, use lib/forms');
   assert.match(item.documentation.value, /A table with no names in it yet/);
   assert.match(item.documentation.value, /an empty table` → `\{\}/);
   assert.match(item.documentation.value, /Needs `use lib\/phrases`/);
+  assert.match(item.documentation.value, /Needs `use lib\/forms`/);
   assert.equal(item.additionalTextEdits[0].at.line, 2);
-  assert.equal(item.additionalTextEdits[0].inserted, 'use lib/phrases\n');
+  assert.equal(item.additionalTextEdits[0].inserted, 'use lib/phrases\nuse lib/forms\n');
   const accepted = editor.lines[line].slice(0, item.range.start.character) + item.insertText.value + editor.lines[line].slice(item.range.end.character);
   assert.equal(accepted, 'beta is an empty table');
   assert.equal(editor.calls.length, 1);
@@ -493,6 +560,37 @@ test('meaning fallback picks only installed phrases, replaces the typed part, an
   const writeLine = editor.lines.indexOf('set x to 5');
   await editor.general.provider.provideCompletionItems(editor.document, new editor.Position(writeLine, 'set x to 5'.length), token, ctrlSpace);
   assert.equal(editor.calls.length, 1, 'a good finder line does not ask the model');
+});
+
+test('a finder line that does not read (delta is object) is no match: the meaning fallback offers the phrase that does', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const text = 'use lib/languages/def\nuse lib/console\n\ndelta is an object\n';
+  const editor = openMeaningEditor({ text, reply: async () => '```text\nan empty table\n```' });
+  const line = editor.lines.indexOf('delta is an object');
+  const token = { isCancellationRequested: false };
+  const ctrlSpace = { triggerKind: 0 };
+  const position = new editor.Position(line, editor.lines[line].length);
+  const items = await editor.general.provider.provideCompletionItems(editor.document, position, token, ctrlSpace);
+  const item = items.find(i => i.label === 'an empty table');
+  assert.ok(item, 'the model may pick an existing phrase when the finder line leaves object unset');
+  assert.deepEqual([item.range.start.line, item.range.start.character, item.range.end.line, item.range.end.character], [line, 9, line, editor.lines[line].length]);
+  assert.equal(item.detail, 'def-phrase: phrases.def · adds use lib/phrases, use lib/forms');
+  assert.equal(item.additionalTextEdits[0].inserted, 'use lib/phrases\nuse lib/forms\n');
+  const accepted = editor.lines[line].slice(0, item.range.start.character) + item.insertText.value + editor.lines[line].slice(item.range.end.character);
+  assert.equal(accepted, 'delta is an empty table');
+  const written = await editor.typing.provider.provideCompletionItems(editor.document, position, token, ctrlSpace);
+  assert.equal(written[0].label, 'delta is an empty table');
+  assert.match(written[0].detail, /adds use lib\/phrases, use lib\/forms/);
+  assert.ok(!written.some(i => i.label === 'delta is object'), 'the finder line that does not read is not offered over the phrase');
+  assert.equal(editor.calls.length, 1);
+
+  const alone = openMeaningEditor({ text, available: false });
+  const aloneLine = alone.lines.indexOf('delta is an object');
+  const alonePosition = new alone.Position(aloneLine, alone.lines[aloneLine].length);
+  const aloneItems = await alone.general.provider.provideCompletionItems(alone.document, alonePosition, token, ctrlSpace);
+  const aloneWritten = await alone.typing.provider.provideCompletionItems(alone.document, alonePosition, token, ctrlSpace);
+  for (const list of [aloneItems, aloneWritten]) {
+    assert.ok(!list.some(i => /delta is object/.test(i.label)), 'without a model the line that does not read is left out');
+  }
 });
 
 test('model picks are checked: invented and misleading phrases never show, and missing/failing models leave find use', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
