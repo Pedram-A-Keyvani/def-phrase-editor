@@ -30,6 +30,8 @@ const FACTS = {
   'one for each': 'the line once for each item, with NAMES written as that item: `"NAMES in [a b, c d]"`, as `[for ...]` says.',
   'shared c': 'true: the lines below the statement are C that every word of the library shares.',
   'hook c': 'true: the lines below the statement are C that the hooks of this file share.',
+  'runs first': 'a name: the lines below the statement start what runs while compiling, in each file that uses this one as its kernel. The name stands for what that file calls the kernel.',
+  'runs last': 'a name: the lines below the statement end what runs while compiling, in each file that uses this one as its kernel. The name stands for what that file calls the kernel.',
   prefer: 'def-phrase\'s: the files whose word the lines after this one, at its indent, take where two words are written alike: the first file first.',
   'prefer below': 'def-phrase\'s: the files whose word the lines under this one take where two words are written alike: `from lib/math:`.',
   'prefer within': 'def-phrase\'s: the files whose word a bracket on a line takes where two words are written alike: `(2 + 5 from lib/math)`. Goes with `part`.',
@@ -93,8 +95,8 @@ const KINDS_ANSWERED = /^(nothing|bool|int|float|text|list|table)(\s+or\s+(nothi
 
 // The name of a def-phrase hook: the word it makes, or the statement's line.
 const hookName = (moment, name) => moment === 'line'
-  ? `**${name}**: the line of this statement. \`${name}["shared c"] is true\` or \`${name}["hook c"] is true\` says what the compiler does with it; any other fact is for the language that reads the line.`
-  : `**${name}**: the word being made. \`${name}["FACT"] is VALUE\` sets one of its facts: ${Object.keys(FACTS).filter(f => !['shared c', 'hook c', 'prefer', 'prefer below', 'prefer within', 'part'].includes(f)).map(f => '`' + f + '`').join(', ')}.`;
+  ? `**${name}**: the line of this statement. \`${name}["shared c"] is true\` or \`${name}["hook c"] is true\` says what the compiler does with it, and \`${name}["runs first"] is "SELF"\` or \`${name}["runs last"] is "SELF"\` that the lines under it start or end what runs while compiling; any other fact is for the language that reads the line.`
+  : `**${name}**: the word being made. \`${name}["FACT"] is VALUE\` sets one of its facts: ${Object.keys(FACTS).filter(f => !['shared c', 'hook c', 'runs first', 'runs last', 'prefer', 'prefer below', 'prefer within', 'part'].includes(f)).map(f => '`' + f + '`').join(', ')}.`;
 
 // A fact a def-phrase hook sets: `WORD["reads"] is "def"`, `add "NAMES" to WORD["literal"]`; null elsewhere.
 function factAt(index, n, line, column) {
