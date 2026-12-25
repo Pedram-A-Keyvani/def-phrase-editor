@@ -23,23 +23,31 @@ say "hi" in green
 say "hi" in white on blue
 say "hi" in orange
 say "green" shouted`;
+// the flag as a library declares it: its hook says its places are given as written
+const flags = lib.indexText('/nowhere/is-its-name.def', 'flag NAMES is its name\n    hook define WORD\n        add "NAMES" to WORD["is its name"]');
 const index = lib.indexText('/nowhere/a.def', text);
 const order = lib.defOrder(['/nowhere/a.def'], [index]);
 const line = n => index.lines.findIndex(l => l.startsWith(n));
 
 test('a word given to an argument is found with its phrase', () => {
   const at = line('say "hi" in green');
-  const found = lib.argumentAt(index.lines[at], index.lines[at].indexOf('green'), [index], order);
+  const found = lib.argumentAt(index.lines[at], index.lines[at].indexOf('green'), [index, flags], order);
   assert.strictEqual(found.name, 'COLOR');
   assert.strictEqual(found.written, true);
   assert.strictEqual(found.hit.text, 'def[COLOR is its name] TEXT in COLOR');
 });
 test('the arguments of a def line', () => {
-  assert.deepStrictEqual(lib.headerArguments('def[COLOR is its name] TEXT in COLOR on BACKGROUND'),
+  assert.deepStrictEqual(lib.headerArguments('def[COLOR is its name] TEXT in COLOR on BACKGROUND', [flags]),
     [{ name: 'TEXT', written: false }, { name: 'COLOR', written: true }, { name: 'BACKGROUND', written: false }]);
 });
+test('a place is given as written when its flag\'s hook says so, whatever the flag is called', () => {
+  const said = lib.indexText('/nowhere/said.def', 'flag NAMES are said as written\n    hook define WORD\n        add "NAMES" to WORD["is its name"]');
+  assert.deepStrictEqual(lib.headerArguments('def[COLOR BACKGROUND are said as written] TEXT in COLOR on BACKGROUND', [said]).map(a => a.written), [false, true, true]);
+  // without the flag's entry nothing says so
+  assert.deepStrictEqual(lib.headerArguments('def[COLOR is its name] TEXT in COLOR').map(a => a.written), [false, false]);
+});
 test('colors: the tables, and the words given to COLOR or BACKGROUND', () => {
-  const found = lib.colorsIn(index, [index], order).map(c => `${index.lines[c.line].slice(0, 12)}|${c.name}|${c.color}`);
+  const found = lib.colorsIn(index, [index, flags], order).map(c => `${index.lines[c.line].slice(0, 12)}|${c.name}|${c.color}`);
   assert.deepStrictEqual(found.sort(), [
     'say "hi" in |blue|#2472c8', // its code behind the text
     'say "hi" in |green|#0dbc79', // the terminal's green, by its code 32
@@ -73,7 +81,7 @@ def ACTION when QUESTION
 say "hi" in green when 1 > 0
 say "hi" in light green`);
   // no order: the editor cannot tell which phrase binds looser
-  const at = (n, w) => lib.argumentAt(t.lines[n], t.lines[n].indexOf(w), [t], new Map());
+  const at = (n, w) => lib.argumentAt(t.lines[n], t.lines[n].indexOf(w), [t, flags], new Map());
   assert.strictEqual(at(6, 'green').name, 'COLOR');
   assert.strictEqual(at(7, 'green'), null); // two words: `light green` is the argument
 });
@@ -85,7 +93,7 @@ def ACTION when QUESTION
     ACTION
 
 say "hi" in red on white when 1 > 0`);
-  const at = w => lib.argumentAt(t.lines[6], t.lines[6].indexOf(w), [t], new Map()).name;
+  const at = w => lib.argumentAt(t.lines[6], t.lines[6].indexOf(w), [t, flags], new Map()).name;
   assert.deepStrictEqual([at('red'), at('white')], ['COLOR', 'BACKGROUND']);
 });
 test('a word right after the phrase is its argument as written, when nothing says where it ends', () => {
@@ -94,6 +102,6 @@ test('a word right after the phrase is its argument as written, when nothing say
     TEXT
 
 say "hi" in green when 1 > 0`);
-  const found = lib.colorsIn(t, [t], new Map()).map(c => c.name);
+  const found = lib.colorsIn(t, [t, flags], new Map()).map(c => c.name);
   assert.deepStrictEqual(found, ['green']);
 });

@@ -222,7 +222,8 @@ are listed as before.
   ```
 
 - **Hover on a word a phrase is given** (`green` in `MESSAGE in green`): which argument it fills,
-  whether it is given as written, and the phrase's own card. Ctrl+click goes to the phrase, or for a
+  whether it is given as written (a place of a flag whose hook adds it to the kernel's
+  `WORD["is its name"]`, as `[COLOR is its name]` does in the library), and the phrase's own card. Ctrl+click goes to the phrase, or for a
   color's name to where it is set (`self["colors"]["yellow"] is "33"`).
 
 - **Colors** get a box before them, of two kinds:

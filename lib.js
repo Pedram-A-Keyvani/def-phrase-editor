@@ -1714,8 +1714,8 @@ function statementWordsIn(text, entries, files) {
 }
 
 // The flags in the brackets of a definition line (`machine[indented BODY, ITEM has its name] ...`),
-// each as the library's `flag` entry it is written as: { entry, start, end, solid, dotted }, with
-// the flag's own words solid and what fills its places dotted. A flag no entry fits is left out.
+// each as the library's `flag` entry it is written as: { entry, places, start, end, solid, dotted },
+// with the flag's own words solid and what fills its places dotted; places are { name, text }. A flag no entry fits is left out.
 function headerFlags(text, entries) {
   const head = /^((?:[\p{L}\p{Nd}_-]+\s+)*[\p{L}\p{Nd}_-]+)\[/u.exec(text);
   if (!head) return [];
@@ -1743,15 +1743,15 @@ function headerFlags(text, entries) {
       const m = new RegExp('^\\s*' + words.map((w, i) => fixed[i] ? '(' + escapeRegex(w) + ')' : '(.+?)').join('\\s+') + '\\s*$', 'du').exec(one);
       const count = fixed.filter(Boolean).length;
       if (!m || best && best.count >= count) continue;
-      const solid = [], dotted = [];
+      const solid = [], dotted = [], places = [];
       words.forEach((w, i) => {
         const span = [a + m.indices[i + 1][0], a + m.indices[i + 1][1]];
         const last = solid[solid.length - 1];
-        if (!fixed[i]) dotted.push(span);
+        if (!fixed[i]) dotted.push(span), places.push({ name: w, text: m[i + 1] });
         else if (last && fixed[i - 1]) last[1] = span[1]; // `is its name` is one run of words
         else solid.push(span);
       });
-      best = { entry, count, start: a + (one.length - one.trimStart().length), end: b - (one.length - one.trimEnd().length), solid, dotted };
+      best = { entry, count, places, start: a + (one.length - one.trimStart().length), end: b - (one.length - one.trimEnd().length), solid, dotted };
     }
     if (best) found.push(best);
   }
@@ -1763,16 +1763,32 @@ function entryDescription(index, line) {
   return commentOver(index.lines, index.commentLines, line).join('\n').trim();
 }
 
+// The facts a flag's hooks set of the word, with the place of the flag they name:
+// `add "NAMES" to WORD["is its name"]` gives { fact: 'is its name', place: 'NAMES' }.
+function flagFacts(entry, indexes) {
+  const owner = indexes.find(i => i.file === entry.file);
+  const found = [];
+  for (let n = entry.line + 1; owner && n < owner.lines.length && /^(\s|$)/.test(owner.lines[n]); n++) {
+    const line = owner.lines[n];
+    const added = /\badd\s+"([^"]+)"\s+to\s+\w+\["([^"]+)"\]/.exec(line);
+    const set = /\w+\["([^"]+)"\]\s+is\s+"([^"]+)"/.exec(line);
+    if (added) found.push({ fact: added[2], place: added[1] });
+    else if (set) found.push({ fact: set[1], place: set[2] });
+  }
+  return found;
+}
+
 // The arguments of a def line (`def[COLOR is its name] TEXT in COLOR`), from the left: their names,
-// and whether each is given as written (the name there, as a text) instead of a value.
-function headerArguments(header) {
-  const head = /^\s*(def|machine)(\[[^\]]*\])?\s+/.exec(header);
+// and whether each is given as written (the name there, as a text) instead of a value: a place of a
+// flag whose hook puts it in the kernel's fact `is its name`, as the indexes' flag entries say.
+function headerArguments(header, indexes = []) {
+  const head = /^\s*(?:[\p{L}\p{Nd}_-]+\s+)*(def|machine)(\[[^\]]*(?:\[[^\]]*\][^\]]*)*\])?\s+/u.exec(header);
   const rest = head ? header.slice(head[0].length) : header;
   const named = new Set();
-  for (const flag of head && head[2] ? head[2].slice(1, -1).split(',') : []) {
-    const its = /^\s*(.+?)\s+is\s+its\s+name\s*$/.exec(flag);
-    if (its) its[1].split(/\s+/).forEach(name => named.add(name));
-  }
+  for (const flag of head && head[2] ? headerFlags(header, indexes.flatMap(i => i.entries || [])) : [])
+    for (const { fact, place } of flagFacts(flag.entry, indexes))
+      for (const filled of fact === 'is its name' ? flag.places.filter(p => p.name === place) : [])
+        filled.text.split(/\s+/).forEach(name => named.add(name));
   const found = [];
   for (const m of rest.matchAll(/(?<![\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-])([\p{Lu}][\p{Lu}\p{Nd}\p{Nl}\u2080-\u2089_]*)(?![\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-])/gu))
     found.push({ name: m[1], written: named.has(m[1]) });
@@ -1796,7 +1812,7 @@ function argumentAt(line, column, indexes, order) {
     const structure = hit && structureAt(line, phraseStart, indexes, order);
     if (!structure) continue;
     const parts = structure.parts.map(trim).sort((a, b) => a[0] - b[0]);
-    const names = headerArguments(hit.text || '');
+    const names = headerArguments(hit.text || '', indexes);
     if (parts.length !== names.length) continue;
     // the word is the whole argument, or all of it up to another phrase's words (`green` of
     // `in green when AMOUNT > 0`, however the editor guesses which binds looser)
