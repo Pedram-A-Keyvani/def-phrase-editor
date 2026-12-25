@@ -104,8 +104,9 @@ async function indexes(document) {
 // Underlines the pattern the cursor is in, when its line is one; else what was looked up.
 async function underlineAt(document, position, solid, dotted) {
   const read = await readingAt(document, position);
-  const current = cache && cache.get(document.uri.fsPath);
-  const shape = document.languageId === 'def-phrase' && current && help.shapeAt(current, position.line, position.character);
+  const all = document.languageId === 'def-phrase' ? await indexes(document) : [];
+  const current = all.find(i => i.file === document.uri.fsPath);
+  const shape = current && help.shapeAt(current, position.line, position.character, all);
   const spans = list => list.map(([start, end]) => new vscode.Range(position.line, start, position.line, end));
   const found = shape || (read && read.solid.length ? read : null); // how the compiler reads it
   const words = found && lib.joinedSpans(found.solid, document.lineAt(position.line).text); // its fixed words, one line

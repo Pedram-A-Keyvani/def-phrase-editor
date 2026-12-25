@@ -40,9 +40,6 @@ function addFlag(flags, text) {
   for (const word of text.split(/[\s,]+/)) {
     if (word) flags.add(word === 'written' ? 'as written' : word);
   }
-  for (const fact of ['is its name', 'has its name']) {
-    if (text.includes(fact)) flags.add(fact);
-  }
 }
 
 // `def say A0`, `machine[inside of] A0 squared`, `html greeting`: a definition line starts with
@@ -1716,6 +1713,51 @@ function statementWordsIn(text, entries, files) {
   return found;
 }
 
+// The flags in the brackets of a definition line (`machine[indented BODY, ITEM has its name] ...`),
+// each as the library's `flag` entry it is written as: { entry, start, end, solid, dotted }, with
+// the flag's own words solid and what fills its places dotted. A flag no entry fits is left out.
+function headerFlags(text, entries) {
+  const head = /^((?:[\p{L}\p{Nd}_-]+\s+)*[\p{L}\p{Nd}_-]+)\[/u.exec(text);
+  if (!head) return [];
+  const open = head[0].length - 1;
+  let depth = 0, close = open;
+  do { depth += text[close] === '[' ? 1 : text[close] === ']' ? -1 : 0; close++; } while (depth && close < text.length);
+  if (depth) return [];
+  // split at the commas that are not inside a list
+  const parts = [];
+  let from = open + 1;
+  for (let i = open + 1, deep = 0; i < close - 1; i++) {
+    deep += text[i] === '[' ? 1 : text[i] === ']' ? -1 : 0;
+    if (text[i] === ',' && !deep) parts.push([from, i]), from = i + 1;
+  }
+  parts.push([from, close - 1]);
+  const capital = /^[\p{Lu}][\p{Lu}\p{Nd}\p{Nl}\u2080-\u2089_]*$/u;
+  const flags = entries.filter(e => e.kind === 'flag');
+  const found = [];
+  for (const [a, b] of parts) {
+    const one = text.slice(a, b);
+    let best = null;
+    for (const entry of flags) {
+      const words = entry.name.split(/\s+/);
+      const fixed = words.map(w => !capital.test(w));
+      const m = new RegExp('^\\s*' + words.map((w, i) => fixed[i] ? '(' + escapeRegex(w) + ')' : '(.+?)').join('\\s+') + '\\s*$', 'du').exec(one);
+      const count = fixed.filter(Boolean).length;
+      if (!m || best && best.count >= count) continue;
+      const solid = [], dotted = [];
+      words.forEach((w, i) => {
+        const span = [a + m.indices[i + 1][0], a + m.indices[i + 1][1]];
+        const last = solid[solid.length - 1];
+        if (!fixed[i]) dotted.push(span);
+        else if (last && fixed[i - 1]) last[1] = span[1]; // `is its name` is one run of words
+        else solid.push(span);
+      });
+      best = { entry, count, start: a + (one.length - one.trimStart().length), end: b - (one.length - one.trimEnd().length), solid, dotted };
+    }
+    if (best) found.push(best);
+  }
+  return found;
+}
+
 // The comment right above an entry's declaration: what it is, for hover.
 function entryDescription(index, line) {
   return commentOver(index.lines, index.commentLines, line).join('\n').trim();
@@ -2898,7 +2940,7 @@ module.exports = {
   headerArguments, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
   missingPackages, parseFind, parseFindJson, phraseDefinition, findSnippet, findCandidates, useNameFor, phrasePickPrompt, phrasesFromReply, usableFindLines, phrasePlacement, lineWithPhrase, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, phraseOfCall, partBodyPrompt, wordLineProblem, withPart, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
-  entryWordAt, statementWordsIn, filesNamed, entryDescription,
+  entryWordAt, statementWordsIn, filesNamed, entryDescription, headerFlags,
   compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, withRewrites, useInsertion,
   COMPILER_HELP, compilerWordAt,
   KEY_HELP, keyAt, wrapsOnLine,

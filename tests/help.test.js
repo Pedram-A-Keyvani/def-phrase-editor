@@ -19,14 +19,24 @@ flag shout
     hook define
         push(&self->word->literal, "x");`;
 const index = lib.indexText('/nowhere/a.def', text);
-const at = (line, word, from = 0) => help.explainAt(index, line, index.lines[line].indexOf(word, from), [index]);
+// flags as a library declares them, each with what it does above it
+const flags = lib.indexText('/nowhere/flags.def', [
+  ['for NAMES in ITEMS', 'makes one word for each item.'],
+  ['inside NAMES', 'the phrase goes inside phrases with those words.'],
+  ['c NAME', 'C calls the word by NAME.'],
+  ['NAMES is its name', 'the value of a place is the name written there.'],
+  ['NAME has its name', 'a place is the name of a variable.'],
+  ['indented NAMES', 'the lines indented under it.'],
+].map(([name, said]) => `${said}\n${'-'.repeat(said.length)}\nflag ${name}\n    hook define WORD\n        WORD is WORD\n`).join('\n'));
+const at = (line, word, from = 0) => help.explainAt(index, line, index.lines[line].indexOf(word, from), [index, flags]);
 
 test('the lines under cshared are C', () => {
   assert.ok(index.bodyLines.has(8));
   assert.deepStrictEqual(at(9, 'return'), { c: true });
 });
 test('the parts of a definition line', () => {
-  assert.match(at(3, 'for').markdown, /`A >= B`, `A > B`/);
+  assert.match(at(3, 'for').markdown, /\*\*for NAMES in ITEMS\*\* \(flag\): makes one word for each item\.\n\nHere it makes `A >= B`, `A > B`\./);
+  assert.deepStrictEqual(at(3, 'for').target, { file: '/nowhere/flags.def', line: flags.lines.indexOf('flag for NAMES in ITEMS') });
   assert.match(at(3, 'A SIGN').markdown, /argument/);
   assert.match(at(3, 'SIGN B').markdown, /`>=`, `>`/);
 });
@@ -66,7 +76,7 @@ test('a call is not a declaration', () => {
 test('every line that is a pattern underlines its words solid and what fills them dotted', () => {
   const shows = (line, column) => {
     const i = lib.indexText('/nowhere/c.def', line);
-    const found = help.shapeAt(i, i.lines.length - 1, column === undefined ? i.lines[i.lines.length - 1].search(/\S/) : column);
+    const found = help.shapeAt(i, i.lines.length - 1, column === undefined ? i.lines[i.lines.length - 1].search(/\S/) : column, [i, flags]);
     const texts = spans => spans.map(([a, b]) => i.lines[i.lines.length - 1].slice(a, b));
     return found && [texts(found.solid), texts(found.dotted)];
   };
@@ -108,16 +118,28 @@ test('a reading from a compiler that still wrote levels keeps its phrase', () =>
   assert.strictEqual(reading.get(0).words[0].phrase, 'say VALUE');
 });
 
-test('an inside flag says what it does', () => {
+test('a flag the editor does not know is read from its library, words and hover', () => {
+  const own = lib.indexText('/nowhere/shouted.def', 'The flag `[NAMES is shouted]`.\n==============================\n\nthe places are said loudly.\n---------------------------\nflag NAMES is shouted\n    hook define WORD\n        WORD is WORD');
+  const i = lib.indexText('/nowhere/s.def', 'def[FIRST LAST is shouted] greet FIRST and LAST\n    FIRST');
+  const line = i.lines[0];
+  const shape = help.shapeAt(i, 0, line.indexOf('shouted'), [i, own]);
+  assert.deepStrictEqual([shape.solid, shape.dotted].map(spans => spans.map(([a, b]) => line.slice(a, b))), [['is shouted'], ['FIRST LAST']]);
+  const said = help.explainAt(i, 0, line.indexOf('is shouted'), [i, own]);
+  assert.strictEqual(said.markdown, '**NAMES is shouted** (flag): the places are said loudly.');
+  assert.deepStrictEqual(said.target, { file: '/nowhere/shouted.def', line: 5 });
+  assert.strictEqual(help.explainAt(i, 0, line.indexOf('is shouted'), [i]), null);
+});
+
+test('a flag says what the library says it does', () => {
   const i = lib.indexText('/nowhere/t.def', 'def[inside thousand] COUNT hundred\n    COUNT * 100');
-  const on = help.explainAt(i, 0, i.lines[0].indexOf('inside'), [i]);
-  assert.match(on.markdown, /\*\*inside\*\*: the phrase goes inside phrases with the words after it/);
+  const on = help.explainAt(i, 0, i.lines[0].indexOf('inside'), [i, flags]);
+  assert.match(on.markdown, /\*\*inside NAMES\*\* \(flag\): the phrase goes inside phrases with those words\./);
 });
 
 test('a C name says how C calls this machine word, also where C calls it', () => {
   const i = lib.indexText('/nowhere/named.def', 'machine[c dl_letters] number of letters in TEXT\n    given text, gives int\n        return 0;\n\nmachine length of TEXT\n    given text, gives int\n        return dl_letters(TEXT, where);');
-  const on = (word) => help.explainAt(i, 0, i.lines[0].indexOf(word) + (word === '[c' ? 1 : 0), [i]);
-  assert.match(on('[c').markdown, /calls this machine word by the name after it/);
+  const on = (word) => help.explainAt(i, 0, i.lines[0].indexOf(word) + (word === '[c' ? 1 : 0), [i, flags]);
+  assert.match(on('[c').markdown, /\*\*c NAME\*\* \(flag\): C calls the word by NAME\./);
   assert.match(on('dl_letters').markdown, /C calls `number of letters in TEXT` as `dl_letters\(TEXT, where\)`/);
   const called = help.explainAt(i, 6, i.lines[6].indexOf('dl_letters'), [i]);
   assert.match(called.markdown, /dl_letters\(TEXT, where\)/);
