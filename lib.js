@@ -2169,13 +2169,17 @@ function planBlockAt(lines, line) {
 function planLenses(lines) {
   const comments = commentsOf(lines);
   const code = n => lines[n].trim() && !comments.has(n);
-  let last = -1, uses = -1;
-  lines.forEach((l, n) => { if (code(n)) last = n; if (/^use\s/.test(l.trim())) uses = n; });
+  let last = -1, uses = -1, onlyUses = true;
+  lines.forEach((l, n) => {
+    if (!code(n)) return;
+    last = n;
+    if (/^use\s/.test(l.trim())) uses = n; else onlyUses = false;
+  });
   for (let n = last + 1; n < lines.length; n++) {
     const block = comments.has(n) ? planBlockAt(lines, n) : null;
     if (block) return [{ line: block.from, block }];
   }
-  if (last === uses) return [{ line: Math.min(uses + 1, Math.max(lines.length - 1, 0)), start: true }];
+  if (last === uses && onlyUses) return [{ line: Math.min(uses + 1, Math.max(lines.length - 1, 0)), start: true }];
   return [];
 }
 
