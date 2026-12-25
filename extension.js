@@ -1685,7 +1685,7 @@ async function makeWord(args) {
       }
       if (part) { // its line is yours, and the part is written as you said; the rest of the line as it is
         const def = lib.defFromReply(reply, said);
-        word = def.body.some(l => l.trim()) ? { uses: def.uses, comment: def.comment, def: [`def ${said}`, ...def.body.map(l => (l ? '    ' + l : l))], lines: [lib.withPart(written, args.start, args.end, call).trim()] } : null;
+        word = def.body.some(l => l.trim()) ? { uses: def.uses, comment: def.comment, def: [`def ${said}`, ...def.aliases, ...def.body.map(l => (l ? '    ' + l : l))], lines: [lib.withPart(written, args.start, args.end, call).trim()] } : null;
       } else word = lib.wordFromReply(reply, document.getText().split(/\r?\n/));
       if (!word) tried.push({ lines: lib.linesFromReply(reply), error: part ? 'it wrote no body' : 'it wrote no `def` with lines that use it' });
     }
@@ -1760,7 +1760,7 @@ async function defineWord(args) {
       }
       const def = lib.defFromReply(reply, args.phrase);
       if (!def.body.some(l => l.trim())) return { error: 'it wrote no lines' };
-      const answer = [...def.uses, ...def.comment, `def ${args.phrase}`, ...def.body.map(l => (l ? '    ' + l : l))];
+      const answer = [...def.uses, ...def.comment, `def ${args.phrase}`, ...def.aliases, ...def.body.map(l => (l ? '    ' + l : l))];
       const made = lib.withDefinition(document.getText(), header, block.from, block.to, def);
       const problem = await problemWith(compiler, file, made.text);
       if (problem) {

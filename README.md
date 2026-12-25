@@ -94,16 +94,20 @@ anything. To use another compiler, set `def-phrase.compiler` to its full path.
   HEIGHT`, with its comment and body) and the line written with it (`BMI is the verdict of weight and
   hight`). It is told every phrase, the file and what the compiler said, and what it makes is written
   at once (Ctrl+Z takes it back): the word over the program, the `use` lines it needs, and the line in
-  place of yours. One answer is taken. The `use` lines the compiler names are added, and the lines it
-  writes another way are taken as it writes them: a word whose places are in small letters (`def gap
-  between low and high`) gets them in capitals, in its line and its body. It needs def-phrase-lib
+  place of yours. One answer is taken. When the same word is naturally said another way, the model
+  suggests each other way as its own `def` line directly under the first, over the same body, with
+  the same places in capitals; real synonyms only, not merely similar words. The `use` lines the
+  compiler names are added, and the lines it writes another way are taken as it writes them: a word
+  whose places are in small letters (`def gap between low and high`) gets them in capitals, in its
+  line and its body. It needs def-phrase-lib
   v0.33.0 or later. A part that still does not read is left as a comment of its own
   words, to write or to ask for again, and the message says what the compiler said of it.
 - **Make a word for the selection with Copilot**: select a part of a line (`POINT1 x`), then the
   light bulb (Ctrl+.) or the context menu. You are asked first how the part is written with a new
   word (`x of POINT1`), then for the word's line, made from what you wrote: its values are its places,
   in capitals (`def x of POINT1`). Copilot is sent only these, not the line or the file, with the
-  language page, and writes only its comment and body; the word goes over the
+  language page, and writes only its comment and body (with any other natural way to say it stacked
+  over that body); the word goes over the
   program; the part is written as you said, and the rest of the line stays as you wrote it. The line
   may be a comment, or not read yet: only the word is checked. So a program is built a word at a
   time, each named by you, where it is needed.
@@ -189,11 +193,13 @@ suggestions and the plan panel's closest phrases share the same vocabulary.
 and the libraries' `find.index`: on `open a file` it offers `file PATH exists`, `text of file PATH`,
 and the other ways to work with a file, not every phrase in the libraries. Each comes with its
 places as tab stops, what it does and its examples, and the `use` line it needs is added when taken.
-When `find` has no phrase by the words typed (for example `beta is an empty object`), setting
+A word's other natural ways to say it are `def` lines stacked over the same body in its definition
+(`an empty table`, `an empty object`, `an empty map`), so `find` lists each without a model.
+When `find` has no phrase by the words typed (for example `beta is an empty widget`), setting
 `def-phrase.suggestByMeaning` (off by default) lets Ctrl+Space ask the signed-in Copilot model to
 pick from the installed phrases by meaning: it may pick `an empty table`, and taking it replaces
-only `an empty object`, keeping `beta is ` before it. A finder line that does not read in the file
-(such as `delta is object` for `delta is an object`) counts as no match too, so the model fallback
+only `an empty widget`, keeping `beta is ` before it. A finder line that does not read in the file
+(such as `delta is widget` for `delta is a widget`) counts as no match too, so the model fallback
 can offer the defined phrase that does (`an empty table`, with the `use` lines the whole line needs).
 Picks are checked against the installed phrases and the compiler, cached per query, and a newer
 keystroke cancels the request. Without Copilot or when the setting is off, Ctrl+Space is the same
@@ -288,7 +294,7 @@ are listed as before.
     `def-phrase index --models`, starts from the plan with `plan --json`, finds each step's phrase
     with `find`, checks that the line reads, makes a new word for a step no defined phrase says
     (see `new-word`), then checks with `problems` and `run`.
-  - `new-word`: a `def` with its comment, example and body, for a step no phrase says.
+  - `new-word`: a `def` with its comment, example and body (and other real synonyms stacked over it), for a step no phrase says.
   - `fix-problems`: what `problems --json` says, fixed one problem at a time.
 
   Run the command again after an update: a skill is written only when it changed.

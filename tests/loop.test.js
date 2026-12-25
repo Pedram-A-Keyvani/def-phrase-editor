@@ -295,6 +295,18 @@ test('Make a new word for this line: what Copilot writes goes into the file at o
   assert.doesNotMatch(left.said.join('\n'), /does not read$/, 'no dialog to dismiss');
 });
 
+test('Make a new word keeps the other ways to say it stacked over one body', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  const start = 'use lib/languages/def\nuse lib/console\n\nsay area of 3 by 4\n';
+  const reply = '```def\nThe area of W by H.\nExample: area of 3 by 4\n         → 12\n-----------------------\ndef area of W by H\ndef the area of W and H\n    W * H\n\nsay area of 3 by 4\n```';
+  const made = await wordMade(start, 3, reply);
+  assert.match(made.text, /def area of W by H\ndef the area of W and H\n    W \* H\n/, 'both ways over one body');
+  assert.match(made.said[0], /wrote `def area of W by H` for the line, and the compiler reads it/);
+  fs.writeFileSync(made.file, made.text);
+  execFileSync(compiler, ['problems', made.file], { stdio: 'pipe' });
+  fs.writeFileSync(made.file, made.text.replace('say area of 3 by 4', 'say the area of 3 and 4'));
+  assert.match(execFileSync(compiler, ['run', made.file]).toString(), /12/);
+});
+
 test('Make a word for the selection: you say how the part is written and the word\'s line; Copilot writes its body; the rest of the line stays', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
   const body = '    square root of ((POINT1 x - POINT2 x) squared + (POINT1 y - POINT2 y) squared)';
   const start = ['use lib/languages/def', 'use lib/console', 'use lib/math', '',
@@ -306,6 +318,7 @@ test('Make a word for the selection: you say how the part is written and the wor
   assert.deepEqual(made.asked, ['POINT1 x', 'def x of POINT1'], 'asked first: the part, then the word\'s line it makes of what you wrote');
   const request = made.sent[0].at(-1).user;
   assert.match(request, /`def x of POINT1`: `x of POINT1` is written for `POINT1 x`/, 'Copilot is told the selection and what you wrote');
+  assert.match(request, /naturally said another way/, 'Copilot is asked for real synonyms');
   assert.doesNotMatch(request, /square root|distance|ask for/, 'not the line, nor the file');
   assert.match(made.text, /\nuse lib\/tables\n/, 'its `use` line');
   assert.match(made.text, /\nThe x of the point POINT1\.\n-+\ndef x of POINT1\n    POINT1\["x"\]\n/, 'the word, with its comment');

@@ -18,6 +18,26 @@ the words of the phrase: `def gap between low and high` is a word of five words 
 `def gap between LOW and HIGH` takes two values. Only a flag goes in brackets after `def`, and only
 one the page lists (`def[literal BMI] BMI of WEIGHT and HEIGHT`, for a word in capitals that is no place).
 
+When the same word is naturally said another way, suggest each other way as its own header line
+directly under the first, over the same shared body, with the same places in capitals and no blank
+line between them:
+
+```
+What an empty list is.
+Example: an empty list
+         → []
+---------------------
+def an empty list
+def an empty array
+def an empty collection
+    []
+```
+
+A real synonym that means exactly what it gives belongs there; a merely similar word or a phrase
+that takes different places does not. Each line is a word of its own, so a program may write any of
+them and `def-phrase find` lists each. A `machine` word with a C body takes another `machine` line
+the same way; `def` and `machine` lines never share a body, and only the first line has flags.
+
 ## Its comment, over it
 
 - One sentence: what it gives, with the units of its values.

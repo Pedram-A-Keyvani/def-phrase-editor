@@ -66,7 +66,8 @@ the new-word skill rather than inventing a phrase or a word.
 - A phrase is written as listed; a place in CAPITALS takes a value. Names are lower case.
 - Each value is of a kind (a whole number, a text, a list, a table, …), and each phrase lists the kinds
   it is given and gives: take the phrase whose kinds fit. A thing of several parts is one table.
-- A step no phrase says is a new word: use the new-word skill.
+- A step no phrase says is a new word: use the new-word skill. A new word may give another natural way
+  to say it as its own header line directly over the same body, with the same places in capitals.
 - A comment is plain lines with a line of `---` under them, and an empty line over it; there is no
   `#` or `//`. What the file is goes at its top, with `===` under it.
 - A line of `---` makes every line over it, back to an empty line, a comment, and the compiler never

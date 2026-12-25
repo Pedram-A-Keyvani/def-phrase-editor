@@ -41,10 +41,10 @@ test('a phrase taken for a step: its words to fill in, and the `use` it needs', 
   assert.deepEqual(taken.uses, ['use lib/lists']);
   assert.equal(taken.found, true);
   // a phrase found by meaning carries the whole line for the step and every `use` line it reads with
-  const unsaid = { ...steps[1], define: 'beta is an empty object', describe: 'describe how you want to beta is an empty object', guess: '"beta" is empty', left: ['object'], said: 'no phrase says this yet' };
-  const meant = lib.withPhrase(unsaid, { phrase: 'an empty table', use: 'use lib/phrases', line: 'beta is an empty table', uses: ['use lib/phrases', 'use lib/forms'] });
+  const unsaid = { ...steps[1], define: 'beta is an empty widget', describe: 'describe how you want to beta is an empty widget', guess: '"beta" is empty', left: ['widget'], said: 'no phrase says this yet' };
+  const meant = lib.withPhrase(unsaid, { phrase: 'an empty table', use: 'use lib/tables', line: 'beta is an empty table', uses: ['use lib/tables', 'use lib/forms'] });
   assert.equal(meant.text, 'beta is an empty table');
-  assert.deepEqual(meant.uses, ['use lib/phrases', 'use lib/forms']);
+  assert.deepEqual(meant.uses, ['use lib/tables', 'use lib/forms']);
   assert.equal(meant.define, '');
   assert.equal(meant.describe, '');
   assert.equal(meant.guess, '');
@@ -178,7 +178,7 @@ test('a plan step with no phrase gets installed phrases by meaning, checked with
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-plan-meaning-'));
   fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
   const file = path.join(app, 'a.def');
-  let text = 'use lib/languages/def\nuse lib/console\n\nbeta is an empty object\ngamma is an empty collection\n-------------------------------------\n';
+  let text = 'use lib/languages/def\nuse lib/console\n\nbeta is an empty widget\ngamma is an empty gadget\n-------------------------------------\n';
   fs.writeFileSync(file, text);
   const lines = () => text.split('\n');
   const uri = { fsPath: file, toString: () => file, scheme: 'file' };
@@ -205,7 +205,7 @@ test('a plan step with no phrase gets installed phrases by meaning, checked with
     sendRequest: async messages => {
       const prompt = messages.at(-1);
       asked.push(prompt);
-      const answer = /# Line\ngamma is an empty collection/.test(prompt) ? '```text\nan empty list\n```' : '```text\nan empty table\n```';
+      const answer = /# Line\ngamma is an empty gadget/.test(prompt) ? '```text\nan empty list\n```' : '```text\nan empty table\n```';
       return { text: (async function* () { yield answer; })() };
     },
   };
@@ -244,30 +244,31 @@ test('a plan step with no phrase gets installed phrases by meaning, checked with
   extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
 
   await commands['def-phrase.writeFromPlan']();
-  await receive({ suggest: 'beta is an empty object\ngamma is an empty collection' });
+  await receive({ suggest: 'beta is an empty widget\ngamma is an empty gadget' });
   const plain = posted.pop().steps;
   assert.equal(asked.length, 0, 'with the setting off no model is asked');
   assert.ok(plain.every(step => !step.phrases.some(p => p.line)), 'deterministic plan stays as it was');
 
   suggestByMeaning = true;
-  await receive({ suggest: 'beta is an empty object\ngamma is an empty collection' });
+  await receive({ suggest: 'beta is an empty widget\ngamma is an empty gadget' });
   const enriched = posted.pop().steps;
   assert.equal(asked.length, 2, 'each step no phrase says is asked once');
-  assert.match(asked[0], /# Line\nbeta is an empty object/);
-  assert.match(asked[0], /- an empty table — use lib\/phrases/);
-  assert.match(asked[1], /# Line\ngamma is an empty collection/);
-  assert.match(asked[1], /- an empty list — use lib\/phrases/);
+  assert.match(asked[0], /# Line\nbeta is an empty widget/);
+  assert.match(asked[0], /- an empty table — use lib\/tables/);
+  assert.match(asked[1], /# Line\ngamma is an empty gadget/);
+  assert.match(asked[1], /- an empty list — use lib\/lists/);
   const table = enriched[0].phrases.find(p => p.phrase === 'an empty table');
   const list = enriched[1].phrases.find(p => p.phrase === 'an empty list');
   assert.ok(table && list, 'only the picked installed phrases are added');
   assert.equal(table.line, 'beta is an empty table');
   assert.equal(list.line, 'gamma is an empty list');
-  for (const pick of [table, list]) for (const use of ['use lib/phrases', 'use lib/forms']) assert.ok(pick.uses.includes(use), `the whole line needs ${use}`);
+  for (const [pick, libs] of [[table, ['use lib/tables', 'use lib/forms']], [list, ['use lib/lists', 'use lib/forms']]])
+    for (const use of libs) assert.ok(pick.uses.includes(use), `the whole line needs ${use}`);
 
   await receive({ take: { step: enriched[0], phrase: table }, at: 0 });
   const taken = posted.pop().taken;
   assert.equal(taken.text, 'beta is an empty table');
-  assert.deepEqual([...taken.uses].sort(), ['use lib/forms', 'use lib/phrases']);
+  assert.deepEqual([...taken.uses].sort(), ['use lib/forms', 'use lib/tables']);
   assert.equal(taken.define, '');
   assert.equal(lib.planDraft([taken]).uses.includes('use lib/forms'), true);
 });

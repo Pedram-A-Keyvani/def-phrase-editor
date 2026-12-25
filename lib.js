@@ -2312,7 +2312,7 @@ function wordPrompt({ written, problem, file, text, line, index, tried = [] }) {
   const request = [
     'A new word for what these lines say, and the lines written with it:', '```def', ...written.split('\n'), '```',
     problem ? `The compiler said of them: ${problem}` : '',
-    'Answer in one ```def block with: the `use` lines the word and the lines need; a comment of one sentence saying what the word gives or does, with a line of --- as long as it under it; the word as `def PHRASE`, a short phrase of plain words, its places in CAPITALS for the values it is given, with its body indented four spaces under it and its last line the value it gives; an empty line; then the lines to write at <<< HERE >>>, which use the new word with the names of the file.',
+    'Answer in one ```def block with: the `use` lines the word and the lines need; a comment of one sentence saying what the word gives or does, with a line of --- as long as it under it; the word as `def PHRASE`, a short phrase of plain words, its places in CAPITALS for the values it is given; when the same word is naturally said another way, each other way as another `def` line directly under the first, over the same body, with the same places (a real synonym that means exactly what it gives, not merely a similar word); then its body indented four spaces under the last of those lines and its last line the value it gives; an empty line; then the lines to write at <<< HERE >>>, which use the new word with the names of the file.',
     'Keep what the lines mean, and the names as the file spells them.',
   ].filter(Boolean).join('\n');
   return writePrompt({ request, file, text, line, index, found: [], tried, answer: 'Answer as said under # Write, in one ```def block. No explanation.' });
@@ -2349,7 +2349,7 @@ function partBodyPrompt({ phrase, part, call, tried = [] }) {
     `The new word \`def ${phrase}\`: \`${call}\` is written for \`${part}\`, and gives what \`${part}\` means, nothing more.`,
     places.length ? `Its places, ${places.join(', ')}, are the values it is given, in capitals in its body too.` : '',
     'Over it, a comment: one sentence saying what it gives; then `Example: ` and the phrase with values in its places, and under it `         → ` and the value it gives; then a line of --- as long as the longest line of the comment.',
-    `Then \`def ${phrase}\` and its body indented four spaces under it, its last line the value it gives.`,
+    `Then \`def ${phrase}\`; when the same word is naturally said another way, each other way as another \`def\` line directly under the first, with the same places in capitals and over the same body (only a real synonym that means exactly what it gives); then its body indented four spaces under the last of those lines, its last line the value it gives.`,
     'Answer with the comment and the def, with any `use` lines they need first, in one ```def block. No explanation.',
   ].filter(Boolean);
   for (const t of tried) out.push('', 'Your earlier answer:', '```def', ...t.lines, '```', `The compiler said: ${t.error}`, 'Write it again so that it reads.');
@@ -2383,17 +2383,23 @@ function withoutStrayMarks(lines) {
   return lines.filter((l, n) => !MARKS.test(l) || (n > 0 && lines[n - 1].trim() && !MARKS.test(lines[n - 1])));
 }
 
-// A model's answer to wordPrompt: { uses, comment, def: its line and body, lines: those that use it }, or null.
-// KNOWN: the file's lines. A model often answers with the whole file: its def is the one the file has not,
-// and the lines that use it leave out those the file has already.
+// A model's answer to wordPrompt: { uses, comment, def: its line (with any other ways to say the word
+// stacked over its body) and body, lines: those that use it }, or null. KNOWN: the file's lines. A model
+// often answers with the whole file: its def is the one the file has not, and the lines that use it leave
+// out those the file has already.
 function wordFromReply(reply, known = []) {
   const lines = linesFromReply(reply), had = new Set(known.map(l => l.trim()).filter(Boolean));
-  const header = lines.findIndex(l => /^def\s+\S/.test(l) && !had.has(l.trim()));
+  const isHeader = l => /^def(\[[^\]]*\])?\s+\S/.test(l);
+  const header = lines.findIndex(l => isHeader(l) && !had.has(l.trim()));
   if (header < 0) return null;
-  let end = header + 1;
+  let bodyStart = header + 1; // more `def` lines directly under it are other ways to say the word, over the same body
+  while (bodyStart < lines.length && isHeader(lines[bodyStart])) bodyStart++;
+  let end = bodyStart;
   while (end < lines.length && (!lines[end].trim() || /^\s/.test(lines[end]))) end++;
-  const def = [lines[header], ...withoutStrayMarks(lines.slice(header + 1, end))];
+  const headers = lines.slice(header, bodyStart), body = withoutStrayMarks(lines.slice(bodyStart, end));
+  const def = [...headers, ...body];
   while (def.length && !def.at(-1).trim()) def.pop();
+  if (!body.some(l => l.trim())) return null;
   const before = lines.slice(0, header), uses = before.filter(l => /^use\s+\S/.test(l));
   let from = before.length;
   while (from > 0 && !/^use\s/.test(before[from - 1])) from--;
@@ -2531,24 +2537,31 @@ function bodyPrompt({ phrase, step, remarks = [], file, text, line, index, tried
     places.length ? `Its places, ${places.join(', ')}, are the values it is given: write them in capitals, as the def does.` : '',
     remarks.length ? `What the plan says of the values: ${remarks.join(' ')}` : '',
     'Write it whole. Over it, a comment: one sentence saying what it gives, with the units its values are in; then `Example: ` and the phrase with values in place of its places, and under it `         → ` and the value it gives; then a line of --- as long as the longest line of the comment.',
-    `Then \`def ${phrase}\` and its body indented four spaces under it, its last line the value it gives. Work it out as it is known to be worked out (a formula, the usual units), with the phrases listed. The example is run, and must give what it says.`,
+    `Then \`def ${phrase}\`; when the same word is naturally said another way, each other way as another \`def\` line directly under the first, over the same body, with the same places in capitals (only a real synonym that means exactly what it gives); then its body indented four spaces under the last of those lines, its last line the value it gives. Work it out as it is known to be worked out (a formula, the usual units), with the phrases listed. The example is run, and must give what it says.`,
   ].filter(Boolean).join('\n');
   return writePrompt({ request, file, text, line, index, found: [], tried, answer: 'Answer with the comment and the def, with any `use` lines they need first, in one ```def block. No explanation.' });
 }
 
-// A model's answer to bodyPrompt: { uses, comment: its lines over the def, body: the lines under it, without
-// their indentation }. An answer of the body alone is its body.
+// A model's answer to bodyPrompt: { uses, comment: its lines over the def, aliases: other `def` lines
+// directly over the body, sharing it, body: the lines under the last header, without their indentation }.
+// An answer of the body alone is its body.
 function defFromReply(reply, phrase) {
   const lines = linesFromReply(reply);
   const uses = lines.filter(l => /^use\s+\S/.test(l));
+  const isHeader = l => /^def(\[[^\]]*\])?\s+\S/.test(l);
   let header = lines.findIndex(l => l.trim() === `def ${phrase}`);
-  if (header < 0) header = lines.findIndex(l => /^def(\[[^\]]*\])?\s+\S/.test(l)); // a line of its own: its body is taken, under your line
-  if (header < 0) return { uses, comment: [], body: unindented(lines.filter(l => !/^use\s+\S/.test(l))) };
-  let from = header;
+  if (header < 0) header = lines.findIndex(isHeader); // a line of its own: its body is taken, under your line
+  if (header < 0) return { uses, comment: [], aliases: [], body: unindented(lines.filter(l => !/^use\s+\S/.test(l))) };
+  let first = header, last = header;
+  while (first > 0 && isHeader(lines[first - 1])) first--;
+  while (last + 1 < lines.length && isHeader(lines[last + 1])) last++;
+  let from = first;
   while (from > 0 && !/^use\s/.test(lines[from - 1])) from--;
-  let end = header + 1;
+  let end = last + 1;
   while (end < lines.length && (!lines[end].trim() || /^\s/.test(lines[end]))) end++;
-  return { uses, comment: tidyComment(lines.slice(from, header)), body: unindented(withoutStrayMarks(lines.slice(header + 1, end))) };
+  const aliases = [];
+  for (let n = first; n <= last; n++) if (n !== header) aliases.push(lines[n].trim());
+  return { uses, comment: tidyComment(lines.slice(from, first)), aliases, body: unindented(withoutStrayMarks(lines.slice(last + 1, end))) };
 }
 
 // LINES without the indentation they share, and without empty lines at either end
@@ -2561,11 +2574,17 @@ function unindented(lines) {
 }
 
 // The file TEXT with the def at line HEADER (from 0) given DEF (from defFromReply): its body in place of
-// lines from..to, its comment over it, and its `use` lines among the file's. { text, header: its line now }
+// lines from..to, its alias `def` lines directly under its line, its comment over it, and its `use` lines
+// among the file's. { text, header: its line now }
 function withDefinition(text, header, from, to, def) {
   const made = withLines(text, from, to, def.body, '    ', def.uses);
   const rows = made.text.split('\n');
   const at = header + (made.first - from);
+  let under = at + 1;
+  while (under < rows.length && /^def(\[[^\]]*\])?\s+\S/.test(rows[under])) under++; // stacked headers over the same body
+  const have = new Set(rows.slice(at, under).map(l => l.trim()));
+  const aliases = (def.aliases || []).map(l => l.trim()).filter(l => l && !have.has(l));
+  if (aliases.length) rows.splice(under, 0, ...aliases);
   rows.splice(at, 0, ...def.comment);
   return { text: rows.join('\n'), header: at + def.comment.length };
 }

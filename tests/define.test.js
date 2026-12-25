@@ -56,7 +56,7 @@ test('a language model is asked for a new word whole, with the plan\'s remarks, 
   const def = lib.defFromReply(reply, 'the bmi of HEIGHT and WEIGHT');
   assert.deepEqual(def, { uses: ['use lib/math'],
     comment: ['The body mass index, in kg/m², of HEIGHT meters and WEIGHT kilograms.', 'Example: the bmi of 1.8 and 70', '         → 21.6', '-'.repeat(69)],
-    body: ['result is WEIGHT / HEIGHT squared', '', 'result rounded to 1 place'] });
+    aliases: [], body: ['result is WEIGHT / HEIGHT squared', '', 'result rounded to 1 place'] });
   assert.deepEqual(lib.exampleOf(def.comment), { line: 'the bmi of 1.8 and 70', gives: '21.6' });
   assert.deepEqual(lib.defFromReply('```def\n    WEIGHT / HEIGHT squared\n```', 'x').body, ['WEIGHT / HEIGHT squared'], 'the body alone');
 });
@@ -88,4 +88,19 @@ test('the steps a written plan left unsaid are found, from the last up, but not 
 test('a phrase\'s fixed words are underlined as one line, the spaces between them included', () => {
   assert.deepEqual(lib.joinedSpans([[4, 7], [0, 3]], 'ask for height'), [[0, 7]]);
   assert.deepEqual(lib.joinedSpans([[0, 3], [6, 17]], 'say a joined with b'), [[0, 3], [6, 17]], 'a place between them');
+});
+
+test('another way to say a word is a stacked def line over the same body', () => {
+  const prompt = lib.bodyPrompt({ phrase: 'biggest of NUMBERS', step: 'the biggest of NUMBERS', file: 'a.def', text: 'say 1', line: 2, index: '' });
+  assert.match(prompt, /naturally said another way/, 'the model is asked for real synonyms');
+  assert.match(prompt, /another `def` line directly under the first/);
+  const reply = '```def\nuse lib/lists\n\nThe biggest number in a list.\n---\ndef biggest of NUMBERS\ndef largest of NUMBERS\ndef max of NUMBERS\n    first of NUMBERS\n```';
+  const def = lib.defFromReply(reply, 'biggest of NUMBERS');
+  assert.deepEqual(def, { uses: ['use lib/lists'], comment: ['The biggest number in a list.', '-'.repeat('The biggest number in a list.'.length)],
+    aliases: ['def largest of NUMBERS', 'def max of NUMBERS'], body: ['first of NUMBERS'] });
+  const text = 'use lib/console\n\ndef biggest of NUMBERS\n    plan\n';
+  const made = lib.withDefinition(text, 2, 3, 4, def);
+  assert.match(made.text, /use lib\/lists\n/);
+  assert.match(made.text, /The biggest number in a list\.\n-{29}\ndef biggest of NUMBERS\ndef largest of NUMBERS\ndef max of NUMBERS\n    first of NUMBERS\n/);
+  assert.equal(made.header, made.text.split('\n').indexOf('def biggest of NUMBERS'));
 });
