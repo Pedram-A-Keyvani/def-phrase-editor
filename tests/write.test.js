@@ -327,8 +327,8 @@ test('while typing, the line is listed as the phrases write it, with the `use` l
   assert.ok(typing, 'a provider asks on a space');
   const token = { isCancellationRequested: false };
   const items = await typing.provider.provideCompletionItems(document, new Position(5, lines[5].length), token, {});
-  assert.equal(items[0].label, 'say sum of numbers');
-  assert.equal(items[0].insertText, 'say sum of numbers');
+  assert.equal(items[0].label, 'say the sum of numbers');
+  assert.equal(items[0].insertText, 'say the sum of numbers');
   assert.equal(items[0].filterText, 'say the sum of the numbers');
   assert.deepEqual([items[0].range.start.character, items[0].range.end.character], [4, lines[5].length]);
   assert.equal(items[0].detail, 'def-phrase: as the phrases write it · adds use lib/lists');
@@ -425,7 +425,7 @@ test('Ctrl+Space on a code line lists the phrases the find index ranks for what 
   assert.deepEqual(fileItem.additionalTextEdits, [{ at: new Position(3, 0), inserted: 'use lib/files\n' }]);
   // the line that `find` can write is offered too, from the line suggestions provider
   const written = await typing.provider.provideCompletionItems(document, new Position(6, lines[6].length), token, ctrlSpace);
-  assert.equal(written[0].label, 'say sum of numbers');
+  assert.equal(written[0].label, 'say the sum of numbers');
   assert.equal(written[0].detail, 'def-phrase: as the phrases write it · adds use lib/lists');
   const ranked = await general.provider.provideCompletionItems(document, new Position(6, lines[6].length), token, ctrlSpace);
   assert.deepEqual(ranked.filter(i => i.kind === stand.CompletionItemKind.Function).map(i => i.label), ['say VALUE']);
