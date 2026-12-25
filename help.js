@@ -20,6 +20,7 @@ const HOOKS = {
 const FACTS = {
   'has its name': 'a place that takes the name of a variable, not a value, and the variable gets what the word gives (`give weight`): `WORD["has its name"] is "NAME"`, as `[NAME has its name]` says.',
   'is its name': 'places whose value is the name written there, as a text (`x of point` gives ITEM the text "x"): `add "NAMES" to WORD["is its name"]`, as `[ITEM is its name]` says.',
+  'is changed': 'places of a def that are the names given there, which its lines set: `ITEM is ITEM + STEP` changes the caller\'s name, and a call gives it a name, not a value: `add "NAMES" to WORD["is changed"]`, as `[ITEM is changed]` says.',
   indented: 'places that take the lines indented under the line, which the word\'s C puts where they run: `add "NAMES" to WORD["indented"]`, as `[indented BODY]` says.',
   later: 'places worked out where the word\'s C uses them, not before it runs: a question (`given bool`), a step (`given nothing`) or a value it gives with `GIVE(PLACE)`.',
   decides: 'the question that picks the first later place (true) or the second (false). When its answer is known while compiling, only that place is written.',
@@ -404,7 +405,7 @@ function shapeAt(index, n, column) {
   // each flag in the brackets is a pattern: `inside ...`, `literal ...`, `c NAME`, `for ... in [...]`, `... is its name`
   const open = line.indexOf('[');
   if (open >= 0 && column > open && column < header.from) {
-    for (const m of line.slice(0, header.from).matchAll(/\b(?:(for)\s+([\w ]+?)\s+(in)\s+(\[[^\]]*\])|(c)\s+([A-Za-z_][A-Za-z0-9_]*)|(inside|literal)\s+([^,\]]+)|([A-Z][\w ]*?)\s+((?:is|has)\s+its\s+name))/dg)) {
+    for (const m of line.slice(0, header.from).matchAll(/\b(?:(for)\s+([\w ]+?)\s+(in)\s+(\[[^\]]*\])|(c)\s+([A-Za-z_][A-Za-z0-9_]*)|(inside|literal)\s+([^,\]]+)|([A-Z][\w ]*?)\s+((?:is|has)\s+its\s+name|is\s+changed))/dg)) {
       const i = m.indices;
       const parts = m[1] ? { solid: [i[1], i[3]], dotted: [i[2], i[4]] } : m[5] ? { solid: [i[5]], dotted: [i[6]] } : m[7] ? { solid: [i[7]], dotted: [i[8]] } : { solid: [i[10]], dotted: [i[9]] };
       if (column >= m.index && column < m.index + m[0].length) return shape(parts);
@@ -456,11 +457,13 @@ function wordsAt(index, n, column, all, headers) {
   // the kernel's tables, under the name the file's `use kernel` gives it
   const kernel = index.lines.map(l => /^use\s+kernel(?:\s+as\s+(\w+))?\s*$/.exec(l)).find(Boolean);
   if (kernel && word === (kernel[1] || 'kernel') && line[hit.end] === '[') return answer({ markdown: `**${word}**: the kernel's tables, such as \`${word}["units"]["km"]\`. The name comes from this file's \`use kernel\`.` });
-  // `[COLOR is its name]`, `[NAME has its name]`: what the flag says of its places
-  const its = /\[[^\]]*?([\p{Lu}][\p{Lu}\p{Nd}_ ]*?)\s+((?:is|has)\s+its\s+name)\b/u.exec(line);
-  if (its && ['is', 'has', 'its', 'name'].includes(word) && start >= its.index + its[0].indexOf(its[2]) && start <= its.index + its[0].length) {
+  // `[COLOR is its name]`, `[NAME has its name]`, `[ITEM is changed]`: what the flag says of its places
+  const its = /\[[^\]]*?([\p{Lu}][\p{Lu}\p{Nd}_ ]*?)\s+((?:is|has)\s+its\s+name|is\s+changed)\b/u.exec(line);
+  if (its && ['is', 'has', 'its', 'name', 'changed'].includes(word) && start >= its.index + its[0].indexOf(its[2]) && start <= its.index + its[0].length) {
     const from = its.index + its[0].indexOf(its[2]);
-    return answer({ markdown: its[2].startsWith('is')
+    return answer({ markdown: its[2].endsWith('changed')
+      ? `**is changed**: ${its[1].trim()} is the name given to the word, not a value: what its lines set ${its[1].trim()} to, the caller's name has after the line.`
+      : its[2].startsWith('is')
       ? `**is its name**: the value of ${its[1].trim()} is the name written there, as a text, not a value.`
       : `**has its name**: ${its[1].trim()} is the name of a variable, which gets what the word gives.`,
       start: from, end: from + its[2].length });

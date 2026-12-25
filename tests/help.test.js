@@ -87,6 +87,8 @@ test('every line that is a pattern underlines its words solid and what fills the
   assert.deepStrictEqual(shows('def[X is its name] UNIT of X', 7), [['is its name'], ['X']]);
   const each = 'machine[indented BODY, ITEM has its name] for each ITEM in ITEMS BODY';
   assert.deepStrictEqual(shows(each, each.indexOf('has')), [['has its name'], ['ITEM']]);
+  const changed = 'def[FIRST LAST is changed] trim FIRST to LAST in TEXT';
+  assert.deepStrictEqual(shows(changed, changed.indexOf('changed')), [['is changed'], ['FIRST LAST']]);
 });
 
 test('how the compiler reads a line is shown as it says', () => {
@@ -108,6 +110,12 @@ test('a reading from a compiler that still wrote levels keeps its phrase', () =>
   assert.strictEqual(reading.get(0).words[0].phrase, 'say VALUE');
 });
 
+test('a changed place says the def sets the name it is given', () => {
+  const i = lib.indexText('/nowhere/x.def', 'def[ITEM is changed] ITEM exceeds STEP\n    ITEM is ITEM + STEP\nflag NAMES is changed\n    hook define WORD\n        add "NAMES" to WORD["is changed"]');
+  const on = (line, word) => help.explainAt(i, line, i.lines[line].indexOf(word), [i]);
+  assert.match(on(0, 'changed').markdown, /\*\*is changed\*\*: ITEM is the name given to the word, not a value/);
+  assert.match(on(4, 'is changed').markdown, /\*\*is changed\*\*: places of a def that are the names given there/);
+});
 test('an inside flag says what it does', () => {
   const i = lib.indexText('/nowhere/t.def', 'def[inside thousand] COUNT hundred\n    COUNT * 100');
   const on = help.explainAt(i, 0, i.lines[0].indexOf('inside'), [i]);

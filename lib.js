@@ -40,7 +40,7 @@ function addFlag(flags, text) {
   for (const word of text.split(/[\s,]+/)) {
     if (word) flags.add(word === 'written' ? 'as written' : word);
   }
-  for (const fact of ['is its name', 'has its name']) {
+  for (const fact of ['is its name', 'has its name', 'is changed']) {
     if (text.includes(fact)) flags.add(fact);
   }
 }
