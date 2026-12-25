@@ -489,7 +489,7 @@ function activate(context) {
         describe(text, index, def.line);
       } else {
         const index = found.all.find(x => x.file === found.found.file);
-        text.appendMarkdown(`**${found.name}** gets its first value here:\n\n`);
+        text.appendMarkdown(`**${found.name}** ${/^[^\s"]+\s+is\s+always\s/.test(index.lines[found.found.line]) ? 'is always the value it gets here' : 'gets its first value here'}:\n\n`);
         text.appendCodeblock(index.lines[found.found.line].trim(), 'def-phrase');
         text.appendMarkdown(where(found.found.file, found.found.line));
       }

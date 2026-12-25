@@ -1316,6 +1316,8 @@ const STATEMENTS = [
   ['use', 'use ${1}', 'Runs another .def file, or a library, once. `use NAMES from FILE` also gives this file the shared variables NAMES of FILE (`use visits as count from counter`).'],
   ['shared', 'shared ${1:name} is ${2:value}', 'A name the words of this file share while the app runs: `shared visits is 0`. Another file takes it with `use visits from FILE`.'],
 ];
+// `NAME is always VALUE`, offered where the library a file sees has it
+const ALWAYS_HELP = 'A number, a text or a truth that never changes: `buy-in is always 100`. A line that sets the name again is an error. Another file takes it with `use buy-in from FILE`.';
 
 const snippetText = text => text.replace(/[$}\\]/g, ch => '\\' + ch);
 
@@ -1430,6 +1432,11 @@ function completionsAt(index, n, column, indexes) {
   const first = !/\s/.test(text); // still on the line's first word
   if (first && !/^\s/.test(line)) {
     for (const [label, insert, doc] of STATEMENTS) add('statement', label, insert, doc, { sort: '1' });
+  }
+  if (!/^\s/.test(line) && visible.some(i => (i.entries || []).some(e => e.kind === 'statement' && e.words === 'NAME is always VALUE'))) {
+    const named = /^[^\s"]+\s+(\S.*)$/.exec(text);
+    if (first) add('statement', 'NAME is always VALUE', '${1:name} is always ${2:value}', ALWAYS_HELP, { filter: 'always', sort: '1' });
+    else if (named && 'is always'.startsWith(named[1])) add('statement', 'is always VALUE', 'is always ${1:value}', ALWAYS_HELP, { filter: 'is always', start: column - named[1].length, sort: '1' });
   }
   const seen = new Set();
   for (const other of visible) {
@@ -1698,9 +1705,9 @@ function statementWordsIn(text, entries, files) {
     const listed = []; // the groups that hold file names
     let group = 0;
     const body = parts.map((p, i) => {
-      if (fixed[i]) return group++, `(${escape(p)})`;
+      if (fixed[i]) return group++, /^[\p{L}\p{Nd}_]+$/u.test(p) ? `(?<![\\p{L}\\p{Nd}_-])(${escape(p)})(?![\\p{L}\\p{Nd}_-])` : `(${escape(p)})`;
       if (/FILES?$/.test(p)) return listed.push(++group), fileList;
-      return '.+?';
+      return p === 'NAME' && i + 1 < parts.length ? '[^\\s"]+' : '.+?'; // a name is one word: `the door is always open` names nothing
     }).join('\\s*');
     const inBrackets = parts[0] === '(';
     const pattern = new RegExp(inBrackets ? body : `^\\s*${body}\\s*(?://.*)?$`, 'gdu');

@@ -83,6 +83,8 @@ test('every line that is a pattern underlines its words solid and what fills the
   assert.deepStrictEqual(shows('use a_var as a_shared from a'), [['use', 'as', 'from'], ['a_var', 'a_shared', 'a']]);
   assert.deepStrictEqual(shows('use kernel as self'), [['use', 'kernel', 'as'], ['self']]);
   assert.deepStrictEqual(shows('shared total is 0'), [['shared', 'is'], ['total', '0']]);
+  assert.deepStrictEqual(shows('buy-in is always 100', 8), [['is', 'always'], ['buy-in', '100']]);
+  assert.deepStrictEqual(shows('use buy-in from limits'), [['use', 'from'], ['buy-in', 'limits']]);
   assert.deepStrictEqual(shows('flag for\n    words for A0 in A1'), [['words'], ['for A0 in A1']]);
   for (const part of ['for', 'A0', 'in', 'A1']) {
     assert.deepStrictEqual(shows('flag for\n    words for A0 in A1', '    words for A0 in A1'.indexOf(part)), [['for', 'in'], ['A0', 'A1']]);

@@ -275,7 +275,7 @@ are listed as before.
   (HTML, CSS, JavaScript, …).
 - **Hover and Ctrl+click** (or F12) on a phrase go to its definition and show its
   description: the comment right above it. They also work on variables, on the file after
-  `use`, on entry names (`shared` in `shared port is 8000`), on flags, on a language name, and on
+  `use`, on entry names (`shared` in `shared port is 8000`, `is always` in `buy-in is always 100`), on flags, on a language name, and on
   the language's own keys: entry kinds, the lines under an entry (`words`, `hook`), and `self`.
 - **Find All References** (Shift+F12) on a phrase, variable or entry name lists every use of it
   in the workspace's `.def` files and the packages it lists, including the definition itself.

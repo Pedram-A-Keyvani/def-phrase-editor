@@ -223,6 +223,10 @@ grammar = {
                     "match": r"^\s*(shared)\s+(\w+)",
                     "captures": {"1": {"name": "keyword.control.def"}, "2": {"name": "variable.other.def"}},
                 },
+                {
+                    "match": r'^([^\s"]+)\s+(is\s+always)(?=\s+\S)',  # `buy-in is always 100`
+                    "captures": {"1": {"name": "variable.other.def"}, "2": {"name": "keyword.control.def"}},
+                },
             ]
         },
 

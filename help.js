@@ -231,16 +231,16 @@ function summaryOf(index) {
 
 const USE_FORMS = {
   library: '`use FILE`: the lines of this file are read with the words and entries of FILE. What FILE itself uses does not come with them.',
-  name: '`use NAME from FILE`: takes the `shared` name NAME of FILE. It brings no words.',
-  renamed: '`use NAME as OTHER from FILE`: takes the `shared` name NAME of FILE, called OTHER here. It brings no words.',
+  name: '`use NAME from FILE`: takes the name NAME of FILE, one it says is `shared` or `is always` a value. It brings no words.',
+  renamed: '`use NAME as OTHER from FILE`: takes the name NAME of FILE, one it says is `shared` or `is always` a value, called OTHER here. It brings no words.',
   kernel: '`use kernel`: this file reaches the kernel as `kernel[...]`. It is for this file only.',
   kernelAs: '`use kernel as NAME`: this file reaches the kernel as `NAME[...]`. It is for this file only.',
 };
 
 function useLine(index, n, hit, all) {
   const line = index.lines[n].replace(/\s*\/\/.*$/, '');
-  const renamed = /^use\s+(\w+)\s+as\s+(\w+)\s+from\s+(\S+)\s*$/.exec(line);
-  const taken = /^use\s+(\w+)\s+from\s+(\S+)\s*$/.exec(line);
+  const renamed = /^use\s+(\S+)\s+as\s+(\S+)\s+from\s+(\S+)\s*$/.exec(line);
+  const taken = /^use\s+(\S+)\s+from\s+(\S+)\s*$/.exec(line);
   const kernel = /^use\s+kernel(?:\s+as\s+(\w+))?\s*$/.exec(line);
   const form = renamed ? 'renamed' : taken ? 'name' : kernel ? (kernel[1] ? 'kernelAs' : 'kernel') : 'library';
   const { word, start } = hit;
@@ -266,9 +266,11 @@ function useLine(index, n, hit, all) {
   }
   const name = (renamed && renamed[1]) || (taken && taken[1]);
   if (name && other) {
-    const declared = other.lines.findIndex(l => new RegExp('^shared\\s+' + name + '\\s+is\\s').test(l));
+    const plain = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const declared = other.lines.findIndex((l, i) => !lib.isComment(other, i) && new RegExp(`^(?:shared\\s+${plain}\\s+is\\s|${plain}\\s+is\\s+always\\s)`).test(l));
+    const always = declared >= 0 && !/^shared\s/.test(other.lines[declared]);
     const isNew = renamed && word === renamed[2] && start > line.indexOf(' as ');
-    return { markdown: (isNew ? `**${word}**: what this file calls \`${name}\` of ${from}.` : `**${word}**: a shared name of ${from}.`) +
+    return { markdown: (isNew ? `**${word}**: what this file calls \`${name}\` of ${from}.` : `**${word}**: a ${always ? 'name that is always one value,' : 'shared name'} of ${from}.`) +
       (declared < 0 ? '' : `\n\n\`${other.lines[declared].trim()}\``), target: declared < 0 ? undefined : { file, line: declared } };
   }
   return null;
@@ -372,13 +374,14 @@ function cName(index, n, hit, c, all, headers) {
 // `D`; `V` is a value, filled too but read by itself.
 const LINES = [
   [/^(use)\s+(kernel)(?:\s+(as)\s+(\w+))?\s*$/d, 'SSSD'],
-  [/^(use)\s+(\w+)\s+(as)\s+(\w+)\s+(from)\s+(\S+)\s*$/d, 'SDSDSD'],
-  [/^(use)\s+(\w+)\s+(from)\s+(\S+)\s*$/d, 'SDSD'],
+  [/^(use)\s+(\S+)\s+(as)\s+(\S+)\s+(from)\s+(\S+)\s*$/d, 'SDSDSD'],
+  [/^(use)\s+(\S+)\s+(from)\s+(\S+)\s*$/d, 'SDSD'],
   [/^(use)\s+(\S+)\s*$/d, 'SD'],
   [/^\s+(hook)\s+(define|body|line)\s*$/d, 'SS'],
   [/^\s+(hook)\s+(define|body|line)\s+([A-Z][A-Za-z0-9_]*)\s*$/d, 'SSD'],
   [/^\s+(words)\s+(.+?)\s*$/d, 'SD'],
   [/^\s*(shared)\s+(?!is\b)(\w+)\s+(is)\s+(.+?)\s*$/d, 'SDSV'],
+  [/^([^\s"]+)\s+(is)\s+(always)\s+(.+?)\s*$/d, 'DSSV'],
   [/^(language|flag|modifier|statement|mistake)\s+(.+?)\s*$/d, 'SD'],
 ];
 

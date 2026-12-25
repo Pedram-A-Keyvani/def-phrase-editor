@@ -840,6 +840,17 @@
               "name": "variable.other.def"
             }
           }
+        },
+        {
+          "match": "^([^\\s\"]+)\\s+(is\\s+always)(?=\\s+\\S)",
+          "captures": {
+            "1": {
+              "name": "variable.other.def"
+            },
+            "2": {
+              "name": "keyword.control.def"
+            }
+          }
         }
       ]
     },
