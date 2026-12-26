@@ -144,7 +144,7 @@ test('the words a library declares are found from where they are written', { ski
   assert.equal(at('cshared', 'cshared').entry.kind, 'statement');
   assert.equal(at('    for OP in > <', 'for').entry.kind, 'flag');
   assert.equal(at('say A0', 'say'), null);
-  assert.match(lib.entryDescription(indexes.find(i => i.file.endsWith('statements/cshared.def')), at('cshared', 'cshared').entry.line), /every word of the library shares/);
+  assert.match(lib.entryDescription(indexes.find(i => i.file.endsWith(path.join('statements', 'cshared.def'))), at('cshared', 'cshared').entry.line), /every word of the library shares/);
 });
 
 test('the C of an entry hook is not read as def-phrase, and a named hook is', () => {

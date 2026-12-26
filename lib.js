@@ -771,14 +771,19 @@ function referencesForHtml(reference, currentFile, indexes) {
   return uniqueLocations(found);
 }
 
+// A file's path the way VS Code writes it. On Windows the same file is C:\a, C:/a and c:\a: VS Code says the
+// last, the compiler and the system the others. Every path that is not from VS Code goes through this.
+const asOpened = file => path.normalize(file).replace(/^[A-Z]:/, drive => drive.toLowerCase());
+
 // What `def-phrase words FILE --tabs` says FILE can see: file -> the lines (from 0) of its words.
 function parseWords(output) {
   const seen = new Map();
   for (const row of output.split('\n')) {
     const [, file, line] = row.split('\t');
     if (!line) continue;
-    if (!seen.has(file)) seen.set(file, new Set());
-    seen.get(file).add(Number(line) - 1);
+    const at = asOpened(file);
+    if (!seen.has(at)) seen.set(at, new Set());
+    seen.get(at).add(Number(line) - 1);
   }
   return seen;
 }
@@ -863,7 +868,7 @@ function readingAt(reading, n, lineText, column) {
 // The indexes with only the definitions the compiler says the file sees. Files that were
 // visible keep their variables and entries; files only the compiler names are added.
 function keepSeen(all, visible, seen) {
-  const real = file => { try { return fs.realpathSync(file); } catch { return file; } };
+  const real = file => { try { return asOpened(fs.realpathSync(file)); } catch { return asOpened(file); } };
   const out = [];
   for (const index of all) {
     const lines = seen.get(real(index.file));
@@ -874,26 +879,38 @@ function keepSeen(all, visible, seen) {
 }
 
 // The C compiler for a file: the one the setting names, else def-phrase/def-phrase beside the
-// file's folder or a folder above it.
+// file's folder or a folder above it. Its file is def-phrase.exe on Windows.
+const COMPILER = process.platform === 'win32' ? 'def-phrase.exe' : 'def-phrase';
+const isFile = file => { try { return fs.statSync(file).isFile(); } catch { return false; } };
 function compilerFor(file, setting) {
-  if (setting) return fs.existsSync(setting) ? setting : null;
+  if (setting) return [setting, setting + '.exe'].find(isFile) || null;
   for (let d = path.dirname(file); ; d = path.dirname(d)) {
-    const candidate = path.join(d, 'def-phrase', 'def-phrase');
-    if (fs.existsSync(candidate)) return candidate;
+    const candidate = path.join(d, 'def-phrase', COMPILER);
+    if (isFile(candidate)) return candidate;
     if (path.dirname(d) === d) break;
   }
   // the one on the PATH (`make -C def-phrase install` links it there)
   for (const folder of (process.env.PATH || '').split(path.delimiter)) {
-    const candidate = path.join(folder, 'def-phrase');
-    if (folder && fs.existsSync(candidate)) return candidate;
+    const candidate = path.join(folder, COMPILER);
+    if (folder && isFile(candidate)) return candidate;
   }
   return null;
+}
+
+// A command as it is typed in a terminal of SHELL (its program file, as VS Code says it), each word in quotes.
+// PowerShell runs a word in quotes only after an &, and in single quotes reads it as it is; cmd has no sign
+// that keeps the next letter as it is, and needs none: a file's name there has no quotes in it.
+function typedLine(shell, words) {
+  const name = String(shell || '').split(/[\\/]/).pop().toLowerCase().replace(/\.exe$/, '');
+  if (/^(pwsh|powershell)/.test(name)) return '& ' + words.map(word => `'${word.replace(/'/g, "''")}'`).join(' ');
+  if (name === 'cmd') return words.map(word => `"${word}"`).join(' ');
+  return words.map(word => '"' + word.replace(/(["\\$`])/g, '\\$1') + '"').join(' ');
 }
 
 // ---- packages, as the compiler reads them (see the README of def-phrase): an app's package.txt
 // and package.sum say which packages it is built with, and each package's own package.txt which
 // of those it may use. A package is kept in ~/.def-phrase/pkg/ADDRESS@VERSION, or `replace`d by a folder.
-const packageCache = () => process.env.DEF_PHRASE_PKG || path.join(os.homedir(), '.def-phrase', 'pkg');
+const packageCache = () => asOpened(process.env.DEF_PHRASE_PKG || path.join(os.homedir(), '.def-phrase', 'pkg'));
 
 // The file a package starts in: its package.txt's `start FILE` line, or null (a library).
 function startOf(folder) {
@@ -926,7 +943,7 @@ function packagesFor(file) {
   if (!lines) return [];
   const own = { address: path.basename(app), version: '', folder: app, needs: [], names: [] };
   const all = [own];
-  for (const p of lines.filter(p => p[0] === 'replace' && p[2] === '=>')) all.push({ address: p[1], version: '', folder: path.resolve(app, p[3]), needs: [], names: [] });
+  for (const p of lines.filter(p => p[0] === 'replace' && p[2] === '=>')) all.push({ address: p[1], version: '', folder: asOpened(path.resolve(app, p[3])), needs: [], names: [] });
   for (const p of readLines(path.join(app, 'package.sum')) || []) all.push({ address: p[0], version: p[1], folder: path.join(packageCache(), `${p[0]}@${p[1]}`), needs: [], names: [] });
   // a package's file has no app of its own to tell the versions: the newest one kept will do
   const kept = address => {
@@ -2964,7 +2981,7 @@ module.exports = {
   missingPackages, parseFind, parseFindJson, phraseDefinition, findSnippet, findCandidates, useNameFor, phrasePickPrompt, phrasesFromReply, usableFindLines, phrasePlacement, lineWithPhrase, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, phraseOfCall, partBodyPrompt, wordLineProblem, withPart, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription, headerFlags,
-  compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, withRewrites, useInsertion,
+  asOpened, typedLine, COMPILER, compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, withRewrites, useInsertion,
   COMPILER_HELP, compilerWordAt,
   KEY_HELP, keyAt, wrapsOnLine,
   indexText, findDefinitions, findEntry, findVariable, findLinks, sourceOf, headerOf, descriptionOf, splitDescription, readableToRegex,

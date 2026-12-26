@@ -61,7 +61,7 @@ test('the model is told the line as it is written and what the compiler said of 
 });
 
 // ---- the command
-const compiler = path.join(__dirname, '..', '..', 'def-phrase', 'def-phrase');
+const compiler = path.join(__dirname, '..', '..', 'def-phrase', require('../lib').COMPILER);
 const library = path.join(__dirname, '..', '..', 'def-phrase-lib');
 const ready = fs.existsSync(compiler) && fs.existsSync(library);
 

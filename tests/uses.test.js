@@ -9,7 +9,7 @@ const path = require('node:path');
 const lib = require('../lib.js');
 const Module = require('node:module');
 
-test('the compiler names three `use` lines: one quick fix adds the three, after the file\'s own', async () => {
+test('the compiler names three `use` lines: one quick fix adds the three, after the file\'s own', { skip: process.platform === 'win32' && 'its stand-in for the compiler is a shell script' }, async () => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-uses-'));
   const file = path.join(folder, 'a.def');
   const text = 'use lib/console\nuse lib/forms\n\nbooks is []\nadd "Dune" to books\n';

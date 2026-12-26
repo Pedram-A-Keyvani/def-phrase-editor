@@ -19,6 +19,7 @@ const anything = () => {
   });
   return thing;
 };
+// the terminal's shell is bash, on every system
 const seen = { commands: {}, terminals: [], errors: [], asked: [], answer: undefined, setting: '' };
 const window = new Proxy({
   terminals: seen.terminals,
@@ -36,6 +37,7 @@ const window = new Proxy({
 }, { get: (target, key) => key in target ? target[key] : anything() });
 const vscode = new Proxy({
   window,
+  env: { shell: '/bin/bash' },
   commands: { registerCommand: (name, run) => { seen.commands[name] = run; return anything(); }, executeCommand: anything() },
   workspace: new Proxy({
     textDocuments: [],
@@ -56,7 +58,9 @@ fs.mkdirSync(path.join(app, 'parts'), { recursive: true });
 fs.writeFileSync(path.join(app, 'package.txt'), 'start game.def\n');
 fs.writeFileSync(path.join(app, 'game.def'), 'say 1\n');
 fs.writeFileSync(path.join(app, 'parts', 'cards.def'), 'def a card\n    1\n');
-const compiler = path.join(home, 'def-phrase');
+const { COMPILER, typedLine } = require('../lib');
+const compiler = path.join(home, COMPILER);
+const typed = (...args) => typedLine('/bin/bash', [compiler, ...args]);
 fs.writeFileSync(compiler, '');
 const uri = file => ({ fsPath: file });
 
@@ -67,7 +71,7 @@ test('Run this program runs the app of the file in a terminal in its folder', as
   assert.deepEqual(seen.errors, []);
   assert.equal(made.cwd, app);
   assert.equal(made.shown, true);
-  assert.deepEqual(made.sent, [`"${compiler}" run "${app}"`]);
+  assert.deepEqual(made.sent, [typed('run', app)]);
 });
 
 test('running again replaces the old terminal: a program waiting for input does not take the command', async () => {
@@ -81,7 +85,7 @@ test('a file of no app runs by itself', async () => {
   const alone = path.join(home, 'alone.def');
   fs.writeFileSync(alone, 'say 2\n');
   await seen.commands['def-phrase.run'](uri(alone));
-  assert.deepEqual(seen.terminals.at(-1).sent, [`"${compiler}" run "${alone}"`]);
+  assert.deepEqual(seen.terminals.at(-1).sent, [typed('run', alone)]);
 });
 
 test('with no compiler, it says so instead of running', async () => {
@@ -103,7 +107,7 @@ test('an app whose packages are not installed: Install and run installs them fir
   seen.answer = 'Install and run';
   await seen.commands['def-phrase.run'](uri(path.join(app, 'game.def')));
   assert.match(seen.asked.at(-1), /github.com\/someone\/cards v1.2.0/);
-  assert.deepEqual(seen.terminals.at(-1).sent, [`"${compiler}" install "${app}"`, `"${compiler}" run "${app}"`]);
+  assert.deepEqual(seen.terminals.at(-1).sent, [typed('install', app), typed('run', app)]);
 });
 
 test('Not now runs nothing; once installed, it runs with no question', async () => {
@@ -114,10 +118,18 @@ test('Not now runs nothing; once installed, it runs with no question', async () 
   fs.mkdirSync(path.join(process.env.DEF_PHRASE_PKG, 'github.com', 'someone', 'cards@v1.2.0'), { recursive: true });
   await seen.commands['def-phrase.run'](uri(path.join(app, 'game.def')));
   assert.equal(seen.asked.length, asked + 1);
-  assert.deepEqual(seen.terminals.at(-1).sent, [`"${compiler}" run "${app}"`]);
+  assert.deepEqual(seen.terminals.at(-1).sent, [typed('run', app)]);
 });
 
 test('a package replaced by a folder needs no install', async () => {
   fs.writeFileSync(path.join(app, 'package.txt'), 'start game.def\nneeds github.com/someone/dice v1.0.0 as dice\nreplace github.com/someone/dice => ../dice\n');
   assert.deepEqual(require('../lib').missingPackages(app), []);
+});
+
+test('a command is typed the way the shell of the terminal reads it', () => {
+  const words = ['C:\\my apps\\def-phrase.exe', 'run', "C:\\Ann's\\game"];
+  assert.equal(typedLine('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', words), "& 'C:\\my apps\\def-phrase.exe' 'run' 'C:\\Ann''s\\game'");
+  assert.equal(typedLine('C:\\Program Files\\PowerShell\\7\\pwsh.exe', words).slice(0, 3), "& '");
+  assert.equal(typedLine('C:\\WINDOWS\\System32\\cmd.exe', words), '"C:\\my apps\\def-phrase.exe" "run" "C:\\Ann\'s\\game"');
+  assert.equal(typedLine('/bin/zsh', ['/a b/def-phrase', 'run', '/it is $5']), '"/a b/def-phrase" "run" "/it is \\$5"');
 });

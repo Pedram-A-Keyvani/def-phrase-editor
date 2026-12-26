@@ -10,7 +10,8 @@ class WorkspaceEdit {
     for (let i = 0; i < text.length; i++) if (text[i] === '\n') starts.push(i + 1);
     const offset = at => Math.min(text.length, (at.line < starts.length ? starts[at.line] : text.length) + (at.character || 0));
     const sorted = [...this.changes].sort((x, y) => offset(y.range.start) - offset(x.range.start));
-    for (const { range, text: put } of sorted) text = text.slice(0, offset(range.start)) + put + text.slice(offset(range.end));
+    const ends = put => text.includes('\r\n') ? put.replace(/\r?\n/g, '\r\n') : put; // what is written gets the file's own line ends
+    for (const { range, text: put } of sorted) text = text.slice(0, offset(range.start)) + ends(put) + text.slice(offset(range.end));
     return text;
   }
 }

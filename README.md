@@ -67,6 +67,9 @@ The extension needs the compiler. Install it with `make -C def-phrase install`, 
 **Not now**, **Don't ask again**, which lasts until the next version). It never downloads
 anything. To use another compiler, set `def-phrase.compiler` to its full path.
 
+On Windows, the compiler is `def-phrase.exe`, and it needs MSYS2's C compiler. Put both on your PATH, as the
+end of its [install steps](https://github.com/Pedram-A-Keyvani/def-phrase#install) says, then start VS Code again.
+
 ## With the compiler
 
 ### Commands

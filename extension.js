@@ -11,6 +11,10 @@ let texts = null; // file path -> text, to learn the languages (`language NAME`)
 let log = null;   // the "def-phrase" panel in View > Output
 const listings = new Map(); // file -> what the compiler said it sees
 
+// The text of a document, or of a part of it, with a line end of one letter: a file made on Windows has
+// two. VS Code writes every edit with the line ends of the file it goes in.
+const textOf = (document, range) => document.getText(range).replace(/\r\n/g, '\n');
+
 // Asks the compiler about a saved file. Asking loads the file, which runs the C of its
 // libraries' hooks, so only in a trusted workspace. null: nothing to go by.
 function askCompiler(document, args, parse) {
@@ -18,7 +22,7 @@ function askCompiler(document, args, parse) {
   if (!vscode.workspace.isTrusted || document.languageId !== 'def-phrase' || document.isDirty) return Promise.resolve(null);
   const key = args.join(' ') + '\n' + file;
   if (!listings.has(key)) {
-    const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+    const compiler = compilerOf(file);
     listings.set(key, !compiler ? Promise.resolve(null) : new Promise(done => {
       require('child_process').execFile(compiler, [args[0], file, ...args.slice(1)], { timeout: 20000, maxBuffer: 4e6 }, (error, output, errors) => {
         if (error) log.appendLine(`${args[0]} of ${file}: ${errors || error}`);
@@ -67,7 +71,7 @@ function clearUnderline() {
 }
 
 async function indexes(document) {
-  const open = document.languageId === 'def-phrase' ? document.getText() : '';
+  const open = document.languageId === 'def-phrase' ? textOf(document) : '';
   if (!cache) {
     texts = new Map();
     for (const uri of await vscode.workspace.findFiles('**/*.def', '**/node_modules/**', 5000)) {
@@ -144,7 +148,7 @@ async function lookup(document, position) {
   // only the defs this file sees, as the compiler says
   const visible = await visibleTo(document, all);
   // a word a library declares with `modifier`, `language`, `statement` or `flag`: its declaration
-  const entryWord = document.languageId === 'def-phrase' && lib.entryWordAt(text, position.character, visible, lib.filesNamed(document.getText(), document.uri.fsPath));
+  const entryWord = document.languageId === 'def-phrase' && lib.entryWordAt(text, position.character, visible, lib.filesNamed(textOf(document), document.uri.fsPath));
   if (entryWord) return { all, hits: [{ ...entryWord.entry }], range: range(entryWord.start, entryWord.end), solid: [range(entryWord.start, entryWord.end)], dotted: [] };
   // a variable name wins over a phrase whose signs happen to spell the same text:
   // `a+b` is one name, while `a + b` is the plus phrase.
@@ -421,7 +425,7 @@ function activate(context) {
       // a word of the compiler (machine, cshared, given, int, ...): what it means; the lines
       // under a ccode count as another language, but its given lines are the compiler's
       if (document.languageId === 'def-phrase' && current && ownLine) {
-        const entryWord = lib.entryWordAt(document.lineAt(position.line).text, position.character, lib.visibleIndexes(document.uri.fsPath, all), lib.filesNamed(document.getText(), document.uri.fsPath));
+        const entryWord = lib.entryWordAt(document.lineAt(position.line).text, position.character, lib.visibleIndexes(document.uri.fsPath, all), lib.filesNamed(textOf(document), document.uri.fsPath));
         if (entryWord) {
           const owner = all.find(i => i.file === entryWord.entry.file);
           const help = owner ? lib.entryDescription(owner, entryWord.entry.line) : '';
@@ -562,7 +566,7 @@ function activate(context) {
       // only the defs this file sees, and the variables of the files it uses
       const visible = await visibleTo(document, all);
       const names = lib.variableNames(visible);
-      const files = lib.filesNamed(document.getText(), document.uri.fsPath);
+      const files = lib.filesNamed(textOf(document), document.uri.fsPath);
       for (let n = 0; n < document.lineCount; n++) {
         const line = document.lineAt(n).text;
         // in a view's HTML, {name} is a variable
@@ -601,7 +605,7 @@ function activate(context) {
   const finds = new Map(); // file + line typed -> { write, phrases }
   const findFor = (document, typed) => {
     const file = document.uri.fsPath;
-    const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+    const compiler = compilerOf(file);
     if (!compiler) return Promise.resolve(null);
     const key = file + '\n' + typed;
     if (!finds.has(key)) {
@@ -683,7 +687,7 @@ function activate(context) {
     item.range = new vscode.Range(position.line, start, position.line, end);
     item.sortText = '\u0001' + String(order).padStart(3, '0');
     const needed = [...new Set([...(hit.use ? [hit.use] : []), ...(extraUses || [])].filter(Boolean))];
-    const adds = needed.filter(use => !document.getText().split('\n').some(l => l.trim() === use));
+    const adds = needed.filter(use => !textOf(document).split('\n').some(l => l.trim() === use));
     item.detail = 'def-phrase: ' + (hit.file ? pathNode.basename(hit.file) : 'phrase') + (adds.length ? ' · adds ' + adds.join(', ') : '');
     const doc = [];
     if (hit.does) doc.push(hit.does);
@@ -692,7 +696,7 @@ function activate(context) {
     for (const use of needed) doc.push('Needs `' + use + '`.');
     if (doc.length) item.documentation = new vscode.MarkdownString(doc.join('\n\n'));
     if (adds.length) {
-      const at = lib.useInsertion(document.getText(), adds[0]);
+      const at = lib.useInsertion(textOf(document), adds[0]);
       item.additionalTextEdits = [vscode.TextEdit.insert(new vscode.Position(at.line, 0), adds.join('\n') + at.text.slice(adds[0].length))];
     }
     return item;
@@ -715,7 +719,7 @@ function activate(context) {
   // whole line needs besides the phrase's own are found by the compiler and added with it.
   async function meaningPhraseItems(document, position, text, hits, all, token) {
     const file = document.uri.fsPath;
-    const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+    const compiler = compilerOf(file);
     const indent = /^\s*/.exec(text)[0];
     const items = [];
     for (const hit of hits) {
@@ -758,7 +762,7 @@ function activate(context) {
       const foundLines = ranked ? lib.usableFindLines(typed, ranked.write || []) : [];
       let foundLine = [];
       if (foundLines.length) {
-        const compiler = lib.compilerFor(document.uri.fsPath, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+        const compiler = compilerOf(document.uri.fsPath);
         if (!compiler) foundLine = foundLines;
         else {
           const indent = /^\s*/.exec(text)[0];
@@ -809,7 +813,7 @@ function activate(context) {
       const current = all.find(i => i.file === document.uri.fsPath);
       if (current && (lib.bodyLanguageAt(current, position.line) || lib.isComment(current, position.line))) return [];
       const file = document.uri.fsPath;
-      const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+      const compiler = compilerOf(file);
       if (!compiler) return [];
       await new Promise(done => setTimeout(done, 150)); // a key typed meanwhile asks again
       if (token.isCancellationRequested) return [];
@@ -849,11 +853,11 @@ function activate(context) {
         item.range = new vscode.Range(position.line, start, position.line, text.length);
         item.sortText = '\u0000' + String(n).padStart(3, '0');
         item.preselect = n === 0;
-        const adds = suggestion.uses.filter(use => !document.getText().split('\n').some(l => l.trim() === use));
+        const adds = suggestion.uses.filter(use => !textOf(document).split('\n').some(l => l.trim() === use));
         item.detail = 'def-phrase: as the phrases write it' + (adds.length ? ' · adds ' + adds.join(', ') : '');
         item.documentation = new vscode.MarkdownString().appendCodeblock([...adds, ...(adds.length ? [''] : []), ...suggestion.lines].join('\n'), 'def-phrase');
         if (adds.length) { // one insert, where the first goes: the edits are placed in the file as it is
-          const at = lib.useInsertion(document.getText(), adds[0]);
+          const at = lib.useInsertion(textOf(document), adds[0]);
           item.additionalTextEdits = [vscode.TextEdit.insert(new vscode.Position(at.line, 0), adds.join('\n') + at.text.slice(adds[0].length))];
         }
         return item;
@@ -868,12 +872,12 @@ function activate(context) {
     provideDocumentFormattingEdits: logged('format', async document => {
       const all = await indexes(document);
       const languages = lib.languageNames(all.map(i => i.lines.join('\n')));
-      const text = document.getText();
+      const text = textOf(document);
       const formatted = vscode.workspace.getConfiguration('def-phrase').get('formatBodies', true)
         ? await lib.formatTextWith(text, languages, formatBody)
         : lib.formatText(text, languages);
       if (formatted === text) return [];
-      const whole = new vscode.Range(document.positionAt(0), document.positionAt(text.length));
+      const whole = new vscode.Range(0, 0, document.lineCount, 0);
       return [vscode.TextEdit.replace(whole, formatted)];
     }),
   }));
@@ -899,7 +903,7 @@ function watchProblems(context) {
   const check = logged('compiler problems', async document => {
     const file = document.uri.fsPath;
     if (document.languageId !== 'def-phrase' || document.uri.scheme !== 'file' || document.isDirty || !vscode.workspace.isTrusted) return;
-    const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+    const compiler = compilerOf(file);
     if (!compiler) return;
     const problem = await new Promise(done => {
       // exit 1 is "there is an error", with the record on stdout; any other failure says nothing
@@ -910,7 +914,7 @@ function watchProblems(context) {
     });
     if (!problem) { diagnostics.delete(document.uri); return; }
     // an error in another file (a library) is shown at the top of this one, naming where it is
-    const here = !problem.file || pathNode.resolve(pathNode.dirname(file), problem.file) === file;
+    const here = !problem.file || lib.asOpened(pathNode.resolve(pathNode.dirname(file), problem.file)) === lib.asOpened(file);
     const line = here && problem.line >= 0 ? Math.min(problem.line, document.lineCount - 1) : 0;
     const message = here ? problem.message : `${problem.file}, line ${problem.line + 1}: ${problem.message}`;
     const range = new vscode.Range(line, 0, line, document.lineAt(line).text.length);
@@ -931,7 +935,7 @@ function watchProblems(context) {
         for (const diagnostic of actions.diagnostics) {
           const fixes = fixesOf.get(keyOf(document.uri, diagnostic.range.start.line, diagnostic.message)) || [];
           if (fixes.length > 1) { // the compiler names every `use` the file needs: all in one go
-            const at = lib.useInsertion(document.getText(), fixes[0]);
+            const at = lib.useInsertion(textOf(document), fixes[0]);
             const all = new vscode.CodeAction(`Add the ${fixes.length} \`use\` lines: ${fixes.map(f => f.replace(/^use /, '')).join(', ')}`, vscode.CodeActionKind.QuickFix);
             all.diagnostics = [diagnostic];
             all.isPreferred = true;
@@ -940,7 +944,7 @@ function watchProblems(context) {
             out.push(all);
           }
           for (const useLine of fixes) {
-            const at = lib.useInsertion(document.getText(), useLine);
+            const at = lib.useInsertion(textOf(document), useLine);
             const fix = new vscode.CodeAction(`Add \`${useLine}\``, vscode.CodeActionKind.QuickFix);
             fix.diagnostics = [diagnostic];
             fix.isPreferred = fixes.length === 1;
@@ -980,8 +984,8 @@ function watchProblems(context) {
     vscode.commands.registerCommand('def-phrase.installAndCheck', command('install packages', async (uri, folder) => {
       const document = vscode.workspace.textDocuments.find(d => d.uri.toString() === uri);
       const file = document ? document.uri.fsPath : folder;
-      const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
-      if (!compiler) return vscode.window.showErrorMessage('def-phrase: the def-phrase compiler was not found. Set `def-phrase.compiler` to it, or put it on your PATH.');
+      const compiler = compilerOf(file);
+      if (!compiler) return vscode.window.showErrorMessage(NO_COMPILER);
       const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-phrase: installing the packages of ${pathNode.basename(folder)}` },
         () => run(compiler, ['install', folder], folder));
       if (done.error) {
@@ -1004,15 +1008,17 @@ const childProcess = require('child_process');
 const fsNode = require('fs');
 const pathNode = require('path');
 
-const quote = text => '"' + text.replace(/(["\\$`])/g, '\\$1') + '"';
-
-// A terminal for a command of the compiler, in the folder cwd: one per name, and a new run replaces
-// the old one, so a program that still waits for input never takes the next command as its input.
-function terminal(context, name, cwd) {
+// Runs the compiler in a terminal, in the folder cwd, once for each list of arguments: one terminal per
+// name, and a new run replaces the old one, so a program that still waits for input never takes the next
+// command as its input.
+function terminal(name, cwd, file, ...commands) {
+  const compiler = compilerOf(file);
+  if (!compiler) return vscode.window.showErrorMessage(NO_COMPILER);
   for (const old of vscode.window.terminals) if (old.name === name) old.dispose();
   const made = vscode.window.createTerminal({ name, cwd });
   made.show();
-  return made;
+  for (const args of commands) made.sendText(lib.typedLine(vscode.env.shell, [compiler, ...args]));
+  return undefined;
 }
 
 // A command: what goes wrong is shown, and written to the def-phrase output.
@@ -1028,10 +1034,8 @@ function command(name, run) {
 
 // The compiler: the def-phrase.compiler setting, else the one built beside the file (def-phrase, for
 // working on it), else the one on the PATH.
-function compilerCommand(file) {
-  const found = lib.compilerFor(file || currentFile(), (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
-  return found ? quote(found) : 'def-phrase';
-}
+const compilerOf = file => lib.compilerFor(file || currentFile(), (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+const NO_COMPILER = 'def-phrase: the def-phrase compiler was not found. Set `def-phrase.compiler` to it, or put it on your PATH.';
 const currentFile = () => {
   const editor = vscode.window.activeTextEditor;
   return editor && editor.document.uri.scheme === 'file' ? editor.document.uri.fsPath : pathNode.join(require('os').homedir(), 'x.def');
@@ -1039,7 +1043,7 @@ const currentFile = () => {
 
 // Whether the compiler can be run; at the first .def file of a start, once, says how to get it.
 async function needCompiler(context) {
-  const found = lib.compilerFor(currentFile(), (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+  const found = compilerOf(currentFile());
   if (found) return;
   const version = context.extension.packageJSON.version;
   if (context.globalState.get('def-phrase.dontAskSetUp') === version) return;
@@ -1123,7 +1127,7 @@ function registerCommands(context) {
     // a file of an app runs the app (its package.txt's start file); a library's file is not a program
     const folder = lib.appFolder(file);
     const target = lib.startOf(folder) ? folder : file;
-    if (!lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim())) {
+    if (!compilerOf(file)) {
       const how = 'How to install it';
       if (await vscode.window.showErrorMessage('def-phrase: the def-phrase compiler was not found, so the program cannot run. Set `def-phrase.compiler` to it, or put it on your PATH.', how) === how)
         vscode.env.openExternal(vscode.Uri.parse('https://github.com/Pedram-A-Keyvani/def-phrase#install'));
@@ -1133,9 +1137,7 @@ function registerCommands(context) {
     const missing = lib.missingPackages(folder);
     const install = 'Install and run';
     if (missing.length && await vscode.window.showInformationMessage(`def-phrase: this app needs ${missing.join(', ')}, which is not installed yet.`, install, 'Not now') !== install) return;
-    const shell = terminal(context, 'def-phrase: ' + pathNode.basename(target), folder);
-    if (missing.length) shell.sendText(`${compilerCommand(file)} install ${quote(folder)}`);
-    shell.sendText(`${compilerCommand(file)} run ${quote(target)}`);
+    terminal('def-phrase: ' + pathNode.basename(target), folder, file, ...(missing.length ? [['install', folder]] : []), ['run', target]);
   })));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.checkForUpdates', logged('check for updates', () => checkForUpdates(context, true))));
 
@@ -1149,14 +1151,14 @@ function registerCommands(context) {
     if (!parent || !parent.length) return;
     const name = await vscode.window.showInputBox({ prompt: 'The name of the app', placeHolder: 'my-app', validateInput: v => /^[A-Za-z0-9][\w.-]*$/.test(v) ? null : 'letters, digits, - _ and .' });
     if (!name) return;
-    terminal(context, 'def-phrase new', parent[0].fsPath).sendText(`${compilerCommand()} new ${quote(name)}`);
+    terminal('def-phrase new', parent[0].fsPath, null, ['new', name]);
   })));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.addPackage', command('add package', async () => {
     const app = appOfFile();
     if (!app) return vscode.window.showInformationMessage('Open a .def file of the app first.');
     const what = await vscode.window.showInputBox({ prompt: `Add a package to ${pathNode.basename(app)}: its address, and @VERSION for another than the newest`, placeHolder: 'github.com/someone/shapes@v1.2.0' });
     if (!what) return;
-    terminal(context, 'def-phrase add', app).sendText(`${compilerCommand()} add ${quote(app)} ${quote(what)}`);
+    terminal('def-phrase add', app, null, ['add', app, what]);
   })));
   // a window with a color picker for every color, in dark and light themes, and a reset button each
   let colorPanel;
@@ -1234,7 +1236,7 @@ vscode.postMessage({});
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.installPackages', command('install packages', async () => {
     const app = appOfFile();
     if (!app) return vscode.window.showInformationMessage('Open a .def file of the app first.');
-    terminal(context, 'def-phrase install', app).sendText(`${compilerCommand()} install ${quote(app)}`);
+    terminal('def-phrase install', app, null, ['install', app]);
   })));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writeLine', command('write a line', writeLine)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.writeFromPlan', command('write from a plan', writeFromPlan)));
@@ -1251,7 +1253,7 @@ vscode.postMessage({});
     if (!editor || editor.document.languageId !== 'def-phrase') return;
     const { document, selection } = editor;
     const from = selection.start.line, to = selection.isEmpty ? from + 1 : selection.end.line + (selection.end.character ? 1 : 0);
-    const lines = document.getText().split(/\r?\n/);
+    const lines = textOf(document).split(/\r?\n/);
     const edits = lib.toggleComment(lines, from, Math.max(to, from + 1));
     await editor.edit(change => {
       for (const edit of edits) {
@@ -1270,7 +1272,7 @@ vscode.postMessage({});
     onDidChangeCodeLenses: lensesChanged.event,
     provideCodeLenses: document => {
       if (!vscode.workspace.getConfiguration('def-phrase').get('planLens', true)) return [];
-      return lib.planLenses(document.getText().split('\n')).flatMap(lens => {
+      return lib.planLenses(textOf(document).split('\n')).flatMap(lens => {
         const at = new vscode.Range(lens.line, 0, lens.line, 0);
         if (lens.start) return [new vscode.CodeLens(at, { title: '$(sparkle) Write from a plan…', command: 'def-phrase.writeFromPlan', arguments: [{ uri: document.uri.toString(), from: lens.line, to: lens.line }] })];
         const target = { uri: document.uri.toString(), from: lens.block.from, to: lens.block.to, indent: lens.block.indent };
@@ -1296,7 +1298,7 @@ let trialNumber = 0; // a fresh trial file for each compiler check, so checks ru
 // compiler beside it (so it finds the same packages). null when they read, else what it said.
 async function tryLines(compiler, document, from, to, lines, indent, uses) {
   const file = document.uri.fsPath, folder = pathNode.dirname(file);
-  const made = lib.withLines(document.getText(), from, to, lines, indent, uses);
+  const made = lib.withLines(textOf(document), from, to, lines, indent, uses);
   const trial = pathNode.join(folder, `.${pathNode.basename(file, '.def')}-try-${process.pid}-${++trialNumber}.def`);
   fsNode.writeFileSync(trial, made.text);
   try {
@@ -1316,7 +1318,7 @@ async function tryLines(compiler, document, from, to, lines, indent, uses) {
 // on are blanked in the trial, so a completion on a later line still gets checked while editing.
 async function readingLines(compiler, document, from, to, lines, indent, uses, token) {
   const file = document.uri.fsPath, folder = pathNode.dirname(file);
-  const made = lib.withLines(document.getText(), from, to, lines, indent, uses);
+  const made = lib.withLines(textOf(document), from, to, lines, indent, uses);
   const rows = made.text.split('\n');
   const trial = pathNode.join(folder, `.${pathNode.basename(file, '.def')}-reading-${process.pid}-${++trialNumber}.def`);
   try {
@@ -1415,8 +1417,8 @@ async function writeLine(args) {
   if (!document || document.languageId !== 'def-phrase') return vscode.window.showInformationMessage('Open a .def file first.');
   if (!vscode.workspace.isTrusted) return vscode.window.showInformationMessage('def-phrase: writing a line runs the compiler, which needs a trusted workspace.');
   const file = document.uri.fsPath;
-  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
-  if (!compiler) return vscode.window.showErrorMessage('def-phrase: the def-phrase compiler was not found. Set `def-phrase.compiler` to it, or put it on your PATH.');
+  const compiler = compilerOf(file);
+  if (!compiler) return vscode.window.showErrorMessage(NO_COMPILER);
   // the lines to replace: the quick fix's, the selection's, else the cursor's (none when it is empty)
   let from, to;
   if (args && Number.isInteger(args.line)) from = args.line, to = args.line + 1;
@@ -1424,7 +1426,7 @@ async function writeLine(args) {
     const selection = editor.selection;
     from = selection.start.line, to = selection.isEmpty ? from + 1 : selection.end.line + (selection.end.character ? 1 : 0);
   }
-  const written = document.getText(new vscode.Range(from, 0, Math.max(from, to - 1), document.lineAt(Math.max(from, to - 1)).text.length));
+  const written = textOf(document, new vscode.Range(from, 0, Math.max(from, to - 1), document.lineAt(Math.max(from, to - 1)).text.length));
   const indent = /^\s*/.exec(document.lineAt(from).text)[0];
   const request = await vscode.window.showInputBox({
     prompt: 'What should the line do? Plain words; a sentence or a paragraph',
@@ -1460,7 +1462,7 @@ async function writeLine(args) {
               const line = lib.lineWithPhrase(request, hit.phrase, lib.phraseDefinition(hit, all));
               const read = await withNeededUses(compiler, document, from, to, [line], indent, hit.use ? [hit.use] : [], token);
               if (!read || read.error) continue;
-              const uses = read.uses.filter(use => !document.getText().split('\n').some(l => l.trim() === use));
+              const uses = read.uses.filter(use => !textOf(document).split('\n').some(l => l.trim() === use));
               if (finder && finder.error) out.splice(out.indexOf(finder), 1); // the finder line that does not read is no match
               out.unshift({ by: 'phrase meaning', lines: [line], uses, error: null, made: read.made });
               return out;
@@ -1472,7 +1474,7 @@ async function writeLine(args) {
       }
     }
     const guide = await languageGuide(compiler, file);
-    const text = document.getText().split('\n');
+    const text = textOf(document).split('\n');
     text.splice(from, to - from, '');
     const tried = [];
     for (let attempt = 0; attempt < 3 && !token.isCancellationRequested; attempt++) {
@@ -1532,7 +1534,7 @@ async function checkPlan(compiler, target, steps, comments) {
   const statuses = steps.map(step => (step.use && step.text.trim() ? null : undefined));
   let note = '';
   for (let round = 0; round <= steps.length; round++) {
-    const made = lib.withSteps(document.getText(), target.from, target.to, work, target.indent, comments);
+    const made = lib.withSteps(textOf(document), target.from, target.to, work, target.indent, comments);
     const problem = await problemWith(compiler, target.uri.fsPath, made.text);
     if (!problem) break;
     const step = lib.stepOfProblem(made.owners, made.first, problem.line);
@@ -1552,8 +1554,7 @@ async function checkPlan(compiler, target, steps, comments) {
 // An edit of DOCUMENT that makes it TEXT, a line at a time: the lines that stay are not touched, so the
 // cursor, folds and what is selected stay where they are, and only what changed is shown as changed
 function editTo(document, text) {
-  const edit = new vscode.WorkspaceEdit(), was = document.getText();
-  if (was.includes('\r\n')) text = text.replace(/\r?\n/g, '\r\n'); // the file's own line ends
+  const edit = new vscode.WorkspaceEdit(), was = textOf(document);
   for (const change of lib.changesOf(was, text))
     edit.replace(document.uri, new vscode.Range(change.start.line, change.start.character, change.end.line, change.end.character), change.text);
   return edit;
@@ -1569,12 +1570,12 @@ function keptAsTyped(document, position) {
 }
 
 async function planCompletions(document, position, token) {
-  const block = lib.planBlockAt(document.getText().split('\n'), position.line);
+  const block = lib.planBlockAt(textOf(document).split('\n'), position.line);
   if (!block) return undefined;
   const file = document.uri.fsPath;
-  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+  const compiler = compilerOf(file);
   if (!compiler) return undefined;
-  const asked = lib.planOfBody(document.getText().split('\n'), block.from, block.plan);
+  const asked = lib.planOfBody(textOf(document).split('\n'), block.from, block.plan);
   const { output } = await planOn(compiler, file, asked);
   const drafted = lib.planLines(output || '', asked.inDef);
   if (token.isCancellationRequested) return undefined;
@@ -1590,7 +1591,7 @@ async function planCompletions(document, position, token) {
   if (!drafted) return ai ? [ai] : undefined;
   const write = new vscode.CompletionItem(`Write this plan: ${drafted.steps} step${drafted.steps === 1 ? '' : 's'}${drafted.unsaid ? `, ${drafted.unsaid} no phrase says` : ''}`, vscode.CompletionItemKind.Snippet);
   Object.assign(write, keptAsTyped(document, position)), write.sortText = '\u0000', write.preselect = true;
-  const adds = drafted.uses.filter(use => !document.getText().split('\n').some(l => l.trim() === use));
+  const adds = drafted.uses.filter(use => !textOf(document).split('\n').some(l => l.trim() === use));
   write.detail = 'def-phrase plan: the lines in place of the plan' + (adds.length ? ' · adds ' + adds.join(', ') : '');
   write.documentation = new vscode.MarkdownString().appendCodeblock(drafted.lines.join('\n'), 'def-phrase');
   write.command = { command: 'def-phrase.writePlanHere', title: 'Write this plan', arguments: [{ ...target, lines: drafted.lines }] };
@@ -1604,7 +1605,7 @@ async function planCompletions(document, position, token) {
 // Ctrl+Space on a new word a plan proposed, the `def PHRASE` line in the comment of a step no phrase says:
 // the def written over the program, the step its body to say how, and the line that uses it in place of the comment.
 function defineCompletions(document, position) {
-  const made = lib.defineNewWord(document.getText().split('\n'), position.line);
+  const made = lib.defineNewWord(textOf(document).split('\n'), position.line);
   if (!made) return [];
   const item = new vscode.CompletionItem(`Define ${made.phrase}`, vscode.CompletionItemKind.Snippet);
   Object.assign(item, keptAsTyped(document, position)), item.sortText = '\u0000', item.preselect = true;
@@ -1640,8 +1641,8 @@ async function makeWord(args) {
   const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(args.uri));
   if (!vscode.workspace.isTrusted) return vscode.window.showInformationMessage('def-phrase: making a word runs the compiler, which needs a trusted workspace.');
   const file = document.uri.fsPath, folder = pathNode.dirname(file);
-  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
-  if (!compiler) return vscode.window.showErrorMessage('def-phrase: the def-phrase compiler was not found. Set `def-phrase.compiler` to it, or put it on your PATH.');
+  const compiler = compilerOf(file);
+  if (!compiler) return vscode.window.showErrorMessage(NO_COMPILER);
   const models = await copilotModels();
   if (!models.length) return vscode.window.showInformationMessage('def-phrase: making a word needs GitHub Copilot, signed in. Without it, write what the line does as a comment and Ctrl+Space there: a step no phrase says gets a new word to define.');
   const name = models[0].name || 'Copilot';
@@ -1670,7 +1671,7 @@ async function makeWord(args) {
   // of its own words, to write or to ask for again.
   const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-phrase: ${name} makes a word for ${what}`, cancellable: true }, async (progress, token) => {
     const guide = await languageGuide(compiler, file);
-    const text = document.getText().split('\n');
+    const text = textOf(document).split('\n');
     text.splice(from, 1, indent);
     const tried = [];
     let word = null;
@@ -1687,11 +1688,11 @@ async function makeWord(args) {
       if (part) { // its line is yours, and the part is written as you said; the rest of the line as it is
         const def = lib.defFromReply(reply, said);
         word = def.body.some(l => l.trim()) ? { uses: def.uses, comment: def.comment, def: [`def ${said}`, ...def.aliases, ...def.body.map(l => (l ? '    ' + l : l))], lines: [lib.withPart(written, args.start, args.end, call).trim()] } : null;
-      } else word = lib.wordFromReply(reply, document.getText().split(/\r?\n/));
+      } else word = lib.wordFromReply(reply, textOf(document).split(/\r?\n/));
       if (!word) tried.push({ lines: lib.linesFromReply(reply), error: part ? 'it wrote no body' : 'it wrote no `def` with lines that use it' });
     }
     if (!word) return { error: part ? 'it wrote no body' : 'it wrote no `def` with lines that use it' };
-    let made = lib.withWord(document.getText(), from, to, word, indent).text;
+    let made = lib.withWord(textOf(document), from, to, word, indent).text;
     // the word's lines are checked; with a part, the line it is in is yours, and need not read yet
     const ours = new Set([...word.comment, ...word.def, ...(part ? [] : word.lines)].map(l => l.trim()).filter(Boolean)), left = [];
     for (let checks = 0; checks < 20; checks++) {
@@ -1738,11 +1739,11 @@ async function defineWord(args) {
   if (!models.length || !vscode.workspace.isTrusted) return;
   const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(args.uri));
   const file = document.uri.fsPath, folder = pathNode.dirname(file);
-  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+  const compiler = compilerOf(file);
   if (!compiler) return;
   const name = models[0].name || 'Copilot';
   const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-phrase: ${name} writes \`${args.phrase}\``, cancellable: true }, async (progress, token) => {
-    const lines = document.getText().split('\n');
+    const lines = textOf(document).split('\n');
     const header = lines.indexOf(`def ${args.phrase}`);
     const block = header >= 0 ? lib.planBlockAt(lines, header + 1) : null;
     if (!block) return null;
@@ -1762,7 +1763,7 @@ async function defineWord(args) {
       const def = lib.defFromReply(reply, args.phrase);
       if (!def.body.some(l => l.trim())) return { error: 'it wrote no lines' };
       const answer = [...def.uses, ...def.comment, `def ${args.phrase}`, ...def.aliases, ...def.body.map(l => (l ? '    ' + l : l))];
-      const made = lib.withDefinition(document.getText(), header, block.from, block.to, def);
+      const made = lib.withDefinition(textOf(document), header, block.from, block.to, def);
       const problem = await problemWith(compiler, file, made.text);
       if (problem) {
         error = problem.message;
@@ -1794,12 +1795,12 @@ async function defineWord(args) {
 // read stays a comment.
 async function writeUnsaid(document, models) {
   const file = document.uri.fsPath, folder = pathNode.dirname(file);
-  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
-  const steps = lib.unsaidSteps(document.getText().split('\n'));
+  const compiler = compilerOf(file);
+  const steps = lib.unsaidSteps(textOf(document).split('\n'));
   if (!compiler || !steps.length || !vscode.workspace.isTrusted) return;
   const name = models.length ? models[0].name || 'Copilot' : '';
   const written = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-phrase: writing the steps no phrase says${name ? ` (${name})` : ''}`, cancellable: true }, async (progress, token) => {
-    let text = document.getText();
+    let text = textOf(document);
     const out = [];
     const guide = models.length ? await languageGuide(compiler, file) : '';
     for (const step of steps) {
@@ -1848,7 +1849,7 @@ async function copilotPlan(target, plan) {
   const document = await vscode.workspace.openTextDocument(target.uri);
   const file = target.uri.fsPath, name = models[0].name || 'Copilot';
   const guide = await languageGuide(target.compiler, file);
-  const rows = document.getText().split('\n');
+  const rows = textOf(document).split('\n');
   const inDef = lib.defAround(rows, target.from);
   rows.splice(target.from, target.to - target.from, target.indent);
   const turns = [ // the page's requests, asked and answered, show what an answer is; then this one
@@ -1874,7 +1875,7 @@ async function copilotPlan(target, plan) {
   let answer = lib.requestFromReply(reply), steps = made, note = '';
   const left = [];
   for (let checks = 0; checks < 30; checks++) {
-    const whole = lib.withSteps(document.getText(), target.from, target.to, lib.asChecked(steps), target.indent);
+    const whole = lib.withSteps(textOf(document), target.from, target.to, lib.asChecked(steps), target.indent);
     const problem = await problemWith(target.compiler, file, whole.text);
     if (!problem) break;
     const ours = problem.line >= whole.first && problem.line < whole.first + whole.count;
@@ -1901,7 +1902,7 @@ async function copilotPlan(target, plan) {
     answer = lib.requestFromReply('```def\n' + [...answer.uses, '', commented.text].join('\n') + '\n```');
     steps = lib.requestSteps(answer, label, !!inDef);
   }
-  const wrong = left.length ? '' : await examplesWrong(target.compiler, file, lib.withSteps(document.getText(), target.from, target.to, lib.asChecked(steps), target.indent).text, answer.words);
+  const wrong = left.length ? '' : await examplesWrong(target.compiler, file, lib.withSteps(textOf(document), target.from, target.to, lib.asChecked(steps), target.indent).text, answer.words);
   if (left.length) note = `${left.length > 1 ? `${left.length} parts did not read and are` : 'A part did not read and is'} left as a comment of its own words, a plan to write or to ask for again: ${left.map(l => `\`${l.part}\` (${l.said})`).join('; ')}`;
   else if (wrong) note = `${wrong}: the comment over it may say another value`;
   return { steps, note };
@@ -1983,14 +1984,14 @@ async function writeText(args) {
 // Ctrl+Space on the header of a def with no comment, or on the empty line over it: what `def-phrase
 // describe` drafts that it does, written over it, or why there is no draft. The file is read as it is, saved or not. undefined when the cursor is over no def.
 async function describeCompletions(document, position, token) {
-  const target = lib.describeTargetAt(document.getText().split('\n'), position.line);
+  const target = lib.describeTargetAt(textOf(document).split('\n'), position.line);
   if (!target) return undefined;
   const file = document.uri.fsPath;
-  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
+  const compiler = compilerOf(file);
   if (!compiler) return undefined;
   const folder = pathNode.dirname(file);
   const trial = pathNode.join(folder, `.${pathNode.basename(file, '.def')}-describe-${process.pid}.def`);
-  fsNode.writeFileSync(trial, document.getText());
+  fsNode.writeFileSync(trial, textOf(document));
   let output, errors;
   try {
     ({ output, errors } = await run(compiler, ['describe', '--json', String(target.header + 1), trial], folder));
@@ -2084,12 +2085,12 @@ async function writePlanBlock(args) {
   const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(args.uri));
   if (!vscode.workspace.isTrusted) return vscode.window.showInformationMessage('def-phrase: writing a plan runs the compiler, which needs a trusted workspace.');
   const file = document.uri.fsPath;
-  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
-  if (!compiler) return vscode.window.showErrorMessage('def-phrase: the def-phrase compiler was not found. Set `def-phrase.compiler` to it, or put it on your PATH.');
-  const block = lib.planBlockAt(document.getText().split('\n'), args.from);
+  const compiler = compilerOf(file);
+  if (!compiler) return vscode.window.showErrorMessage(NO_COMPILER);
+  const block = lib.planBlockAt(textOf(document).split('\n'), args.from);
   if (!block) return vscode.window.showInformationMessage('def-phrase: there is no plan here any more.');
   if (document.isDirty) await document.save();
-  const asked = lib.planOfBody(document.getText().split('\n'), block.from, block.plan);
+  const asked = lib.planOfBody(textOf(document).split('\n'), block.from, block.plan);
   const { output, errors } = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'def-phrase: writing the plan' },
     () => planOn(compiler, file, asked));
   const drafted = lib.planLines(output || '', asked.inDef);
@@ -2101,7 +2102,7 @@ async function writePlanBlock(args) {
 // The lines a plan drafted, in place of the plan: ARGS { uri, from, to, indent, lines }
 async function writePlanHere(args) {
   const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(args.uri));
-  const made = lib.withLines(document.getText(), args.from, args.to, args.lines, args.indent);
+  const made = lib.withLines(textOf(document), args.from, args.to, args.lines, args.indent);
   const edit = editTo(document, made.text);
   await vscode.workspace.applyEdit(edit);
   const models = await copilotModels();
@@ -2111,7 +2112,7 @@ async function writePlanHere(args) {
   const done = new Set();
   for (let more = true; more;) {
     more = false;
-    const lines = document.getText().split('\n');
+    const lines = textOf(document).split('\n');
     for (let n = 0; n < lines.length && !more; n++) {
       const word = /^\s+def\s/.test(lines[n]) ? lib.defineNewWord(lines, n) : null;
       if (!word || done.has(word.phrase)) continue;
@@ -2129,12 +2130,12 @@ async function writeFromPlan(args) {
   if (!document || document.languageId !== 'def-phrase') return vscode.window.showInformationMessage('Open a .def file first: the lines are written into it.');
   if (!vscode.workspace.isTrusted) return vscode.window.showInformationMessage('def-phrase: writing from a plan runs the compiler, which needs a trusted workspace.');
   const file = document.uri.fsPath;
-  const compiler = lib.compilerFor(file, (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
-  if (!compiler) return vscode.window.showErrorMessage('def-phrase: the def-phrase compiler was not found. Set `def-phrase.compiler` to it, or put it on your PATH.');
+  const compiler = compilerOf(file);
+  if (!compiler) return vscode.window.showErrorMessage(NO_COMPILER);
   // where the lines go: in place of the selected lines (a plan written as a comment, say), else at the cursor
   const selection = args && args.uri ? { start: { line: args.from }, end: { line: args.to, character: 0 }, isEmpty: false } : editor.selection;
   const from = selection.start.line, to = selection.isEmpty ? from : selection.end.line + (selection.end.character ? 1 : 0);
-  const selected = selection.isEmpty ? '' : document.getText().split('\n').slice(from, to).join('\n');
+  const selected = selection.isEmpty ? '' : textOf(document).split('\n').slice(from, to).join('\n');
   const plan = selected.split('\n').filter(line => !lib.MARKS.test(line)).join('\n'); // a comment's words, without its marks
   const base = Math.min(...plan.split('\n').filter(l => l.trim()).map(l => /^\s*/.exec(l)[0].length), Infinity);
   planTarget = { uri: document.uri, from, to, indent: selection.isEmpty ? /^\s*/.exec(document.lineAt(from).text)[0] : ' '.repeat(Number.isFinite(base) ? base : 0), compiler, copilot: !!(args && args.copilot) };
@@ -2178,7 +2179,7 @@ async function writeFromPlan(args) {
     if (message.check) return post(await checkPlan(target.compiler, target, message.check, message.comments));
     if (message.insert) {
       const document = await vscode.workspace.openTextDocument(target.uri);
-      const made = lib.withSteps(document.getText(), Math.min(target.from, document.lineCount), Math.min(target.to, document.lineCount), message.insert, target.indent, message.comments);
+      const made = lib.withSteps(textOf(document), Math.min(target.from, document.lineCount), Math.min(target.to, document.lineCount), message.insert, target.indent, message.comments);
       const edit = editTo(document, made.text);
       await vscode.workspace.applyEdit(edit);
       const shown = await vscode.window.showTextDocument(document, vscode.ViewColumn.One);
@@ -2328,7 +2329,7 @@ async function formatBody(language, text, indent) {
 // same, and that language's providers are asked there.
 
 async function embeddedDocument(document, position, language) {
-  const lines = document.getText().split(/\r?\n/);
+  const lines = textOf(document).split(/\r?\n/);
   const inBody = n => n >= 0 && n < lines.length && (/^\s/.test(lines[n]) || !lines[n].trim());
   let start = position.line, end = position.line;
   while (inBody(start - 1) && !/^\S/.test(lines[start - 1])) start--;

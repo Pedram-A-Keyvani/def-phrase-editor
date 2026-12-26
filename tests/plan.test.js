@@ -88,7 +88,7 @@ test('the page shows the plan it is given, and its script is JavaScript', () => 
 });
 
 // ---- the panel, with the compiler
-const compiler = path.join(__dirname, '..', '..', 'def-phrase', 'def-phrase');
+const compiler = path.join(__dirname, '..', '..', 'def-phrase', require('../lib').COMPILER);
 const library = path.join(__dirname, '..', '..', 'def-phrase-lib');
 const ready = fs.existsSync(compiler) && fs.existsSync(library);
 
@@ -365,14 +365,14 @@ test('a plan shows what it can do where the program goes on, and in a file with 
   }
 });
 
-test('Write this plan, over a plan at the end of a file, writes its lines in its place', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+for (const [ends, name] of [['\n', 'LF'], ['\r\n', 'CRLF, as on Windows']]) test(`Write this plan, over a plan at the end of a file, writes its lines in its place (line ends: ${name})`, { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-plan-'));
   fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
   const file = path.join(app, 'a.def');
   let text = 'use lib/languages/def\nuse lib/console\n\nsay "hi"\n\nset total to 0\nrepeat 3 times, add 5 to the total\nsay the total\n---\n';
   fs.writeFileSync(file, text);
   const uri = { fsPath: file, toString: () => file, scheme: 'file' };
-  const document = { uri, languageId: 'def-phrase', isDirty: false, get lineCount() { return text.split('\n').length; }, getText: () => text, lineAt: n => ({ text: text.split('\n')[n] }) };
+  const document = { uri, languageId: 'def-phrase', isDirty: false, get lineCount() { return text.split('\n').length; }, getText: () => text.replace(/\n/g, ends), lineAt: n => ({ text: text.split('\n')[n] }) };
   class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
   class CodeLens { constructor(range, command) { this.range = range; this.command = command; } }
   const anything = () => {

@@ -39,7 +39,7 @@ test('the word goes over the program, with its uses, and the line takes its plac
   assert.doesNotMatch(prompt, /Answer with only the lines/);
 });
 
-const compiler = path.join(__dirname, '..', '..', 'def-phrase', 'def-phrase');
+const compiler = path.join(__dirname, '..', '..', 'def-phrase', require('../lib').COMPILER);
 const library = path.join(__dirname, '..', '..', 'def-phrase-lib');
 const ready = fs.existsSync(compiler) && fs.existsSync(library);
 
