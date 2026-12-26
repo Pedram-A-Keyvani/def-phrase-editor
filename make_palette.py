@@ -65,7 +65,7 @@ for _mode in PALETTES:
 
 # the settings def-phrase.colors.dark.NAME and def-phrase.colors.light.NAME, one per color
 LABELS = {
-    "keyword": "def, use and other words that start or shape a line",
+    "keyword": "def, resources and other words that start or shape a line",
     "word": "def-phrase's own small words inside a line (is, and, of, ...)",
     "flag": "flags and modifiers (italic)",
     "operator": "operators, brackets and separators",

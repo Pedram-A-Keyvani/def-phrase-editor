@@ -1,4 +1,4 @@
-// What the editor says about the parts of a library file that are not phrases: `use` lines, the
+// What the editor says about the parts of a library file that are not phrases: `resources`, the
 // brackets and arguments of a definition, entry lines, and the C of a body.
 'use strict';
 const fs = require('fs');
@@ -108,7 +108,7 @@ function factAt(index, n, line, column) {
   for (const m of line.matchAll(new RegExp('\\b' + hook[2] + '\\["([^"]+)"\\]', 'g'))) {
     if (column < m.index || column >= m.index + m[0].length) continue;
     const said = FACTS[m[1]];
-    return { markdown: said ? `**${m[1]}**: ${said}` : `**${m[1]}**: not a fact the compiler knows. A hook that sets it runs while compiling, so its file needs \`use kernel\`.`, start: m.index, end: m.index + m[0].length };
+    return { markdown: said ? `**${m[1]}**: ${said}` : `**${m[1]}**: not a fact the compiler knows. A hook that sets it runs while compiling, so its file needs the resource \`kernel\`.`, start: m.index, end: m.index + m[0].length };
   }
   if (column >= line.indexOf(hook[2]) && line.slice(column).startsWith(hook[2])) return { markdown: hookName(hook[1], hook[2]) };
   // a name of `words`: what it took is written in its place, in a text too
@@ -206,7 +206,7 @@ function libraryHelp(index) {
   for (let n = 0; n < index.lines.length; n++) {
     const marks = index.commentLines.get(n);
     if (marks !== undefined) return lib.commentOver(index.lines, index.commentLines, marks + 1).join('\n').trim();
-    if (!/^(use\s.*)?$/.test(index.lines[n])) break;
+    if (index.lines[n] && !index.resources.own.has(n)) break;
   }
   return '';
 }
@@ -230,29 +230,29 @@ function summaryOf(index) {
 }
 
 const USE_FORMS = {
-  library: '`use FILE`: the lines of this file are read with the words and entries of FILE. What FILE itself uses does not come with them.',
-  name: '`use NAME from FILE`: takes the name NAME of FILE, one it says is `shared` or `is always` a value. It brings no words.',
-  renamed: '`use NAME as OTHER from FILE`: takes the name NAME of FILE, one it says is `shared` or `is always` a value, called OTHER here. It brings no words.',
-  kernel: '`use kernel`: this file reaches the kernel as `kernel[...]`. It is for this file only.',
-  kernelAs: '`use kernel as NAME`: this file reaches the kernel as `NAME[...]`. It is for this file only.',
+  library: '`FILE` under `resources`: the lines of this file are read with the words and entries of FILE. What FILE itself uses does not come with them.',
+  name: '`NAME from FILE`: takes the name NAME of FILE, one it says is `shared` or `is always` a value. It brings no words.',
+  renamed: '`NAME as OTHER from FILE`: takes the name NAME of FILE, one it says is `shared` or `is always` a value, called OTHER here. It brings no words.',
+  kernel: '`kernel` under `resources`: this file reaches the kernel as `kernel[...]`. It is for this file only.',
+  kernelAs: '`kernel as NAME`: this file reaches the kernel as `NAME[...]`. It is for this file only.',
 };
 
-function useLine(index, n, hit, all) {
+function resourceLine(index, n, hit, all) {
   const line = index.lines[n].replace(/\s*\/\/.*$/, '');
-  const renamed = /^use\s+(\S+)\s+as\s+(\S+)\s+from\s+(\S+)\s*$/.exec(line);
-  const taken = /^use\s+(\S+)\s+from\s+(\S+)\s*$/.exec(line);
-  const kernel = /^use\s+kernel(?:\s+as\s+(\w+))?\s*$/.exec(line);
+  const renamed = /^\s+(\S+)\s+as\s+(\S+)\s+from\s+(\S+)\s*$/.exec(line);
+  const taken = /^\s+(\S+)\s+from\s+(\S+)\s*$/.exec(line);
+  const kernel = /^\s+(?:\S+\/)?kernel(?:\s+as\s+(\w+))?\s*$/.exec(line);
   const form = renamed ? 'renamed' : taken ? 'name' : kernel ? (kernel[1] ? 'kernelAs' : 'kernel') : 'library';
   const { word, start } = hit;
-  if (start === 0 && word === 'use' || (renamed || taken) && (word === 'from' || word === 'as') || kernel && word === 'as') return { markdown: `**${word}**: ${USE_FORMS[form]}` };
+  if ((renamed || taken) && (word === 'from' || word === 'as') || kernel && word === 'as') return { markdown: `**${word}**: ${USE_FORMS[form]}` };
   if (kernel) return { markdown: `**${word}**: ${USE_FORMS[form]}` };
   const from = (renamed && renamed[3]) || (taken && taken[2]);
-  const library = from || line.replace(/^use\s+/, '').trim();
+  const library = from || line.trim();
   const files = lib.resolveImports(library, index.file);
   const indexed = f => all.find(i => i.file === f) || lib.indexText(f, linesOf(f).join('\n'));
   const file = files[0] || null;
   const other = file && indexed(file);
-  const at = line.indexOf(library, 4);
+  const at = from ? line.lastIndexOf(library) : line.indexOf(library);
   if (files.length > 1 && !from && start >= at && start < at + library.length) /* a folder: each of its files */
     return { start: at, end: at + library.length, target: { file, line: 0 },
       markdown: `**${library}**: the folder ${path.basename(path.dirname(file))}, ${files.length} files.\n\n` +
@@ -372,11 +372,14 @@ function cName(index, n, hit, c, all, headers) {
 
 // The lines of a library that are patterns of their own: their own words are `S`, what fills them
 // `D`; `V` is a value, filled too but read by itself.
+// a line under `resources`
+const RESOURCES = [
+  [/^\s+((?:\S+\/)?kernel)(?:\s+(as)\s+(\w+))?\s*$/d, 'SSD'],
+  [/^\s+(\S+)\s+(as)\s+(\S+)\s+(from)\s+(\S+)\s*$/d, 'DSDSD'],
+  [/^\s+(\S+)\s+(from)\s+(\S+)\s*$/d, 'DSD'],
+  [/^\s+(\S+)\s*$/d, 'D'],
+];
 const LINES = [
-  [/^(use)\s+(kernel)(?:\s+(as)\s+(\w+))?\s*$/d, 'SSSD'],
-  [/^(use)\s+(\S+)\s+(as)\s+(\S+)\s+(from)\s+(\S+)\s*$/d, 'SDSDSD'],
-  [/^(use)\s+(\S+)\s+(from)\s+(\S+)\s*$/d, 'SDSD'],
-  [/^(use)\s+(\S+)\s*$/d, 'SD'],
   [/^\s+(hook)\s+(define|body|line)\s*$/d, 'SS'],
   [/^\s+(hook)\s+(define|body|line)\s+([A-Z][A-Za-z0-9_]*)\s*$/d, 'SSD'],
   [/^\s+(words)\s+(.+?)\s*$/d, 'SD'],
@@ -401,7 +404,7 @@ function shapeAt(index, n, column, all = [index]) {
     }
     return shape(inner);
   }
-  for (const [pattern, roles] of LINES) {
+  for (const [pattern, roles] of index.resources.own.has(n) ? RESOURCES : LINES) {
     const m = pattern.exec(line);
     if (!m) continue;
     const parts = { solid: [], dotted: [] }, values = [];
@@ -463,13 +466,13 @@ function wordsAt(index, n, column, all, headers) {
   if (quoted) return null;
   const { word, start } = hit;
 
-  if (/^use\s/.test(line)) return answer(useLine(index, n, hit, all));
+  if (index.resources.own.has(n) && /^\s/.test(line)) return answer(resourceLine(index, n, hit, all));
 
   // `answers ...` under a `machine`: what the compiler may work out about the question
   if (/^\s+answers\s/.test(line)) return answer(answersHelp(index, n, line, hit));
-  // the kernel's tables, under the name the file's `use kernel` gives it
-  const kernel = index.lines.map(l => /^use\s+kernel(?:\s+as\s+(\w+))?\s*$/.exec(l)).find(Boolean);
-  if (kernel && word === (kernel[1] || 'kernel') && line[hit.end] === '[') return answer({ markdown: `**${word}**: the kernel's tables, such as \`${word}["units"]["km"]\`. The name comes from this file's \`use kernel\`.` });
+  // the kernel's tables, under the name the file's resource gives it
+  const kernel = index.resources.names.map(r => /^(?:\S+\/)?kernel(?:\s+as\s+(\w+))?$/.exec(r.name)).find(Boolean);
+  if (kernel && word === (kernel[1] || 'kernel') && line[hit.end] === '[') return answer({ markdown: `**${word}**: the kernel's tables, such as \`${word}["units"]["km"]\`. The name comes from this file's resource \`kernel\`.` });
   const header = headerOf(line);
   if (header) {
     if (start < header.from && line.slice(0, start).includes('[')) {

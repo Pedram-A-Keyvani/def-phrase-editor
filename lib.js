@@ -182,6 +182,36 @@ function commentsOf(lines) {
   return under;
 }
 
+// What a file uses: { names: [{ name, line, indent }], own }, the names under its line `resources` (as
+// written: `lib/math`, `total from counter`) and the numbers of all the lines of the section.
+function resourcesIn(lines, comments = commentsOf(lines)) {
+  const names = [], own = new Set();
+  let open = false;
+  lines.forEach((line, n) => {
+    if (!line.trim() || comments.has(n)) return;
+    if (!/^\s/.test(line)) open = line.trim() === 'resources';
+    else if (open) names.push({ name: line.trim(), line: n, indent: /^\s*/.exec(line)[0] });
+    if (open) own.add(n);
+  });
+  return { names, own };
+}
+const resourceNames = text => resourcesIn(text.split(/\r?\n/)).names.map(r => r.name);
+// Whether line N of LINES is under `resources`, or would be once something is written on it
+function underResources(lines, n) {
+  if (!/^\s/.test(lines[n] || '') || commentsOf(lines).has(n)) return false;
+  while (n > 0 && (/^\s/.test(lines[n]) || !lines[n].trim())) n--;
+  return lines[n].trim() === 'resources' && !/^\s/.test(lines[n]);
+}
+// LINES without their section `resources`: { uses: its names, rest }
+function apartFromResources(lines) {
+  const { names, own } = resourcesIn(lines);
+  const rest = lines.filter((l, n) => !own.has(n));
+  if (own.size) while (rest.length && !rest.at(-1).trim()) rest.pop();
+  return { uses: names.map(r => r.name), rest };
+}
+// LINES with a section `resources` of USES at their end
+const withResources = (lines, uses) => (uses.length ? [...lines, ...(lines.length && lines.at(-1).trim() ? [''] : []), 'resources', ...uses.map(use => '    ' + use)] : [...lines]);
+
 // The lines of the comment whose marks are just over line LINE, without its indentation; [] when none.
 function commentOver(lines, comments, line) {
   const marks = line - 1;
@@ -224,10 +254,13 @@ function indexText(file, text, languages = languageNames([text])) {
   const htmlLines = new Map();   // HTML body line -> its def or field line
   const entryBodies = new Map(); // body line -> its `does`/`hook` field
   const languageLines = [];      // { name, line } of each `language NAME`
-  const sequence = []; // ['import', file] (a `use` line) and ['def', group] in file order, for defOrder()
+  const sequence = []; // ['import', file] (a line under `resources`) and ['def', group] in file order, for defOrder()
+  const resources = resourcesIn(lines, commentLines); // read before the other lines, wherever they stand
+  for (const { name } of resources.names) sequence.push(['import', /\s+from\s+(\S+)$/.exec(name)?.[1] || name.replace(/kernel\s+as\s+\S+$/, 'kernel')]);
   let group = null;    // first line of the def group being written, until its body starts
   lines.forEach((line, number) => {
     if (commentLines.has(number)) return;
+    if (resources.own.has(number)) { inBody = false; inHtml = null; entryBody = null; group = null; return; }
     if (/^\s/.test(line) && line.trim()) {
       const text = line.trim();
       if (ENTRY_FIELD.test(text)) {
@@ -257,8 +290,6 @@ function indexText(file, text, languages = languageNames([text])) {
     let m;
     const parsed = parseDefinitionLine(line, languages);
     if (!parsed) group = null;
-    // `use FILE`, or `use NAMES from FILE`: either way FILE runs
-    if ((m = /^use\s+(.+?)\s*$/.exec(line))) { const from = /\s+from\s+(\S+)$/.exec(m[1]); sequence.push(['import', from ? from[1] : m[1].replace(/^kernel\s+as\s+\w+$/, 'kernel')]); return; }
     // `language NAME`: an entry, whose hooks are under it
     if ((m = LANGUAGE_LINE.exec(line))) { languageLines.push({ name: m[1], line: number }); entries.push({ kind: 'language', name: m[1], file, line: number }); inBody = true; return; }
     // `modifier shared`, `statement comment`, ...: the entries a line can point at
@@ -288,7 +319,7 @@ function indexText(file, text, languages = languageNames([text])) {
       const m = /^\s+words\s+(.+?)\s*$/.exec(lines[n]);
       if (m) { entry.words = m[1]; break; }
     }
-  return { file, defs, entries, lines, bodyLines, definitionLines, htmlLines, languageLines, commentLines, sequence, entryBodies };
+  return { file, defs, entries, lines, bodyLines, definitionLines, htmlLines, languageLines, commentLines, sequence, entryBodies, resources };
 }
 
 // Every match of a def on a line, with greedy and with lazy arguments.
@@ -381,8 +412,8 @@ function allPhrases(line, indexes) {
   return taken.sort((a, b) => a.start - b.start);
 }
 
-// The order in which a program makes its defs: follow its `use` lines like the compiler
-// does (a used file runs where the line is written). Earlier defs bind looser.
+// The order in which a program makes its defs: follow its `resources` like the compiler
+// does (a used file runs first). Earlier defs bind looser.
 function defOrder(startFiles, indexes) {
   const byFile = new Map(indexes.map(index => [index.file, index]));
   const order = new Map();
@@ -532,9 +563,9 @@ function variableNames(indexes) {
   for (const index of indexes) {
     index.lines.forEach((line, n) => {
       if (index.bodyLines.has(n) || index.commentLines.has(n) || /^\s*def\s/.test(line)) return;
-      const used = /^use\s+(.+?)\s+from\s+\S+\s*(?:\/\/.*)?$/.exec(line);
-      if (used) {
-        for (const part of used[1].split(',')) names.add(part.split(/\s+as\s+/).pop().trim());
+      if (index.resources && index.resources.own.has(n)) {
+        const used = /^\s+(?:\S+\s+as\s+)?(\S+)\s+from\s+\S+\s*$/.exec(line);
+        if (used) names.add(used[1]);
         return;
       }
       for (const pattern of patterns) {
@@ -806,7 +837,7 @@ function parseReading(output) {
 }
 
 // What `def-phrase problems FILE` says, as records or with --json: the error that stops the program, or
-// null when it reads. { file, line (from 0; -1 when the error is not in a line), message, fixes: [`use`
+// null when it reads. { file, line (from 0; -1 when the error is not in a line), message, fixes: [resource
 // lines that would fix it], rewrites: [{ line (from 0), text }]: lines written another way that fix it }
 function parseProblems(output) {
   if (/^\s*\[/.test(output)) {
@@ -838,17 +869,24 @@ function withRewrites(text, rewrites, from = 0, to = Infinity) {
   return made === text ? null : made;
 }
 
-// Where a `use` line goes in a file: after its last `use`, else after what the file is, over ===.
-// { line (from 0, the line to insert before), text (what to insert, with its newline) }
-function useInsertion(text, useLine) {
-  const lines = text.split('\n');
-  let last = -1;
-  lines.forEach((l, n) => { if (/^use\s/.test(l)) last = n; });
-  if (last >= 0) return { line: last + 1, text: useLine + '\n' };
-  let n = 0;
-  lines.forEach((l, k) => { if (/^={3,}\s*$/.test(l)) n = k + 1; });
-  if (n && n < lines.length && !lines[n].trim()) n++;
-  return { line: n, text: useLine + (n < lines.length && lines[n].trim() ? '\n\n' : '\n') };
+// Where USES go in a file: after the last name under its `resources`, else in a section at its end.
+// { line, character (from 0, the place to insert at), text (what to insert) }
+function useInsertion(text, uses) {
+  const lines = text.split('\n'), { names, own } = resourcesIn(lines);
+  const after = own.size ? Math.max(...own) : -1;
+  const added = [].concat(uses).map(use => (names.length ? names.at(-1).indent : '    ') + use + '\n').join('');
+  const end = { line: lines.length - 1, character: lines.at(-1).length };
+  if (after >= 0) return after + 1 < lines.length ? { line: after + 1, character: 0, text: added } : { ...end, text: '\n' + added };
+  if (lines.at(-1).trim()) return { ...end, text: '\n\nresources\n' + added };
+  return { line: end.line, character: 0, text: (lines.length > 1 && lines.at(-2).trim() ? '\n' : '') + 'resources\n' + added };
+}
+// TEXT with USES among its resources, those it does not have yet
+function withUses(text, uses) {
+  const have = resourceNames(text), wanted = [...new Set(uses)].filter(use => !have.includes(use));
+  if (!wanted.length) return text;
+  const at = useInsertion(text, wanted), lines = text.split('\n');
+  const offset = lines.slice(0, at.line).reduce((n, l) => n + l.length + 1, 0) + at.character;
+  return text.slice(0, offset) + at.text + text.slice(offset);
 }
 
 // What the compiler says of the place under the cursor: { grouped, phrase, solid, dotted }, the
@@ -988,7 +1026,7 @@ function missingPackages(app) {
 const PACKAGE_HELP = {
   start: '**start FILE**: the file the app begins in. `def-phrase run` (with no program) runs it, and it can have any name. A package without a `start` line is a library: it has words but no program.',
   index: '**index FILE**: the library\'s standard find index, `find.index` when left out. `find` and `plan` use it to rank their phrases from plain words. `def-phrase index --write PROGRAM` writes it.',
-  needs: '**needs ADDRESS VERSION as NAME**: this package uses another one. ADDRESS is where git finds it, VERSION a tag like `v1.2.0`, and NAME what this package calls it: `use NAME/FILE` brings in a file of it. `def-phrase add` writes this line.',
+  needs: '**needs ADDRESS VERSION as NAME**: this package uses another one. ADDRESS is where git finds it, VERSION a tag like `v1.2.0`, and NAME what this package calls it: `NAME/FILE` under `resources` brings in a file of it. `def-phrase add` writes this line.',
   as: '**as NAME**: what this package calls the one it needs. A name is used once, and `kernel` is taken.',
   replace: '**replace ADDRESS => FOLDER**: an app uses the folder instead of the fetched package, to work on it. It is ignored in a package that another one uses, and the folder is written from this one.',
   '=>': '**=>**: the folder after it stands in for the package before it.',
@@ -1069,7 +1107,7 @@ function libraryFiles(folder) {
   return [folder, ...inside.map(e => path.join(folder, e.name))].flatMap(filesIn);
 }
 
-// The files `use NAME` brings in, as the compiler finds them: NAME.def, or every file of the folder
+// The files a resource NAME brings in, as the compiler finds them: NAME.def, or every file of the folder
 // NAME, beside the file or at the top of its package; or PACKAGE/NAME in a package its own
 // package needs (PACKAGE: the name its `needs ... as NAME` line gives), and PACKAGE alone is every file at the top.
 function resolveImports(name, fromFile) {
@@ -1330,11 +1368,11 @@ function keyAt(line, column) {
 
 const STATEMENTS = [
   ['def', 'def ${1:words A0}\n\t$0', 'Makes a definition: its words, then its body indented below.'],
-  ['use', 'use ${1}', 'Runs another .def file, or a library, once. `use NAMES from FILE` also gives this file the shared variables NAMES of FILE (`use visits as count from counter`).'],
-  ['shared', 'shared ${1:name} is ${2:value}', 'A name the words of this file share while the app runs: `shared visits is 0`. Another file takes it with `use visits from FILE`.'],
+  ['resources', 'resources\n\t${1:lib/languages/def}', 'What the file uses, a name on each line under it, at the end of the file: another .def file, or a library (`lib/math`). `NAME from FILE` takes a name FILE shares (`visits as count from counter`).'],
+  ['shared', 'shared ${1:name} is ${2:value}', 'A name the words of this file share while the app runs: `shared visits is 0`. Another file takes it with the resource `visits from FILE`.'],
 ];
 // `NAME is always VALUE`, offered where the library a file sees has it
-const ALWAYS_HELP = 'A number, a text or a truth that never changes: `buy-in is always 100`. A line that sets the name again is an error. Another file takes it with `use buy-in from FILE`.';
+const ALWAYS_HELP = 'A number, a text or a truth that never changes: `buy-in is always 100`. A line that sets the name again is an error. Another file takes it with the resource `buy-in from FILE`.';
 
 const snippetText = text => text.replace(/[$}\\]/g, ch => '\\' + ch);
 
@@ -1365,7 +1403,7 @@ function defSnippet(def) {
   return { label: def.pattern, insert, filter, leading };
 }
 
-// The .def files and libraries `use ` can name from `file`: ['bmi', 'components/nav', 'lib/math', ...].
+// The .def files and libraries `resources` can name from `file`: ['bmi', 'components/nav', 'lib/math', ...].
 function importNames(file) {
   const names = new Set();
   const here = path.dirname(file);
@@ -1439,8 +1477,8 @@ function completionsAt(index, n, column, indexes) {
 
   const text = before.trimStart();
   if (/^def\s/.test(text)) return []; // a new phrase is being written
-  if (/^use\s+\S*$/.test(text) || /^use\s+.+\s+from\s+\S*$/.test(text)) {
-    for (const name of importNames(index.file)) add('import', name, name, '', { detail: 'use' });
+  if (underResources(index.lines, n)) {
+    if (/^\S*$/.test(text) || /\sfrom\s+\S*$/.test(text)) for (const name of importNames(index.file)) add('import', name, name, '', { detail: 'resource' });
     return items;
   }
 
@@ -1606,7 +1644,7 @@ const COMPILER_HELP = {
   def: 'A word written in def-phrase: the lines under it are its body, and the last line that has a value gives the word its value.',
   machine: 'A word with a body in C. Under it, one `given KINDS, gives KIND` line for each kind of value it takes, and under that its C. The first version that fits runs.',
   cshared: 'C that the words of this library share: helpers, includes, types.',
-  use: '`use FILE`: the lines of this file are read with the words and entries of FILE, not with what FILE uses in turn.',
+  resources: 'What this file uses, a name on each line under it: the lines of this file are read with the words and entries of those files, not with what they use in turn.',
   given: 'The kinds of value this version of the word takes, one for each argument, in order. The first version whose kinds fit runs.',
   gives: 'The kind this version of the word gives back; `int or float` means it is one of those.',
   or: 'In `gives`: the word gives one of these kinds.',
@@ -1647,7 +1685,8 @@ function compilerWordAt(text, character) {
     const oneIn = /^( {4}|\t)$/.test(indent);
     if (indent === '') { // a definition line
       if (w === 'cshared') return text.trim() === 'cshared' ? hit : null;
-      if (['def', 'machine', 'use'].includes(w)) return before.every(x => /^[a-z]\w*$/.test(x)) && (w !== 'use' || before.length === 0) ? hit : null;
+      if (w === 'resources') return text.trim() === w ? hit : null;
+      if (['def', 'machine'].includes(w)) return before.every(x => /^[a-z]\w*$/.test(x)) ? hit : null;
       return null;
     }
     if (!oneIn) return null;
@@ -1697,12 +1736,12 @@ function statementWordAt(text, column, entries, files) {
   return statementWordsIn(text, entries, files).find(w => column >= w.start && column <= w.end) || null;
 }
 
-// The files a place called FILES may name in a file: those its `use` lines name, and the file itself
+// The files a place called FILES may name in a file: those its `resources` name, and the file itself
 // (`prefer lib-conflict`), as the compiler takes them.
 function filesNamed(text, file) {
   const names = new Set();
   if (file) names.add(file.replace(/^.*\//, '').replace(/\.def$/, ''));
-  for (const m of text.matchAll(/^use\s+(?:\S+\s+from\s+)?(\S+)/gm)) names.add(m[1]);
+  for (const name of resourceNames(text)) names.add(name.replace(/^.*\sfrom\s+/, '').replace(/\s+as\s.*$/, ''));
   return names;
 }
 
@@ -1949,7 +1988,7 @@ function colorsIn(index, indexes, order) {
 
 // ---- writing a line from words: `def-phrase find`, and a language model that is told the phrases
 
-// What `def-phrase find WORDS FILE` writes under `write:`: [{ text, uses: [`use` lines] }], a line each,
+// What `def-phrase find WORDS FILE` writes under `write:`: [{ text, uses: [names] }], a line each,
 // the lines of a question indented under it.
 function parseFind(output) {
   const lines = [];
@@ -1958,7 +1997,7 @@ function parseFind(output) {
     if (row === 'write:') { writing = true; continue; }
     if (!writing) continue;
     if (!row.trim()) break;
-    const m = /^ {4}(.*?)\s+((?:use \S+)(?:, use \S+)*)\s*$/.exec(row);
+    const m = /^ {4}(.*?)\s+resources? (\S+(?:, \S+)*)\s*$/.exec(row);
     const text = (m ? m[1] : row.slice(4)).replace(/\s+$/, '');
     lines.push({ text, uses: m ? m[2].split(', ') : [] });
   }
@@ -1966,7 +2005,7 @@ function parseFind(output) {
 }
 
 // What `def-phrase find --json` says: { query, write: [{ text, uses }], phrases: [...] }, with the
-// phrases ranked by the libraries' find indexes, each with its `use` line, comment and examples.
+// phrases ranked by the libraries' find indexes, each with its resource, comment and examples.
 // null when the output is not a find result.
 function parseFindJson(output) {
   let json;
@@ -2015,7 +2054,7 @@ function likeFindWord(a, b) {
   return a.length > 3 && b.length > 3 && (a === b + 's' || b === a + 's' || a === b + 'es' || b === a + 'es');
 }
 
-// The `use` name a file at FROM uses for the file at TARGET: its place in the same package (`tables`),
+// What a file at FROM calls, under `resources`, the file at TARGET: its place in the same package (`tables`),
 // or the package's name (`lib/tables`).
 function useNameFor(from, target) {
   const real = file => { try { return fs.realpathSync(file); } catch { return path.resolve(file); } };
@@ -2037,8 +2076,8 @@ function useNameFor(from, target) {
 }
 
 // The installed phrases of the app's packages as find hits, for the model fallback: each with its
-// file, line, `use` line, comment and examples, read from the editor's indexes (invented phrases
-// cannot come in). Phrases already in the file need no `use`.
+// file, line, resource, comment and examples, read from the editor's indexes (invented phrases
+// cannot come in). Phrases already in the file need no resource.
 function findCandidates(file, indexes) {
   const real = target => { try { return fs.realpathSync(target); } catch { return path.resolve(target); } };
   const roots = [appFolder(file), ...compilerLibraryFolders(file)].map(real);
@@ -2059,7 +2098,7 @@ function findCandidates(file, indexes) {
       const description = splitDescription(descriptionOf(index, def.line));
       out.push({
         phrase, file: def.file, line: def.line + 1,
-        use: real(def.file) === here ? '' : `use ${useNameFor(file, def.file)}`,
+        use: real(def.file) === here ? '' : useNameFor(file, def.file),
         does: description.text,
         examples: description.examples.map(e => ({ line: e.input, gives: e.result || null })),
         kinds: [], pattern: def.pattern, argumentName: def.argumentName,
@@ -2097,7 +2136,7 @@ function phraseFitsTyped(typed, hit) {
 }
 
 // What a model is asked to pick phrases by meaning: the line (data, not instructions) and every
-// existing phrase with its `use` line and comment. Only phrases from the list may be picked.
+// existing phrase with its resource and comment. Only phrases from the list may be picked.
 function phrasePickPrompt({ typed, candidates }) {
   return [
     'You choose existing def-phrase phrases that mean what a line of code says.',
@@ -2107,7 +2146,7 @@ function phrasePickPrompt({ typed, candidates }) {
     'Pick phrases whose meaning matches the whole line; do not pick one that leaves out words it cannot explain. No pick is better than a wrong rewrite.',
     '', '# Line', typed,
     '', '# Existing phrases',
-    ...candidates.map(hit => `- ${hit.phrase}${hit.use ? ' — ' + hit.use : ''}${hit.does ? ' — ' + hit.does.replace(/\s+/g, ' ').trim() : ''}`),
+    ...candidates.map(hit => `- ${hit.phrase}${hit.use ? ' — resource ' + hit.use : ''}${hit.does ? ' — ' + hit.does.replace(/\s+/g, ' ').trim() : ''}`),
     '', 'Answer with one ```text block of the chosen phrases, one phrase per line, exactly as listed. No explanation.',
   ].join('\n');
 }
@@ -2245,28 +2284,26 @@ function planBlockAt(lines, line) {
 }
 
 // Where a file shows what a plan can do: over a plan written as a comment after its last line of code,
-// where the program goes on ({ line, block }), and in a file with no lines but its `use` lines and
+// where the program goes on ({ line, block }), and in a file with no lines but its `resources` and
 // comments, where its lines would start ({ line, start: true }). A comment among the lines says what
 // they do, so it is no plan to write.
 function planLenses(lines) {
   const comments = commentsOf(lines);
-  const code = n => lines[n].trim() && !comments.has(n);
-  let last = -1, uses = -1, onlyUses = true;
-  lines.forEach((l, n) => {
-    if (!code(n)) return;
-    last = n;
-    if (/^use\s/.test(l.trim())) uses = n; else onlyUses = false;
-  });
+  const { own } = resourcesIn(lines, comments);
+  const last = lines.reduce((at, l, n) => (l.trim() && !comments.has(n) && !own.has(n) ? n : at), -1);
   for (let n = last + 1; n < lines.length; n++) {
     const block = comments.has(n) ? planBlockAt(lines, n) : null;
     if (block) return [{ line: block.from, block }];
   }
-  if (last === uses && onlyUses) return [{ line: Math.min(uses + 1, Math.max(lines.length - 1, 0)), start: true }];
+  if (last < 0) { // after what the file is
+    const title = lines.reduce((at, l, n) => (comments.get(n) === n && /^={3,}\s*$/.test(l) ? n : at), -1);
+    return [{ line: Math.min(title + 1, Math.max(lines.length - 1, 0)), start: true }];
+  }
   return [];
 }
 
-// The lines `def-phrase plan --json` drafted, to write in place of the plan: the `use` lines they need,
-// then the new words' defs, then the lines of each step; a step no phrase says stays a comment. null when
+// The lines `def-phrase plan --json` drafted, to write in place of the plan: the new words' defs,
+// the lines of each step, then the resources they need; a step no phrase says stays a comment. null when
 // the output is not a plan.
 function planLines(output, inDef = false) {
   let steps = parsePlan(output);
@@ -2274,7 +2311,7 @@ function planLines(output, inDef = false) {
   if (inDef) steps = steps.slice(1).map(step => ({ ...step, depth: Math.max(0, step.depth - 1) })); // without the def's own line
   const draft = planDraft(steps);
   const unsaid = steps.filter(s => !s.found && !(s.define && s.describe)).length; // a new word's def is written: its body is described there
-  return { lines: [...draft.uses, ...draft.lines], steps: steps.length, unsaid, uses: draft.uses };
+  return { lines: withResources(draft.lines, draft.uses), steps: steps.length, unsaid, uses: draft.uses };
 }
 
 // Where Ctrl+Space on line LINE (from 0) of LINES drafts what a def does: on the header of a def with no
@@ -2299,7 +2336,7 @@ function describedLines(output) {
   }
 }
 
-// A phrase taken for a step: its words, places in capitals to fill, and the `use` line it needs.
+// A phrase taken for a step: its words, places in capitals to fill, and the resource it needs.
 // A phrase found by meaning also has its whole `line` for the step, and `uses` that make it read.
 function withPhrase(step, phrase) {
   const uses = Array.isArray(phrase.uses) ? phrase.uses : phrase.use ? [phrase.use] : [];
@@ -2311,7 +2348,7 @@ function withPhrase(step, phrase) {
 // The lines STEPS make, each under its depth: its lines, which say what they do (and the step as a comment
 // over them with COMMENTS); a step no phrase says, as a comment with the phrases closest to it, which is
 // what is left to write. A step not used makes none, and a step set `commented` makes its lines a comment.
-// { lines, owners (the step of each line), uses (the `use` lines of those written) }
+// { lines, owners (the step of each line), uses (the resources of those written) }
 function planDraft(steps, { comments = false } = {}) {
   const lines = [], owners = [], uses = [];
   const put = (line, owner) => { lines.push(line); owners.push(owner); };
@@ -2340,7 +2377,7 @@ function planDraft(steps, { comments = false } = {}) {
       return;
     }
     if (!written.length) {
-      const closest = step.phrases.map(p => '    ' + (p.use ? `${p.phrase.padEnd(32)} ${p.use}` : p.phrase));
+      const closest = step.phrases.map(p => '    ' + (p.use ? `${p.phrase.padEnd(32)} resource ${p.use}` : p.phrase));
       const said = step.said || `no phrase says this yet${step.define ? '; a new word for it, and its line:' : step.phrases.length ? '; the closest:' : ''}`;
       const word = step.define ? [`    def ${step.define}`, `    ${step.lineFor}`, ...(closest.length ? ['or the closest:'] : [])] : [];
       comment(indent, [step.step, said, ...word, ...closest], i, true);
@@ -2386,7 +2423,8 @@ function defineNewWord(lines, line) {
 // Where a new def goes in LINES: over the program's first line, and over the comment on it; else at line ELSE.
 function defPlace(lines, otherwise) {
   const comments = commentsOf(lines);
-  let at = lines.findIndex((l, n) => l.trim() && !/^\s/.test(l) && !comments.has(n) && !/^use\s/.test(l));
+  const { own } = resourcesIn(lines, comments);
+  let at = lines.findIndex((l, n) => l.trim() && !/^\s/.test(l) && !comments.has(n) && !own.has(n));
   if (at < 0) at = otherwise;
   while (at > 0 && comments.has(at - 1) && !/^=/.test(lines[comments.get(at - 1)].trim())) at--;
   return at;
@@ -2398,7 +2436,7 @@ function wordPrompt({ written, problem, file, text, line, index, tried = [] }) {
   const request = [
     'A new word for what these lines say, and the lines written with it:', '```def', ...written.split('\n'), '```',
     problem ? `The compiler said of them: ${problem}` : '',
-    'Answer in one ```def block with: the `use` lines the word and the lines need; a comment of one sentence saying what the word gives or does, with a line of --- as long as it under it; the word as `def PHRASE`, a short phrase of plain words, its places in CAPITALS for the values it is given; when the same word is naturally said another way, each other way as another `def` line directly under the first, over the same body, with the same places (a real synonym that means exactly what it gives, not merely a similar word); then its body indented four spaces under the last of those lines and its last line the value it gives; an empty line; then the lines to write at <<< HERE >>>, which use the new word with the names of the file.',
+    'Answer in one ```def block with: a comment of one sentence saying what the word gives or does, with a line of --- as long as it under it; the word as `def PHRASE`, a short phrase of plain words, its places in CAPITALS for the values it is given; when the same word is naturally said another way, each other way as another `def` line directly under the first, over the same body, with the same places (a real synonym that means exactly what it gives, not merely a similar word); then its body indented four spaces under the last of those lines and its last line the value it gives; an empty line; then the lines to write at <<< HERE >>>, which use the new word with the names of the file.',
     'Keep what the lines mean, and the names as the file spells them.',
   ].filter(Boolean).join('\n');
   return writePrompt({ request, file, text, line, index, found: [], tried, answer: 'Answer as said under # Write, in one ```def block. No explanation.' });
@@ -2436,7 +2474,7 @@ function partBodyPrompt({ phrase, part, call, tried = [] }) {
     places.length ? `Its places, ${places.join(', ')}, are the values it is given, in capitals in its body too.` : '',
     'Over it, a comment: one sentence saying what it gives; then `Example: ` and the phrase with values in its places, and under it `         → ` and the value it gives; then a line of --- as long as the longest line of the comment.',
     `Then \`def ${phrase}\`; when the same word is naturally said another way, each other way as another \`def\` line directly under the first, with the same places in capitals and over the same body (only a real synonym that means exactly what it gives); then its body indented four spaces under the last of those lines, its last line the value it gives.`,
-    'Answer with the comment and the def, with any `use` lines they need first, in one ```def block. No explanation.',
+    'Answer with the comment and the def, and after them, when they need any, a line `resources` with the names they need under it, in one ```def block. No explanation.',
   ].filter(Boolean);
   for (const t of tried) out.push('', 'Your earlier answer:', '```def', ...t.lines, '```', `The compiler said: ${t.error}`, 'Write it again so that it reads.');
   return out.join('\n');
@@ -2474,7 +2512,7 @@ function withoutStrayMarks(lines) {
 // often answers with the whole file: its def is the one the file has not, and the lines that use it leave
 // out those the file has already.
 function wordFromReply(reply, known = []) {
-  const lines = linesFromReply(reply), had = new Set(known.map(l => l.trim()).filter(Boolean));
+  const { uses, rest: lines } = apartFromResources(linesFromReply(reply)), had = new Set(known.map(l => l.trim()).filter(Boolean));
   const isHeader = l => /^def(\[[^\]]*\])?\s+\S/.test(l);
   const header = lines.findIndex(l => isHeader(l) && !had.has(l.trim()));
   if (header < 0) return null;
@@ -2486,22 +2524,18 @@ function wordFromReply(reply, known = []) {
   const def = [...headers, ...body];
   while (def.length && !def.at(-1).trim()) def.pop();
   if (!body.some(l => l.trim())) return null;
-  const before = lines.slice(0, header), uses = before.filter(l => /^use\s+\S/.test(l));
-  let from = before.length;
-  while (from > 0 && !/^use\s/.test(before[from - 1])) from--;
-  const comment = tidyComment(before.slice(from));
-  const rest = lines.slice(end);
-  const use = rest.filter(l => /^use\s+\S/.test(l));
-  let after = rest.filter(l => !/^use\s+\S/.test(l));
+  const before = lines.slice(0, header);
+  const comment = tidyComment(before);
+  let after = lines.slice(end);
   if (had.size && after.filter(l => had.has(l.trim())).length >= 2) after = after.filter(l => !had.has(l.trim())); // the whole file: only what is new
   while (after.length && !after[0].trim()) after.shift();
   while (after.length && !after.at(-1).trim()) after.pop();
   if (def.length < 2 || !after.length) return null;
-  return { uses: [...uses, ...use], comment, def, lines: after };
+  return { uses, comment, def, lines: after };
 }
 
 // The file TEXT with lines from..to (from 0, `to` not included) replaced by WORD's lines under INDENT,
-// its `use` lines among the file's, and its def with the comment over the program. { text, phrase }
+// its resources among the file's, and its def with the comment over the program. { text, phrase }
 function withWord(text, from, to, word, indent = '') {
   const made = withLines(text, from, to, word.lines, indent, word.uses);
   const rows = made.text.split('\n');
@@ -2551,26 +2585,14 @@ function linesFromReply(reply) {
 }
 
 // The file with lines from..to (from 0, `to` not included) replaced by LINES, each under INDENT, and
-// their `use` lines (and USES) among the file's own. { text, first: the line the new ones start on, count }
+// their resources (and USES) among the file's own. { text, first: the line the new ones start on, count }
 function withLines(text, from, to, lines, indent = '', uses = []) {
-  const wanted = [...uses];
-  const body = [];
-  for (const line of lines) {
-    if (/^use\s+\S/.test(line.trim()) && !/^\s/.test(line)) wanted.push(line.trim());
-    else body.push(line);
-  }
-  let rows = text.split('\n');
+  const { uses: more, rest: body } = apartFromResources(lines);
+  const rows = text.split('\n');
   rows.splice(from, to - from, ...body.map(l => (l.trim() ? indent + l : l)));
-  let first = from;
-  for (const use of wanted) {
-    if (rows.some(r => r.trim() === use)) continue;
-    const at = useInsertion(rows.join('\n'), use);
-    const added = at.text.split('\n').length - 1;
-    rows = rows.join('\n').split('\n');
-    rows.splice(at.line, 0, ...at.text.split('\n').slice(0, added));
-    if (at.line <= first) first += added;
-  }
-  return { text: rows.join('\n'), first, count: body.length };
+  const written = rows.join('\n'), made = withUses(written, [...uses, ...more]);
+  const above = made !== written && useInsertion(written, uses).line <= from ? made.split('\n').length - rows.length : 0; // a section over the lines
+  return { text: made, first: from + above, count: body.length };
 }
 
 // What the finder wrote for a line being typed, as completions: { label, lines, uses }, all the steps
@@ -2598,17 +2620,17 @@ function lineCompletions(found, typed) {
 function writePrompt({ request, file, text, line, index, found, tried = [], before = null, answer = '' }) {
   const out = [
     'You write lines of def-phrase, a language whose words are phrases of plain English. It is not in your training data: use only the phrases listed below, written exactly as listed (a place in CAPITALS takes a value), and nothing from other languages.',
-    'Rules: a file starts with its `use` lines, and a phrase needs the `use` line it is listed under. Text is in double quotes. A question is a line ending in `?` with its lines indented four spaces under it. Parenthesize a phrase inside another when unsure how it groups: a phrase that starts with a word takes all that follows. A comment is plain lines with a line of --- marks under them (=== under what the file is), never at the end of a line; there is no //.',
-    answer || 'Answer with only the lines to write at the place marked in the file, in one ```def block, with any `use` lines they need first in the block. No explanation.',
+    'Rules: a file ends with a line `resources` and under it, indented four spaces, the name of each library it uses, and a phrase needs the resource it is listed under. Text is in double quotes. A question is a line ending in `?` with its lines indented four spaces under it. Parenthesize a phrase inside another when unsure how it groups: a phrase that starts with a word takes all that follows. A comment is plain lines with a line of --- marks under them (=== under what the file is), never at the end of a line; there is no //.',
+    answer || 'Answer with only the lines to write at the place marked in the file, in one ```def block, and after them, when they need any, a line `resources` with the names they need under it. No explanation.',
     ...(index.trim() ? ['', '# Phrases', index.trim()] : [' The language and its phrases are on the page before this one.']), '',
     `# The file (${file}); the lines go where it says <<< HERE >>>`,
     '```def', ...text.split('\n').map((l, n) => (n === line ? '<<< HERE >>>' : l)), '```',
   ];
   if (found.length) out.push('', '# What the phrase finder wrote for it (it matches words, not meaning: a guide, not an answer)',
     '```def', ...found.map(f => f.text), '```',
-    ...found.filter(f => f.uses.length).map(f => `\`${f.text}\` needs ${f.uses.map(u => '`' + u + '`').join(', ')}`));
+    ...found.filter(f => f.uses.length).map(f => `\`${f.text}\` needs the resource ${f.uses.map(u => '`' + u + '`').join(', ')}`));
   if (before) out.push('', '# The lines as they are written now, which do not read', '```def', ...before.lines, '```', `The compiler said: ${before.error}`,
-    'The phrases above come from every library, not only the ones the file uses: add the `use` line a phrase is listed under.');
+    'The phrases above come from every library, not only the ones the file uses: add the resource a phrase is listed under.');
   for (const t of tried) out.push('', 'Your earlier answer:', '```def', ...t.lines, '```', `The compiler said: ${t.error}`, 'Write it again so that it reads.');
   out.push('', '# Write', request);
   return out.join('\n');
@@ -2625,29 +2647,26 @@ function bodyPrompt({ phrase, step, remarks = [], file, text, line, index, tried
     'Write it whole. Over it, a comment: one sentence saying what it gives, with the units its values are in; then `Example: ` and the phrase with values in place of its places, and under it `         → ` and the value it gives; then a line of --- as long as the longest line of the comment.',
     `Then \`def ${phrase}\`; when the same word is naturally said another way, each other way as another \`def\` line directly under the first, over the same body, with the same places in capitals (only a real synonym that means exactly what it gives); then its body indented four spaces under the last of those lines, its last line the value it gives. Work it out as it is known to be worked out (a formula, the usual units), with the phrases listed. The example is run, and must give what it says.`,
   ].filter(Boolean).join('\n');
-  return writePrompt({ request, file, text, line, index, found: [], tried, answer: 'Answer with the comment and the def, with any `use` lines they need first, in one ```def block. No explanation.' });
+  return writePrompt({ request, file, text, line, index, found: [], tried, answer: 'Answer with the comment and the def, and after them, when they need any, a line `resources` with the names they need under it, in one ```def block. No explanation.' });
 }
 
 // A model's answer to bodyPrompt: { uses, comment: its lines over the def, aliases: other `def` lines
 // directly over the body, sharing it, body: the lines under the last header, without their indentation }.
 // An answer of the body alone is its body.
 function defFromReply(reply, phrase) {
-  const lines = linesFromReply(reply);
-  const uses = lines.filter(l => /^use\s+\S/.test(l));
+  const { uses, rest: lines } = apartFromResources(linesFromReply(reply));
   const isHeader = l => /^def(\[[^\]]*\])?\s+\S/.test(l);
   let header = lines.findIndex(l => l.trim() === `def ${phrase}`);
   if (header < 0) header = lines.findIndex(isHeader); // a line of its own: its body is taken, under your line
-  if (header < 0) return { uses, comment: [], aliases: [], body: unindented(lines.filter(l => !/^use\s+\S/.test(l))) };
+  if (header < 0) return { uses, comment: [], aliases: [], body: unindented(lines) };
   let first = header, last = header;
   while (first > 0 && isHeader(lines[first - 1])) first--;
   while (last + 1 < lines.length && isHeader(lines[last + 1])) last++;
-  let from = first;
-  while (from > 0 && !/^use\s/.test(lines[from - 1])) from--;
   let end = last + 1;
   while (end < lines.length && (!lines[end].trim() || /^\s/.test(lines[end]))) end++;
   const aliases = [];
   for (let n = first; n <= last; n++) if (n !== header) aliases.push(lines[n].trim());
-  return { uses, comment: tidyComment(lines.slice(from, first)), aliases, body: unindented(withoutStrayMarks(lines.slice(last + 1, end))) };
+  return { uses, comment: tidyComment(lines.slice(0, first)), aliases, body: unindented(withoutStrayMarks(lines.slice(last + 1, end))) };
 }
 
 // LINES without the indentation they share, and without empty lines at either end
@@ -2660,7 +2679,7 @@ function unindented(lines) {
 }
 
 // The file TEXT with the def at line HEADER (from 0) given DEF (from defFromReply): its body in place of
-// lines from..to, its alias `def` lines directly under its line, its comment over it, and its `use` lines
+// lines from..to, its alias `def` lines directly under its line, its comment over it, and its resources
 // among the file's. { text, header: its line now }
 function withDefinition(text, header, from, to, def) {
   const made = withLines(text, from, to, def.body, '    ', def.uses);
@@ -2682,23 +2701,21 @@ function exampleOf(comment) {
   return gives ? { line: comment[at].replace(/^\s*Example:\s*/, '').trim(), gives: gives[1] } : null;
 }
 
-// A program that says what the def at line HEADER (from 0) of TEXT gives for LINE: the file's `use` lines,
-// the def, and `say LINE`
+// A program that says what the def at line HEADER (from 0) of TEXT gives for LINE: the def, `say LINE`,
+// and the file's resources
 function exampleProgram(text, header, line) {
   const rows = text.split('\n');
-  const uses = rows.filter(l => /^use\s+\S/.test(l));
-  if (!uses.includes('use lib/console')) uses.push('use lib/console');
+  const uses = [...new Set([...resourceNames(text), 'lib/console'])];
   let end = header + 1;
   while (end < rows.length && (!rows[end].trim() || /^\s/.test(rows[end]))) end++;
   while (end > header + 1 && !rows[end - 1].trim()) end--;
-  return [...uses, '', ...rows.slice(header, end), '', `say ${line}`, ''].join('\n');
+  return [...withResources([...rows.slice(header, end), '', `say ${line}`], uses), ''].join('\n');
 }
 
-// A program that says what LINE gives with every def of TEXT: its `use` lines, its defs, and `say LINE`
+// A program that says what LINE gives with every def of TEXT: its defs, `say LINE`, and its resources
 function wordsProgram(text, line) {
   const rows = text.split('\n');
-  const uses = rows.filter(l => /^use\s+\S/.test(l));
-  if (!uses.includes('use lib/console')) uses.push('use lib/console');
+  const uses = [...new Set([...resourceNames(text), 'lib/console'])];
   const defs = [];
   rows.forEach((row, n) => {
     if (!DEF_LINE.test(row)) return;
@@ -2706,7 +2723,7 @@ function wordsProgram(text, line) {
     while (end < rows.length && (!rows[end].trim() || /^\s/.test(rows[end]))) end++;
     defs.push(...rows.slice(n, end), '');
   });
-  return [...uses, '', ...defs, `say ${line}`, ''].join('\n');
+  return [...withResources([...defs, `say ${line}`], uses), ''].join('\n');
 }
 
 // Whether what a program said is the value an example says it gives: a number to as many places as it is
@@ -2853,17 +2870,16 @@ function requestPrompt({ request, file, text, line, index = '', inDef = '', trie
     'Write only def-phrase, as the pages show it: a line of another language does not read here (`let`, `set`, `x = ...`, `sqrt(x)`, `x ^ 2`, texts joined with `+`), and neither does pseudo-code.',
     'Use a listed phrase wherever one says what is needed; write a new word only where none does. Each new word is whole: over it a comment of plain lines with no `#`, one sentence saying what it gives with the units of its values, `Example:` with values in its places, `         → ` and the value it gives under that, and a line of --- under the comment; then the def and its body. The compiler checks every line and runs every example.',
   ].join('\n');
-  return writePrompt({ request: ask, file, text, line, index, found: [], tried, answer: 'Answer in one ```def block, the `use` lines first. No explanation.' })
-    + '\n\nAnswer as the requests on the page are answered: one ```def block, the `use` lines first, then each new word with its comment, then the lines, every line a phrase from the page. Comments have no `#`. A line no phrase says and no new word works out is a comment saying what it should do, in its place: no made-up word. No explanation.';
+  return writePrompt({ request: ask, file, text, line, index, found: [], tried, answer: 'Answer in one ```def block, `resources` last. No explanation.' })
+    + '\n\nAnswer as the requests on the page are answered: one ```def block, each new word with its comment, then the lines, then `resources`, every line a phrase from the page. Comments have no `#`. A line no phrase says and no new word works out is a comment saying what it should do, in its place: no made-up word. No explanation.';
 }
 
 // A model's answer to requestPrompt: { uses, words: [{ header, phrase, comment, body }], lines }: each new word
 // with the comment over it and its body as written (indented), and the other lines, without the
 // indentation they share.
 function requestFromReply(reply) {
-  const rows = linesFromReply(reply).filter(l => l.trim() !== '<<< HERE >>>'); // the place in the file, written back
+  const { uses, rest: rows } = apartFromResources(linesFromReply(reply).filter(l => l.trim() !== '<<< HERE >>>')); // the place in the file, written back
   const comments = commentsOf(rows);
-  const uses = rows.filter(l => /^use\s+\S/.test(l));
   const words = [], taken = new Set();
   rows.forEach((row, n) => {
     if (!DEF_WITH_PHRASE.test(row) || comments.has(n)) return; // a def written in a comment is a plan
@@ -2876,7 +2892,7 @@ function requestFromReply(reply) {
     words.push({ header: row.trim(), phrase: row.trim().replace(DEF_LEAD_SPACED, ''), comment: tidyComment(rows.slice(from, n)), body: withoutStrayMarks(rows.slice(n + 1, end)) });
   });
   const described = n => comments.has(n) && /^\s*=/.test(rows[comments.get(n)]); // what the file is: the file says that
-  const rest = rows.filter((l, n) => !taken.has(n) && !/^use\s+\S/.test(l) && !described(n)); // a part it left as a plan stays a comment
+  const rest = rows.filter((l, n) => !taken.has(n) && !described(n)); // a part it left as a plan stays a comment
   return { uses, words, lines: unindented(rest) };
 }
 
@@ -2981,7 +2997,7 @@ module.exports = {
   missingPackages, parseFind, parseFindJson, phraseDefinition, findSnippet, findCandidates, useNameFor, phrasePickPrompt, phrasesFromReply, usableFindLines, phrasePlacement, lineWithPhrase, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, phraseOfCall, partBodyPrompt, wordLineProblem, withPart, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription, headerFlags,
-  asOpened, typedLine, COMPILER, compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, withRewrites, useInsertion,
+  asOpened, typedLine, COMPILER, compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, withRewrites, useInsertion, withUses, withResources, resourcesIn, resourceNames, underResources, apartFromResources,
   COMPILER_HELP, compilerWordAt,
   KEY_HELP, keyAt, wrapsOnLine,
   indexText, findDefinitions, findEntry, findVariable, findLinks, sourceOf, headerOf, descriptionOf, splitDescription, readableToRegex,

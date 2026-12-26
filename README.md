@@ -90,16 +90,16 @@ end of its [install steps](https://github.com/Pedram-A-Keyvani/def-phrase#instal
   read once for the libraries of the app and sent first, the same each time), and the file, and writes it as meant; from
   the quick fix, it is also told the line as written and what the compiler said of it. Each answer is tried with the compiler first: a
   line that does not read goes back to the model with the error, up to three times. You pick from the
-  lines, marked as reading or not, and the one you pick takes the place of the line, with the `use` lines
-  it needs. Nothing leaves VS Code but what Copilot is sent, and only when it is signed in.
+  lines, marked as reading or not, and the one you pick takes the place of the line, with the
+  resources it needs. Nothing leaves VS Code but what Copilot is sent, and only when it is signed in.
 - **Make a new word for this line with Copilot**: on a line that does not read, the quick fix or
   **Ctrl+Space** asks Copilot for a word that does what the line says (`def the verdict of WEIGHT and
   HEIGHT`, with its comment and body) and the line written with it (`BMI is the verdict of weight and
   hight`). It is told every phrase, the file and what the compiler said, and what it makes is written
-  at once (Ctrl+Z takes it back): the word over the program, the `use` lines it needs, and the line in
+  at once (Ctrl+Z takes it back): the word over the program, the resources it needs, and the line in
   place of yours. One answer is taken. When the same word is naturally said another way, the model
   suggests each other way as its own `def` line directly under the first, over the same body, with
-  the same places in capitals; real synonyms only, not merely similar words. The `use` lines the
+  the same places in capitals; real synonyms only, not merely similar words. The resources the
   compiler names are added, and the lines it writes another way are taken as it writes them: a word
   whose places are in small letters (`def gap between low and high`) gets them in capitals, in its
   line and its body. It needs def-phrase-lib
@@ -124,14 +124,14 @@ so you can see what it wrote and what the extension took from it.
   lines, which you can change, whether the compiler reads them in the file, and the phrases closest to
   it, each with what it does and an example, to use instead. A step the compiler stops at says what it
   said, and the steps after it are checked without it. **Write into FILE** writes the steps that are
-  ticked, with the `use` lines they need; the lines say what they do, so the plan is kept as comments
+  ticked, with the resources they need; the lines say what they do, so the plan is kept as comments
   only if you tick **Keep the plan as comments**. A step no phrase says stays a comment. It needs
   def-phrase-lib v0.18.0 or later.
 
   Or write the plan as a comment in the file (its lines, with `---` under them), with an empty line
   after it, and press **Ctrl+Space** in it
   (or on the empty line below it): **Write this plan** writes the lines in place of the plan, with the
-  `use` lines they need, and shows them before you take it (a step no phrase says stays a comment, with
+  resources they need, and shows them before you take it (a step no phrase says stays a comment, with
   the phrases closest to it); **Open this plan in the panel…** opens it in the panel. The plan can be
   said as you would say it (`I give two inputs, one is the height and the other one is the weight, and
   I want you to calculate the BMI`). For a step no phrase says, it proposes a new word and the line that
@@ -176,7 +176,7 @@ so you can see what it wrote and what the extension took from it.
   (`def-phrase.copilotModel`); without it, the first Copilot lists. When Copilot writes no lines, it is
   asked once more.
 
-  The plan is easy to find: a file with only its `use` lines shows **Write from a plan…** over its first
+  The plan is easy to find: a file with only its `resources` shows **Write from a plan…** over its first
   empty line, a plan written as a comment at the end of a file shows **Write this plan** and **Open in the
   plan panel** over it (setting `def-phrase.planLens` turns these off), the right-click menu has **Write
   from a plan…**, and **Get Started: Start with def-phrase** walks through a new app, a plan and a run.
@@ -186,7 +186,7 @@ so you can see what it wrote and what the extension took from it.
 
 When a line has two words or more, the completion list starts with the line as the phrases would write
 it: `say the sum of the numbers` lists `say sum of numbers`, and `add 3 to the list and then say the sum of it`
-lists both steps together, then each. Taking one writes it in place of the line and adds the `use` lines
+lists both steps together, then each. Taking one writes it in place of the line and adds the resources
 it needs (the list says which). It asks `def-phrase find` with the line, so it needs the compiler and a
 trusted workspace; setting `def-phrase.suggestLines` turns it off. `find` ranks the phrases with each
 library package's standard find index (`find.index`, written by `def-phrase index --write`), so its
@@ -195,7 +195,7 @@ suggestions and the plan panel's closest phrases share the same vocabulary.
 **Ctrl+Space** on a line of code ranks the phrases to what is typed there with `def-phrase find`
 and the libraries' `find.index`: on `open a file` it offers `file PATH exists`, `text of file PATH`,
 and the other ways to work with a file, not every phrase in the libraries. Each comes with its
-places as tab stops, what it does and its examples, and the `use` line it needs is added when taken.
+places as tab stops, what it does and its examples, and the resource it needs is added when taken.
 A word's other natural ways to say it are `def` lines stacked over the same body in its definition
 (`an empty table`, `an empty object`, `an empty map`), so `find` lists each without a model.
 When `find` has no phrase by the words typed (for example `beta is an empty widget`), setting
@@ -203,13 +203,13 @@ When `find` has no phrase by the words typed (for example `beta is an empty widg
 pick from the installed phrases by meaning: it may pick `an empty table`, and taking it replaces
 only `an empty widget`, keeping `beta is ` before it. A finder line that does not read in the file
 (such as `delta is widget` for `delta is a widget`) counts as no match too, so the model fallback
-can offer the defined phrase that does (`an empty table`, with the `use` lines the whole line needs).
+can offer the defined phrase that does (`an empty table`, with the resources the whole line needs).
 Picks are checked against the installed phrases and the compiler, cached per query, and a newer
 keystroke cancels the request. Without Copilot or when the setting is off, Ctrl+Space is the same
 deterministic `find` result. A plan step that has no phrase, or whose drafted line does not read,
 also asks the model for installed phrases when the setting is on: each picked line is checked with
-the compiler and its `use` lines, and shown in the plan panel to take before making a new word. A
-line the finder can write as a whole is offered first; statements, variables and names after `use`
+the compiler and its resources, and shown in the plan panel to take before making a new word. A
+line the finder can write as a whole is offered first; statements, variables and names under `resources`
 are listed as before.
 
 ### Reading
@@ -238,7 +238,7 @@ are listed as before.
     value to pick; its hover says where it is set. A terminal code in the table (30-37, 40-47, 90-97,
     100-107) shows as the terminal shows it; a name no table has shows its usual color.
 
-- **Hover in a library file** also explains `use` lines, the flags and arguments of a
+- **Hover in a library file** also explains the lines under `resources`, the flags and arguments of a
   definition (a flag in brackets, such as `[ITEM is changed]`, says what the comment over its
   `flag` entry in the library says, and Ctrl+click goes there, so a new flag needs nothing new
   here; its own words are underlined solid and its places dotted), `words` and `hook` lines, the facts a def-phrase hook sets (`WORD["has its name"] is "NAME"`),
@@ -250,12 +250,12 @@ are listed as before.
   workspace, because asking loads the file and runs its libraries' hooks.
 - **Errors in the Problems tab**: after a file is opened or saved, the extension asks
   `def-phrase problems` and shows the error that stops the program on its line, with the compiler's own
-  words. For a missing `use` (`cannot read this line without \`use lib/languages/def\``) a quick fix
-  (`Ctrl+.`) adds the line. The compiler says one error at a time, so the next shows once that one is
+  words. For a missing resource (`cannot read this line without the resource \`lib/languages/def\``) a quick fix
+  (`Ctrl+.`) adds it under `resources`. The compiler says one error at a time, so the next shows once that one is
   fixed. This needs a saved file in a trusted workspace, and a compiler that has `problems`.
-- **Packages**: the extension reads the app's `package.txt` and `package.sum` itself, so `use`
-  lines, hover and Ctrl+click reach the libraries of the packages the app lists
-  (`use lib/math`), and a package's own files see what its own `package.txt` lists.
+- **Packages**: the extension reads the app's `package.txt` and `package.sum` itself, so `resources`,
+  hover and Ctrl+click reach the libraries of the packages the app lists
+  (`lib/math`), and a package's own files see what its own `package.txt` lists.
 - **package.txt and package.sum**: colored, with hover on every word (what `start`, `index`, `needs`, `as` and
   `replace` mean, and where a package is kept or whether it is installed), Ctrl+click on the start file,
   index or package to open it, and completion of the line words.
@@ -277,14 +277,14 @@ are listed as before.
 - **Colors**, including the C of `machine` and `cshared` bodies, and bodies in another language
   (HTML, CSS, JavaScript, …).
 - **Hover and Ctrl+click** (or F12) on a phrase go to its definition and show its
-  description: the comment right above it. They also work on variables, on the file after
-  `use`, on entry names (`shared` in `shared port is 8000`, `is always` in `buy-in is always 100`), on flags, on a language name, and on
+  description: the comment right above it. They also work on variables, on a file under
+  `resources`, on entry names (`shared` in `shared port is 8000`, `is always` in `buy-in is always 100`), on flags, on a language name, and on
   the language's own keys: entry kinds, the lines under an entry (`words`, `hook`), and `self`.
 - **Find All References** (Shift+F12) on a phrase, variable or entry name lists every use of it
   in the workspace's `.def` files and the packages it lists, including the definition itself.
   The longest phrase that fits decides which def a use belongs to, as the compiler does.
 - **IntelliSense** offers the phrases a file can see, with Tab between the arguments
-  (`for each ▮ in ▯`), and also variables, statements, flags and files after `use`.
+  (`for each ▮ in ▯`), and also variables, statements, flags and files under `resources`.
 - **Format Document** (Shift+Alt+F, or on save with `editor.formatOnSave`): tidies the
   layout, never what a line means. Indentation in spaces, one space between words
   (quoted text and comments as they are), a comment's `---` or `===` as wide as its widest line,
@@ -310,7 +310,7 @@ are listed as before.
 | Setting | Is |
 |---|---|
 | `def-phrase.compiler` | the compiler: its full path; empty: `def-phrase/def-phrase` beside the file (for working on the compiler), else `def-phrase` on your PATH |
-| `def-phrase.planLens` | show **Write this plan** over a plan at the end of a file, and **Write from a plan…** in a file with only its `use` lines (on by default) |
+| `def-phrase.planLens` | show **Write this plan** over a plan at the end of a file, and **Write from a plan…** in a file with only its `resources` (on by default) |
 | `def-phrase.suggestLines` | while a line is typed, list it as the phrases would write it (on by default) |
 | `def-phrase.checkForUpdates` | look for a newer def-phrase on GitHub once a day (on by default) |
 | `def-phrase.formatBodies` | Format Document formats bodies in other languages too (on by default) |

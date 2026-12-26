@@ -32,7 +32,7 @@ function askCompiler(document, args, parse) {
   }
   return listings.get(key);
 }
-// which words the file sees (else: follow `use`), and how each of its lines is read
+// which words the file sees (else: follow `resources`), and how each of its lines is read
 const seenWords = document => askCompiler(document, ['words', '--tabs'], lib.parseWords);
 const readLines = document => askCompiler(document, ['read'], lib.parseReading);
 async function readingAt(document, position) {
@@ -579,9 +579,9 @@ function activate(context) {
           tokens.push(n, start, line.trimEnd().length - start, 2, 0);
           continue;
         }
-        // def lines and `use` lines are colored by the grammar; other bodies by their language
+        // def lines and `resources` are colored by the grammar; other bodies by their language
         if (current.bodyLines.has(n) || current.definitionLines.has(n) ||
-            /^\s*(def\s|use\s)/.test(line) || /^\s+on\s+\w+\s+in\s+c\s*$/.test(line)) continue;
+            current.resources.own.has(n) || /^\s*def\s/.test(line) || /^\s+on\s+\w+\s+in\s+c\s*$/.test(line)) continue;
         const phrases = lib.phrasesIn(line, visible);
         const said = lib.statementWordsIn(line, visible.flatMap(index => index.entries || []), files).map(w => [w.start, w.end, 3]);
         const apart = ([start, end]) => !said.some(([s, e]) => start < e && s < end); // a statement's word is not a phrase's
@@ -593,7 +593,7 @@ function activate(context) {
   }, legend));
 
   // IntelliSense: def phrases (with tab stops for their arguments), variables, statements and
-  // names after `use` (lib.completionsAt); a body in another language gets that language's own
+  // names under `resources` (lib.completionsAt); a body in another language gets that language's own
   const KINDS = {
     statement: vscode.CompletionItemKind.Keyword, phrase: vscode.CompletionItemKind.Function,
     follow: vscode.CompletionItemKind.Operator, variable: vscode.CompletionItemKind.Variable,
@@ -672,7 +672,21 @@ function activate(context) {
     return entry.promise;
   };
 
-  // One phrase as a completion snippet that brings the `use` lines it needs (EXTRA_USES, for the
+  // ITEM, a completion at POSITION, brings the resources ADDS. An edit beside the line being typed is
+  // refused when it is at the line's own end, the end of the file: there it is part of what is written.
+  function addResources(item, document, position, adds) {
+    const at = lib.useInsertion(textOf(document), adds);
+    if (at.line !== position.line) {
+      item.additionalTextEdits = [vscode.TextEdit.insert(new vscode.Position(at.line, at.character), at.text)];
+      return;
+    }
+    const plain = text => text.replace(/[$}\\]/g, ch => '\\' + ch);
+    const written = typeof item.insertText === 'string' ? plain(item.insertText) : item.insertText.value;
+    item.insertText = new vscode.SnippetString(written + (/\$(0|\{0)/.test(written) ? '' : '$0') + plain(at.text));
+    item.keepWhitespace = true;
+  }
+
+  // One phrase as a completion snippet that brings the resources it needs (EXTRA_USES, for the
   // rest of the line, besides the phrase's own). The range is the phrase's place in the line.
   function phraseItem(document, position, text, hit, all, partial, extraUses, order) {
     const indent = /^\s*/.exec(text)[0].length;
@@ -687,23 +701,20 @@ function activate(context) {
     item.range = new vscode.Range(position.line, start, position.line, end);
     item.sortText = '\u0001' + String(order).padStart(3, '0');
     const needed = [...new Set([...(hit.use ? [hit.use] : []), ...(extraUses || [])].filter(Boolean))];
-    const adds = needed.filter(use => !textOf(document).split('\n').some(l => l.trim() === use));
+    const adds = needed.filter(use => !lib.resourceNames(textOf(document)).includes(use));
     item.detail = 'def-phrase: ' + (hit.file ? pathNode.basename(hit.file) : 'phrase') + (adds.length ? ' · adds ' + adds.join(', ') : '');
     const doc = [];
     if (hit.does) doc.push(hit.does);
     if (hit.kinds.length) doc.push('Takes or gives: ' + hit.kinds.join('; '));
     for (const example of hit.examples) doc.push('`' + example.line + '`' + (example.gives ? ' → `' + example.gives + '`' : ''));
-    for (const use of needed) doc.push('Needs `' + use + '`.');
+    for (const use of needed) doc.push('Needs the resource `' + use + '`.');
     if (doc.length) item.documentation = new vscode.MarkdownString(doc.join('\n\n'));
-    if (adds.length) {
-      const at = lib.useInsertion(textOf(document), adds[0]);
-      item.additionalTextEdits = [vscode.TextEdit.insert(new vscode.Position(at.line, 0), adds.join('\n') + at.text.slice(adds[0].length))];
-    }
+    if (adds.length) addResources(item, document, position, adds);
     return item;
   }
 
-  // The phrases `find` ranked for the typed line, as completion snippets that bring their `use`
-  // lines. The range is the line's text, so taking one replaces what was typed with the phrase;
+  // The phrases `find` ranked for the typed line, as completion snippets that bring their
+  // resources. The range is the line's text, so taking one replaces what was typed with the phrase;
   // a phrase picked by meaning replaces only the part from its first word already typed.
   function findPhraseItems(document, position, text, located, all, partial = false) {
     const items = [], seen = new Set();
@@ -715,7 +726,7 @@ function activate(context) {
     return items;
   }
 
-  // Phrases picked by meaning as completions only when the rewritten line reads: any `use` lines the
+  // Phrases picked by meaning as completions only when the rewritten line reads: any resources the
   // whole line needs besides the phrase's own are found by the compiler and added with it.
   async function meaningPhraseItems(document, position, text, hits, all, token) {
     const file = document.uri.fsPath;
@@ -750,11 +761,11 @@ function activate(context) {
       let found = lib.completionsAt(current, position.line, position.character, all);
       const text = document.lineAt(position.line).text;
       const typed = text.slice(0, position.character).trim();
-      const header = /^(\/\/|use\b|def\b|machine\b|statement\b|modifier\b|language\b|flag\b|mistake\b)/;
+      const header = /^(\/\/|def\b|machine\b|statement\b|modifier\b|language\b|flag\b|mistake\b)/;
       // Ctrl+Space on a line of code: the find index ranks the phrases that fit what was typed,
       // instead of listing the whole library. An empty line has nothing to rank yet.
       const codeLine = invoked && !header.test(typed) &&
-        !(lib.bodyLanguageAt(current, position.line) || lib.isComment(current, position.line));
+        !(lib.bodyLanguageAt(current, position.line) || lib.isComment(current, position.line) || lib.underResources(current.lines, position.line));
       const ranked = codeLine && typed && vscode.workspace.isTrusted ? await findFor(document, typed) : null;
       if (codeLine) found = found.filter(item => item.kind !== 'phrase' && item.kind !== 'follow');
       // a line `find` wrote is a good match only when it reads in this file (a form that leaves a
@@ -796,7 +807,7 @@ function activate(context) {
 
   // The line being typed, as the phrases would write it: `def-phrase find` is given the line, and what it
   // writes is listed first (setting "def-phrase.suggestLines"). Taking one writes the line, and adds the
-  // `use` lines it needs. A space asks too, so the list follows the words as they are typed.
+  // resources it needs. A space asks too, so the list follows the words as they are typed.
   context.subscriptions.push(vscode.languages.registerCompletionItemProvider(selector, {
     provideCompletionItems: logged('line suggestions', async (document, position, token, completion) => {
       if (!vscode.workspace.isTrusted || !vscode.workspace.getConfiguration('def-phrase').get('suggestLines', true)) return [];
@@ -807,11 +818,11 @@ function activate(context) {
       }
       const text = document.lineAt(position.line).text;
       const typed = text.slice(0, position.character).trim();
-      // two words at least, and not a comment, a header, a `use` line or a body in another language
-      if (typed.split(/\s+/).length < 2 || /^(\/\/|use\s|def\b|machine\b|statement\b|modifier\b|language\b|flag\b|mistake\b)/.test(typed)) return [];
+      // two words at least, and not a comment, a header, a resource or a body in another language
+      if (typed.split(/\s+/).length < 2 || /^(\/\/|def\b|machine\b|statement\b|modifier\b|language\b|flag\b|mistake\b)/.test(typed)) return [];
       const all = await indexes(document);
       const current = all.find(i => i.file === document.uri.fsPath);
-      if (current && (lib.bodyLanguageAt(current, position.line) || lib.isComment(current, position.line))) return [];
+      if (current && (lib.bodyLanguageAt(current, position.line) || lib.isComment(current, position.line) || lib.underResources(current.lines, position.line))) return [];
       const file = document.uri.fsPath;
       const compiler = compilerOf(file);
       if (!compiler) return [];
@@ -853,13 +864,10 @@ function activate(context) {
         item.range = new vscode.Range(position.line, start, position.line, text.length);
         item.sortText = '\u0000' + String(n).padStart(3, '0');
         item.preselect = n === 0;
-        const adds = suggestion.uses.filter(use => !textOf(document).split('\n').some(l => l.trim() === use));
+        const adds = suggestion.uses.filter(use => !lib.resourceNames(textOf(document)).includes(use));
         item.detail = 'def-phrase: as the phrases write it' + (adds.length ? ' · adds ' + adds.join(', ') : '');
-        item.documentation = new vscode.MarkdownString().appendCodeblock([...adds, ...(adds.length ? [''] : []), ...suggestion.lines].join('\n'), 'def-phrase');
-        if (adds.length) { // one insert, where the first goes: the edits are placed in the file as it is
-          const at = lib.useInsertion(textOf(document), adds[0]);
-          item.additionalTextEdits = [vscode.TextEdit.insert(new vscode.Position(at.line, 0), adds.join('\n') + at.text.slice(adds[0].length))];
-        }
+        item.documentation = new vscode.MarkdownString().appendCodeblock(lib.withResources(suggestion.lines, adds).join('\n'), 'def-phrase');
+        if (adds.length) addResources(item, document, position, adds);
         return item;
       });
     }),
@@ -898,7 +906,7 @@ function activate(context) {
 function watchProblems(context) {
   const diagnostics = vscode.languages.createDiagnosticCollection('def-phrase compiler');
   context.subscriptions.push(diagnostics);
-  const fixesOf = new Map(); // uri + line + message -> the `use` lines that fix it
+  const fixesOf = new Map(); // uri + line + message -> the resources that fix it
   const keyOf = (uri, line, message) => `${uri}\n${line}\n${message}`;
   const check = logged('compiler problems', async document => {
     const file = document.uri.fsPath;
@@ -934,24 +942,18 @@ function watchProblems(context) {
         const out = [];
         for (const diagnostic of actions.diagnostics) {
           const fixes = fixesOf.get(keyOf(document.uri, diagnostic.range.start.line, diagnostic.message)) || [];
-          if (fixes.length > 1) { // the compiler names every `use` the file needs: all in one go
-            const at = lib.useInsertion(textOf(document), fixes[0]);
-            const all = new vscode.CodeAction(`Add the ${fixes.length} \`use\` lines: ${fixes.map(f => f.replace(/^use /, '')).join(', ')}`, vscode.CodeActionKind.QuickFix);
-            all.diagnostics = [diagnostic];
-            all.isPreferred = true;
-            all.edit = new vscode.WorkspaceEdit();
-            all.edit.insert(document.uri, new vscode.Position(at.line, 0), fixes.join('\n') + at.text.slice(fixes[0].length));
-            out.push(all);
-          }
-          for (const useLine of fixes) {
-            const at = lib.useInsertion(textOf(document), useLine);
-            const fix = new vscode.CodeAction(`Add \`${useLine}\``, vscode.CodeActionKind.QuickFix);
+          const adding = (title, uses) => {
+            const at = lib.useInsertion(textOf(document), uses);
+            const fix = new vscode.CodeAction(title, vscode.CodeActionKind.QuickFix);
             fix.diagnostics = [diagnostic];
-            fix.isPreferred = fixes.length === 1;
+            fix.isPreferred = uses.length === fixes.length;
             fix.edit = new vscode.WorkspaceEdit();
-            fix.edit.insert(document.uri, new vscode.Position(at.line, 0), at.text);
+            fix.edit.insert(document.uri, new vscode.Position(at.line, at.character), at.text);
             out.push(fix);
-          }
+          };
+          // the compiler names every resource the file needs: all in one go
+          if (fixes.length > 1) adding(`Add the ${fixes.length} resources: ${fixes.join(', ')}`, fixes);
+          for (const use of fixes) adding(`Add the resource \`${use}\``, [use]);
         }
         for (const diagnostic of actions.diagnostics) { // a package not fetched yet: install, then check again
           const missing = diagnostic.source === 'def-phrase' && /is not installed: run `def-phrase install ([^`]+)`/.exec(diagnostic.message);
@@ -1078,10 +1080,10 @@ function registerPackageFiles(context) {
       else if (word.kind === 'address') {
         const target = lib.packageTarget(file, word);
         const as = word.line[0] === 'needs' ? word.line[4] : null;
-        text.appendMarkdown(`**${word.value}**: ${as ? `called \`${as}\` here (\`use ${as}/FILE\`), ` : ''}${word.line[0] === 'needs' ? `version ${word.line[2]}` : 'replaced by a folder'}\n\n`);
+        text.appendMarkdown(`**${word.value}**: ${as ? `called \`${as}\` here (\`${as}/FILE\` under \`resources\`), ` : ''}${word.line[0] === 'needs' ? `version ${word.line[2]}` : 'replaced by a folder'}\n\n`);
         text.appendMarkdown(target && fsNode.existsSync(target) ? `Kept in \`${target}\`.` : 'Not installed: run `def-phrase install`.');
       } else if (word.kind === 'name') {
-        text.appendMarkdown(`**${word.value}**: what this package calls \`${word.line[1]}\`. \`use ${word.value}/FILE\` brings in a file of it, and \`use ${word.value}\` all the files at its top.`);
+        text.appendMarkdown(`**${word.value}**: what this package calls \`${word.line[1]}\`. \`${word.value}/FILE\` under \`resources\` brings in a file of it, and \`${word.value}\` all the files at its top.`);
       } else if (word.kind === 'version') {
         text.appendMarkdown(`**${word.value}**: a tag of the package's git repository.`);
       } else if (word.kind === 'file') {
@@ -1265,7 +1267,7 @@ vscode.postMessage({});
   })));
 
   // what a plan can do, where one is written or a program is about to be: over a plan written as comments
-  // at the end of the file, and in a file with only its `use` lines (setting "def-phrase.planLens")
+  // at the end of the file, and in a file with only its `resources` (setting "def-phrase.planLens")
   const lensesChanged = new vscode.EventEmitter();
   context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('def-phrase.planLens')) lensesChanged.fire(); }));
   context.subscriptions.push(vscode.languages.registerCodeLensProvider({ language: 'def-phrase' }, {
@@ -1320,6 +1322,7 @@ async function readingLines(compiler, document, from, to, lines, indent, uses, t
   const file = document.uri.fsPath, folder = pathNode.dirname(file);
   const made = lib.withLines(textOf(document), from, to, lines, indent, uses);
   const rows = made.text.split('\n');
+  let moved = false;
   const trial = pathNode.join(folder, `.${pathNode.basename(file, '.def')}-reading-${process.pid}-${++trialNumber}.def`);
   try {
     for (let blanked = 0; blanked < 20; blanked++) {
@@ -1330,7 +1333,15 @@ async function readingLines(compiler, document, from, to, lines, indent, uses, t
       const problem = lib.parseProblems(output);
       if (!problem) return { made, error: 'the compiler could not check it', uses: [...uses], fixes: [] };
       if (problem.line >= made.first + made.count) return { made, error: null, uses: [...uses], fixes: [] };
-      if (problem.line < made.first) { rows[problem.line] = ''; continue; }
+      if (problem.line < made.first) {
+        // the line right over them, which may only be no line to be under: they are read as far in as it is
+        const over = /^\s*/.exec(rows[problem.line])[0].length, further = indent.length - over;
+        if (!moved && further > 0 && rows.slice(problem.line + 1, made.first).every(l => !l.trim())) {
+          for (let n = made.first; n < made.first + made.count; n++) rows[n] = rows[n].slice(further);
+          moved = true;
+        } else rows[problem.line] = '';
+        continue;
+      }
       return { made, error: problem.message, uses: [...uses], fixes: problem.fixes || [] };
     }
     return { made, error: 'the compiler could not check it', uses: [...uses], fixes: [] };
@@ -1339,7 +1350,7 @@ async function readingLines(compiler, document, from, to, lines, indent, uses, t
   }
 }
 
-// LINES read in place with the `use` lines the compiler says they need, added a round at a time.
+// LINES read in place with the resources the compiler says they need, added a round at a time.
 // { uses, error, made }; null when TOKEN was cancelled.
 async function withNeededUses(compiler, document, from, to, lines, indent, uses, token) {
   const wanted = [...new Set((uses || []).filter(Boolean))];
@@ -1462,7 +1473,7 @@ async function writeLine(args) {
               const line = lib.lineWithPhrase(request, hit.phrase, lib.phraseDefinition(hit, all));
               const read = await withNeededUses(compiler, document, from, to, [line], indent, hit.use ? [hit.use] : [], token);
               if (!read || read.error) continue;
-              const uses = read.uses.filter(use => !textOf(document).split('\n').some(l => l.trim() === use));
+              const uses = read.uses.filter(use => !lib.resourceNames(textOf(document)).includes(use));
               if (finder && finder.error) out.splice(out.indexOf(finder), 1); // the finder line that does not read is no match
               out.unshift({ by: 'phrase meaning', lines: [line], uses, error: null, made: read.made });
               return out;
@@ -1497,8 +1508,8 @@ async function writeLine(args) {
   });
   if (!options || !options.length) return vscode.window.showInformationMessage(`def-phrase: no line was found for "${request}". \`def-phrase find\` with other words may find it.`);
   const picked = await vscode.window.showQuickPick(options.map(o => ({
-    label: (o.error ? '$(warning) ' : '$(check) ') + o.lines.filter(l => !/^use\s/.test(l)).map(l => l.trim()).join('  ⏎  '),
-    description: `${o.by}${o.uses.length || o.lines.some(l => /^use\s/.test(l)) ? ' · adds ' + [...o.uses, ...o.lines.filter(l => /^use\s/.test(l))].join(', ') : ''}`,
+    label: (o.error ? '$(warning) ' : '$(check) ') + lib.apartFromResources(o.lines).rest.map(l => l.trim()).join('  ⏎  '),
+    description: [o.by, [...o.uses, ...lib.apartFromResources(o.lines).uses].join(', ')].filter(Boolean).join(' · adds '),
     detail: o.error ? `does not read: ${o.error}` : 'reads',
     option: o,
   })), { placeHolder: 'The lines to write (checked by the compiler)' });
@@ -1591,7 +1602,7 @@ async function planCompletions(document, position, token) {
   if (!drafted) return ai ? [ai] : undefined;
   const write = new vscode.CompletionItem(`Write this plan: ${drafted.steps} step${drafted.steps === 1 ? '' : 's'}${drafted.unsaid ? `, ${drafted.unsaid} no phrase says` : ''}`, vscode.CompletionItemKind.Snippet);
   Object.assign(write, keptAsTyped(document, position)), write.sortText = '\u0000', write.preselect = true;
-  const adds = drafted.uses.filter(use => !textOf(document).split('\n').some(l => l.trim() === use));
+  const adds = drafted.uses.filter(use => !lib.resourceNames(textOf(document)).includes(use));
   write.detail = 'def-phrase plan: the lines in place of the plan' + (adds.length ? ' · adds ' + adds.join(', ') : '');
   write.documentation = new vscode.MarkdownString().appendCodeblock(drafted.lines.join('\n'), 'def-phrase');
   write.command = { command: 'def-phrase.writePlanHere', title: 'Write this plan', arguments: [{ ...target, lines: drafted.lines }] };
@@ -1698,11 +1709,9 @@ async function makeWord(args) {
     for (let checks = 0; checks < 20; checks++) {
       const problem = await problemWith(compiler, file, made);
       if (!problem || !ours.has((made.split('\n')[problem.line] || '').trim())) break; // the file's own lines are its own
-      const use = problem.fixes.find(fix => /^use\s/.test(fix) && !made.split('\n').some(l => l.trim() === fix));
-      if (use) { // the `use` line it needs, added rather than the part left out
-        const at = lib.useInsertion(made, use), rows = made.split('\n');
-        rows.splice(at.line, 0, ...at.text.split('\n').slice(0, -1));
-        made = rows.join('\n');
+      const use = problem.fixes.find(fix => !lib.resourceNames(made).includes(fix));
+      if (use) { // the resource it needs, added rather than the part left out
+        made = lib.withUses(made, [use]);
         continue;
       }
       const rewritten = lib.withRewrites(made, problem.rewrites.filter(r => ours.has((made.split('\n')[r.line] || '').trim())).length === problem.rewrites.length ? problem.rewrites : []);
@@ -1762,7 +1771,7 @@ async function defineWord(args) {
       }
       const def = lib.defFromReply(reply, args.phrase);
       if (!def.body.some(l => l.trim())) return { error: 'it wrote no lines' };
-      const answer = [...def.uses, ...def.comment, `def ${args.phrase}`, ...def.aliases, ...def.body.map(l => (l ? '    ' + l : l))];
+      const answer = lib.withResources([...def.comment, `def ${args.phrase}`, ...def.aliases, ...def.body.map(l => (l ? '    ' + l : l))], def.uses);
       const made = lib.withDefinition(textOf(document), header, block.from, block.to, def);
       const problem = await problemWith(compiler, file, made.text);
       if (problem) {
@@ -1829,7 +1838,7 @@ async function writeUnsaid(document, models) {
       }
       if (got.problem) continue;
       text = got.made.text;
-      out.push(`\`${step.step}\` ${by === 'as written' ? 'reads as written' : `as ${lines.filter(l => !/^use\s/.test(l)).map(l => l.trim()).join('; ')} (${by})`}`);
+      out.push(`\`${step.step}\` ${by === 'as written' ? 'reads as written' : `as ${lib.apartFromResources(lines).rest.map(l => l.trim()).join('; ')} (${by})`}`);
     }
     return { text, out };
   });
@@ -1883,8 +1892,8 @@ async function copilotPlan(target, plan) {
       note = `checked as far as the compiler goes: ${problem.message}`;
       break;
     }
-    const use = problem.fixes.find(fix => /^use\s/.test(fix) && !answer.uses.includes(fix));
-    if (use) { // the `use` line it needs, added rather than the part left out
+    const use = problem.fixes.find(fix => !answer.uses.includes(fix));
+    if (use) { // the resource it needs, added rather than the part left out
       answer = { ...answer, uses: [...answer.uses, use] };
       steps = lib.requestSteps(answer, label, !!inDef);
       continue;
@@ -1892,14 +1901,14 @@ async function copilotPlan(target, plan) {
     const region = whole.text.split('\n').slice(whole.first, whole.first + whole.count).join('\n'); // the answer as checked
     const rewritten = lib.withRewrites(region, problem.rewrites.map(r => ({ ...r, line: r.line - whole.first })), 0, whole.count);
     if (rewritten) { // the lines as the compiler writes them, its places in capitals, rather than the part left out
-      answer = lib.requestFromReply('```def\n' + [...answer.uses, '', rewritten].join('\n') + '\n```');
+      answer = lib.requestFromReply('```def\n' + lib.withResources(rewritten.split('\n'), answer.uses).join('\n') + '\n```');
       steps = lib.requestSteps(answer, label, !!inDef);
       continue;
     }
     const commented = lib.asComment(region, problem.line - whole.first);
     if (commented.text === region) break;
     left.push({ part: commented.removed, said: problem.message });
-    answer = lib.requestFromReply('```def\n' + [...answer.uses, '', commented.text].join('\n') + '\n```');
+    answer = lib.requestFromReply('```def\n' + lib.withResources(commented.text.split('\n'), answer.uses).join('\n') + '\n```');
     steps = lib.requestSteps(answer, label, !!inDef);
   }
   const wrong = left.length ? '' : await examplesWrong(target.compiler, file, lib.withSteps(textOf(document), target.from, target.to, lib.asChecked(steps), target.indent).text, answer.words);
@@ -2032,7 +2041,7 @@ async function planOn(compiler, file, asked) {
 }
 
 // When a plan step has no line that reads, ask the model for installed phrases that mean the
-// step, and keep only lines the compiler reads in this file with the `use` lines they need.
+// step, and keep only lines the compiler reads in this file with the resources they need.
 // The picks join the step's phrases to take: `withPhrase` writes their whole line for the step.
 async function meaningPlanSteps(target, steps, open) {
   if (!vscode.workspace.isTrusted || !vscode.workspace.getConfiguration('def-phrase').get('suggestByMeaning', false)) return steps;

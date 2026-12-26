@@ -215,9 +215,17 @@ grammar = {
         "statement": {
             "patterns": [
                 {
-                    "match": r"^(use)\s+(?:(.+?)\s+(from)\s+)?(\S+)\s*(?=//|$)",
-                    "captures": {"1": {"name": "keyword.control.import.def"}, "2": {"name": "variable.other.def"},
-                                 "3": {"name": "keyword.control.import.def"}, "4": {"name": "entity.name.namespace.def"}},
+                    "begin": r"^(resources)\s*$",
+                    "beginCaptures": {"1": {"name": "keyword.control.import.def"}},
+                    "end": r"^(?=\S)",
+                    "patterns": [
+                        {
+                            "match": r"^\s+(?:(.+?)\s+(from)\s+)?(\S+)(?:\s+(as)\s+(\S+))?\s*$",
+                            "captures": {"1": {"name": "variable.other.def"}, "2": {"name": "keyword.control.import.def"},
+                                         "3": {"name": "entity.name.namespace.def"}, "4": {"name": "keyword.control.import.def"},
+                                         "5": {"name": "variable.other.def"}},
+                        },
+                    ],
                 },
                 {
                     "match": r"^\s*(shared)\s+(\w+)",

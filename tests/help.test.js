@@ -63,7 +63,7 @@ test('a hook in def-phrase, and the facts it sets', () => {
   assert.deepStrictEqual(on(2, 'WORD').dotted, [[16, 20]]);
   assert.match(on(3, 'one for').markdown, /\*\*one for each\*\*: the line once for each item/);
   assert.match(on(3, 'NAMES').markdown, /what `NAMES` took in `words for NAMES in ITEMS`/);
-  assert.match(on(4, 'color').markdown, /not a fact the compiler knows[\s\S]*use kernel/);
+  assert.match(on(4, 'color').markdown, /not a fact the compiler knows[\s\S]*the resource `kernel`/);
   assert.match(on(6, 'LINE').markdown, /the line of this statement/);
   assert.match(on(7, 'shared').markdown, /C that every word of the library shares/);
   assert.match(on(1, 'NAMES').markdown, /takes the words written in its place/);
@@ -80,11 +80,11 @@ test('every line that is a pattern underlines its words solid and what fills the
     const texts = spans => spans.map(([a, b]) => i.lines[i.lines.length - 1].slice(a, b));
     return found && [texts(found.solid), texts(found.dotted)];
   };
-  assert.deepStrictEqual(shows('use a_var as a_shared from a'), [['use', 'as', 'from'], ['a_var', 'a_shared', 'a']]);
-  assert.deepStrictEqual(shows('use kernel as self'), [['use', 'kernel', 'as'], ['self']]);
+  assert.deepStrictEqual(shows('resources\n    a_var as a_shared from a'), [['as', 'from'], ['a_var', 'a_shared', 'a']]);
+  assert.deepStrictEqual(shows('resources\n    kernel as self'), [['kernel', 'as'], ['self']]);
   assert.deepStrictEqual(shows('shared total is 0'), [['shared', 'is'], ['total', '0']]);
   assert.deepStrictEqual(shows('buy-in is always 100', 8), [['is', 'always'], ['buy-in', '100']]);
-  assert.deepStrictEqual(shows('use buy-in from limits'), [['use', 'from'], ['buy-in', 'limits']]);
+  assert.deepStrictEqual(shows('resources\n    buy-in from limits'), [['from'], ['buy-in', 'limits']]);
   assert.deepStrictEqual(shows('flag for\n    words for A0 in A1'), [['words'], ['for A0 in A1']]);
   for (const part of ['for', 'A0', 'in', 'A1']) {
     assert.deepStrictEqual(shows('flag for\n    words for A0 in A1', '    words for A0 in A1'.indexOf(part)), [['for', 'in'], ['A0', 'A1']]);
@@ -173,7 +173,7 @@ test('an answers line says what the compiler works out', () => {
   assert.match(on(9, i.lines[9].indexOf('float')).markdown, /`answers int or float`: true exactly when its argument/);
   assert.match(on(9, i.lines[9].indexOf('answers')).markdown, /\*\*answers\*\*: what the compiler may work out/);
 });
-test('a use of a folder lists its files and their entries', () => {
+test('a folder among the resources lists its files and their entries', () => {
   const fs = require('fs'), os = require('os'), path = require('path');
   const top = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-'));
   fs.mkdirSync(path.join(top, 'statements'));
@@ -181,8 +181,8 @@ test('a use of a folder lists its files and their entries', () => {
     'How an entry and its hooks are written: see def-phrase\'s KERNEL.md.\n===\n\n`prefer A`: the lines after it take A\'s word. More here.\n---\nstatement prefer\n    words prefer FILES\n');
   fs.writeFileSync(path.join(top, 'statements', 'shared.def'), 'A shared name.\n---\nstatement shared\n    words shared NAME\n');
   const file = path.join(top, 'app.def');
-  const here = lib.indexText(file, 'use statements\n');
-  const said = help.explainAt(here, 0, 6, [here]).markdown;
+  const here = lib.indexText(file, 'resources\n    statements\n');
+  const said = help.explainAt(here, 1, 6, [here]).markdown;
   assert.match(said, /the folder statements, 2 files/);
   assert.match(said, /prefer\.def\n {4}`statement prefer`: `prefer A`: the lines after it take A's word\./);
   assert.doesNotMatch(said, /KERNEL\.md|More here/);

@@ -84,7 +84,7 @@ const statusOf = (step, i) => {
 const phraseHtml = (phrase, i, p) => {
   const example = (phrase.examples || [])[0];
   return '<div class="phrase"><div class="top"><code>' + html(phrase.phrase) + '</code>'
-    + '<span class="use">' + (phrase.use ? html(phrase.use) : '') + '</span>'
+    + '<span class="use">' + (phrase.use ? 'resource ' + html(phrase.use) : '') + '</span>'
     + '<button data-take="' + i + ':' + p + '">Use this</button></div>'
     + (phrase.line && phrase.line !== phrase.phrase ? '<div class="does">Writes: <code>' + html(phrase.line) + '</code></div>' : '')
     + (phrase.does ? '<div class="does">' + html(phrase.does) + '</div>' : '')

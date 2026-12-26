@@ -21,7 +21,7 @@ test('each skill is named as its folder, says when it is used, and goes in the p
     assert.ok(description && description[1].length > 40 && description[1].length <= 1024, `${name} has a description`);
     assert.match(description[1], /Use it when/);
     assert.ok(build.includes(`"skills/${name}/SKILL.md"`), `${name} is in build_vsix.py`);
-    assert.doesNotMatch(text, /\buse lib\b(?!\/)/, 'a use line is written whole');
+    assert.doesNotMatch(text, /`use |^use /m, 'what a file uses is under resources');
   }
 });
 

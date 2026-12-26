@@ -17,20 +17,21 @@ const ready = fs.existsSync(compiler) && fs.existsSync(library);
 
 const request = 'take two points from user and show him the distance between them';
 const answer = ['```def', 'The distance between two points.', '================================', '',
-  'use lib/languages/def', 'use lib/console', 'use lib/math', 'use lib/forms', 'use lib/joined', '',
   '# The square of how far B is from A.', '# Example: difference squared of 1 and 4', '#          → 9', '---',
   'def difference squared of A and B', '    (B - A) squared', '',
   'The distance from the point X1, Y1 to the point X2, Y2, in the units of the points.', 'Example: distance from 0 0 to 3 4', '         → 5', '---',
   'def distance from X1 Y1 to X2 Y2', '    square root of (difference squared of X1 and X2 + difference squared of Y1 and Y2)', '',
   'ask for x1', 'ask for y1', 'ask for x2', 'ask for y2',
-  'distance is distance from x1 y1 to x2 y2', 'say "The distance is: " distance', '```'].join('\n');
+  'distance is distance from x1 y1 to x2 y2', 'say "The distance is: " distance', '',
+  'resources', '    lib/languages/def', '    lib/console', '    lib/math', '    lib/forms', '    lib/joined', '```'].join('\n');
 // what GPT-4o mini answered first: a word whose places are not in capitals, and C, JavaScript and Python in it
-const first = ['```def', 'use lib/languages/def', 'use lib/console', 'use lib/math', '',
+const first = ['```def',
   '# distance between two points', '# Example: distance between (1, 2) and (4, 6)', '#          → 5.0', '-----------------------------------',
   'def distance between Point1 and Point2', '    sqrt is (Point2.x - Point1.x) squared + (Point2.y - Point1.y) squared', '    sqrt(sqrt)', '',
   '# point structure', '-----------------------------------', 'def point with x and y', '    {x: x, y: y}', '',
   'ask for x1', 'ask for y1', 'ask for x2', 'ask for y2', 'Point1 is point with x1 and y1', 'Point2 is point with x2 and y2',
-  'distance is distance between Point1 and Point2', 'say "The distance between the points is: " distance', '```'].join('\n');
+  'distance is distance between Point1 and Point2', 'say "The distance between the points is: " distance', '',
+  'resources', '    lib/languages/def', '    lib/console', '    lib/math', '```'].join('\n');
 
 test('a model\'s answer to a request: each new word, to describe in its def, with its body to take; then the program', () => {
   const read = lib.requestFromReply(answer);
@@ -50,19 +51,18 @@ test('the model asked is the one named, else the first Copilot lists', () => {
   const models = [{ id: 'gpt-4o-mini', family: 'gpt-4o-mini', name: 'GPT-4o mini' }, { id: 'claude-x', family: 'claude', name: 'Claude' }];
   assert.deepEqual(lib.modelsInOrder(models).map(m => m.id), ['gpt-4o-mini', 'claude-x']);
   assert.deepEqual(lib.modelsInOrder(models, 'Claude').map(m => m.id), ['claude-x', 'gpt-4o-mini']);
-  assert.deepEqual(lib.requestsOf('x\n\nRequest: say hi\n\n```def\nuse lib/console\nsay "hi"\n```\n'), [{ request: 'say hi', program: 'use lib/console\nsay "hi"\n' }]);
+  assert.deepEqual(lib.requestsOf('x\n\nRequest: say hi\n\n```def\nsay "hi"\n\nresources\n    lib/console\n```\n'), [{ request: 'say hi', program: 'say "hi"\n\nresources\n    lib/console\n' }]);
 });
 
 test('in a def\'s body, a new word it needs goes over the def', () => {
   const steps = lib.requestSteps(lib.requestFromReply('```def\nGives N doubled.\n---\ndef twice N\n    N * 2\n\ntwice WEIGHT\n```'), 'the body of def heavy WEIGHT', true);
-  const text = 'use lib/languages/def\n\ndef heavy WEIGHT\n    twice the weight\n    ---\n\nsay heavy 2\n';
-  const made = lib.withSteps(text, 3, 5, lib.asChecked(steps), '    ');
-  assert.equal(made.text, 'use lib/languages/def\n\nGives N doubled.\n----------------\ndef twice N\n    N * 2\n\ndef heavy WEIGHT\n    twice WEIGHT\n\nsay heavy 2\n');
+  const text = 'def heavy WEIGHT\n    twice the weight\n    ---\n\nsay heavy 2\n\nresources\n    lib/languages/def\n';
+  const made = lib.withSteps(text, 1, 3, lib.asChecked(steps), '    ');
+  assert.equal(made.text, 'Gives N doubled.\n----------------\ndef twice N\n    N * 2\n\ndef heavy WEIGHT\n    twice WEIGHT\n\nsay heavy 2\n\nresources\n    lib/languages/def\n');
 });
 // what GPT-4o mini answered later: comments written with `#`, words of other languages, and the compiler's
 // advice for names taken as words to set
 const later = ['```def', 'Calculates the distance between two points.', '===========================================', '',
-  'use lib/languages/def', 'use lib/console', 'use lib/math', '',
   '# sqrt', '# sqrt is the square root of', '# Example: sqrt of 25', '#          → 5.0', '# ---------------------------------',
   'set sqrt is the square root of', '',
   '# Gives', '# Gives is a phrase for describing output.', '# Example: Gives the result', '#          → result', '# ---------------------------------',
@@ -72,14 +72,15 @@ const later = ['```def', 'Calculates the distance between two points.', '=======
   '# distance between two points', '# ---------------------------------',
   'def distance between point1 and point2', '    sqrt((point2.x - point1.x) squared + (point2.y - point1.y) squared)', '',
   'ask for X1', 'ask for Y1', 'ask for X2', 'ask for Y2', 'point1 is point with X1 and Y1', 'point2 is point with X2 and Y2',
-  'distance is distance between point1 and point2', 'say "The distance between the points is " distance', '```'].join('\n');
+  'distance is distance between point1 and point2', 'say "The distance between the points is " distance', '',
+  'resources', '    lib/languages/def', '    lib/console', '    lib/math', '```'].join('\n');
 
 // The plan panel of a.def, with REPLIES as what the model answers in turn: what was sent, posted and written
 async function asked(replies) {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-request-'));
   fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
   const file = path.join(app, 'a.def');
-  let text = `use lib/languages/def\nuse lib/console\n\n${request}\n${'-'.repeat(request.length)}\n`;
+  let text = `${request}\n${'-'.repeat(request.length)}\n\nresources\n    lib/languages/def\n    lib/console\n`;
   fs.writeFileSync(file, text);
   const lines = () => text.split('\n');
   const uri = { fsPath: file, toString: () => file, scheme: 'file' };
@@ -138,7 +139,7 @@ async function asked(replies) {
   Module.prototype.require = original;
   extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
 
-  await commands['def-phrase.writeFromPlan']({ uri: file, from: 3, to: 5, copilot: true });
+  await commands['def-phrase.writeFromPlan']({ uri: file, from: 0, to: 2, copilot: true });
   await receive({ suggest: request });
   return { sent, posted, logged, file, receive, text: () => text, write: made => { text = made; } };
 }
@@ -161,10 +162,11 @@ test('Write this plan with Copilot: one answer, after the language page; the com
   const taken = steps.map((s, i) => (i === 0 ? { ...s, text: s.whole } : s));
   await receive({ insert: taken, comments: false });
   const text = written();
-  assert.equal(text, ['use lib/languages/def', 'use lib/console', 'use lib/math', 'use lib/forms', 'use lib/joined', '',
+  assert.equal(text, [
     ...steps[0].whole.split('\n'), '',
     'def distance from X1 Y1 to X2 Y2', '    describe how you want to work out the distance from X1 Y1 to X2 Y2', '    ------------------------------------------------------------------', '',
-    'ask for x1', 'ask for y1', 'ask for x2', 'ask for y2', 'distance is distance from x1 y1 to x2 y2', 'say "The distance is: " distance', ''].join('\n'));
+    'ask for x1', 'ask for y1', 'ask for x2', 'ask for y2', 'distance is distance from x1 y1 to x2 y2', 'say "The distance is: " distance', '',
+    'resources', '    lib/languages/def', '    lib/console', '    lib/math', '    lib/forms', '    lib/joined', ''].join('\n'));
   fs.writeFileSync(file, text);
   assert.throws(() => execFileSync(compiler, ['problems', file], { stdio: 'pipe' }), error => /has only a comment under it/.test(`${error.stdout}${error.stderr}`), 'until its body is described, the compiler says so');
   fs.writeFileSync(file, text.replace(/ {4}describe how.*\n {4}-+\n/, '    square root of ((X2 - X1) squared + (Y2 - Y1) squared)\n'));
@@ -198,7 +200,7 @@ test('a new word whose places are in small letters is written with them in capit
 
 // The program the steps write in a.def, as checked: the words with the bodies the model wrote
 function program(steps) {
-  return lib.withSteps(`use lib/languages/def\nuse lib/console\n\n${request}\n${'-'.repeat(request.length)}\n`, 3, 5, lib.asChecked(steps), '').text;
+  return lib.withSteps(`${request}\n${'-'.repeat(request.length)}\n\nresources\n    lib/languages/def\n    lib/console\n`, 0, 2, lib.asChecked(steps), '').text;
 }
 
 for (const [name, reply] of [['first', first], ['later', later]]) {
@@ -270,35 +272,35 @@ async function wordMade(text, line, reply, part = {}) {
 }
 
 test('Make a new word for this line: what Copilot writes goes into the file at once, a part that does not read as a comment of its own words', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
-  const start = 'use lib/languages/def\nuse lib/console\n\nsay the area of 3 by 4\n';
+  const start = 'say the area of 3 by 4\n\nresources\n    lib/languages/def\n    lib/console\n';
   const good = '```def\nThe area of W by H.\nExample: area of 3 by 4\n         → 12\n-----------------------\ndef area of W by H\n    W * H\n\nsay area of 3 by 4\n```';
-  const made = await wordMade(start, 3, good);
+  const made = await wordMade(start, 0, good);
   assert.match(made.text, /def area of W by H\n    W \* H\n/, 'the word, over the program');
   assert.match(made.text, /\nsay area of 3 by 4\n/, 'the line in place of the one that did not read');
   assert.match(made.said[0], /wrote `def area of W by H` for the line, and the compiler reads it/);
   const changed = made.edits[0].changes;
-  assert.ok(changed.every(c => c.range.start.line > 0), 'only what changed is edited: not the whole file');
-  assert.ok(!changed.some(c => /use lib\/languages\/def|use lib\/console/.test(c.text)), 'the lines kept are not written again');
-  assert.match(made.text, /\nuse lib\/math\n/, 'the `use` line the compiler names is added, not the def left out');
+  assert.ok(!changed.some(c => /resources/.test(c.text)), 'only what changed is edited: not the whole file');
+  assert.ok(!changed.some(c => /lib\/languages\/def|lib\/console/.test(c.text)), 'the lines kept are not written again');
+  assert.match(made.text, /\n    lib\/math\n/, 'the resource the compiler names is added, not the def left out');
   fs.writeFileSync(made.file, made.text);
   execFileSync(compiler, ['problems', made.file], { stdio: 'pipe' }); // it reads
 
   const small = '```def\nThe area of W by H.\n-------------------\ndef area of w by h\n    w * h\n\nsay area of 3 by 4\n```';
-  const capitals = await wordMade(start, 3, small);
+  const capitals = await wordMade(start, 0, small);
   assert.match(capitals.text, /\ndef area of W by H\n    W \* H\n/, 'its places in small letters: written in capitals, as the compiler says');
   assert.match(capitals.said[0], /the compiler reads it/);
 
   const wrong = '```def\nThe area of W by H.\n-------------------\ndef area of W by H\n    W blended with H\n\nsay area of 3 by 4\n```';
-  const left = await wordMade(start, 3, wrong);
-  assert.match(left.text, /\n\nThe area of W by H\.\ndef area of W by H\n    W blended with H\n-+\n/, 'the def that does not read, a comment of its own words');
+  const left = await wordMade(start, 0, wrong);
+  assert.match(left.text, /^The area of W by H\.\ndef area of W by H\n    W blended with H\n-+\n/, 'the def that does not read, a comment of its own words');
   assert.match(left.said[0], /left as a comment of its own words/);
   assert.doesNotMatch(left.said.join('\n'), /does not read$/, 'no dialog to dismiss');
 });
 
 test('Make a new word keeps the other ways to say it stacked over one body', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
-  const start = 'use lib/languages/def\nuse lib/console\n\nsay area of 3 by 4\n';
+  const start = 'say area of 3 by 4\n\nresources\n    lib/languages/def\n    lib/console\n';
   const reply = '```def\nThe area of W by H.\nExample: area of 3 by 4\n         → 12\n-----------------------\ndef area of W by H\ndef the area of W and H\n    W * H\n\nsay area of 3 by 4\n```';
-  const made = await wordMade(start, 3, reply);
+  const made = await wordMade(start, 0, reply);
   assert.match(made.text, /def area of W by H\ndef the area of W and H\n    W \* H\n/, 'both ways over one body');
   assert.match(made.said[0], /wrote `def area of W by H` for the line, and the compiler reads it/);
   fs.writeFileSync(made.file, made.text);
@@ -309,19 +311,19 @@ test('Make a new word keeps the other ways to say it stacked over one body', { s
 
 test('Make a word for the selection: you say how the part is written and the word\'s line; Copilot writes its body; the rest of the line stays', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
   const body = '    square root of ((POINT1 x - POINT2 x) squared + (POINT1 y - POINT2 y) squared)';
-  const start = ['use lib/languages/def', 'use lib/console', 'use lib/math', '',
+  const start = [
     'def distance between POINT1 and POINT2', body, '-'.repeat(body.length), '',
-    'ask for x1', '----------', ''].join('\n');
+    'ask for x1', '----------', '', 'resources', '    lib/languages/def', '    lib/console', '    lib/math', ''].join('\n');
   const at = body.indexOf('POINT1 x'), part = { start: at, end: at + 'POINT1 x'.length, typed: ['x of POINT1'] };
-  const reply = '```def\nuse lib/tables\nThe x of the point POINT1.\n--------------------------\ndef x of POINT1\n    POINT1["x"]\n```';
-  const made = await wordMade(start, 5, reply, { ...part, typed: ['x of POINT1'] });
+  const reply = '```def\nThe x of the point POINT1.\n--------------------------\ndef x of POINT1\n    POINT1["x"]\n\nresources\n    lib/tables\n```';
+  const made = await wordMade(start, 1, reply, { ...part, typed: ['x of POINT1'] });
   assert.deepEqual(made.asked, ['POINT1 x', 'def x of POINT1'], 'asked first: the part, then the word\'s line it makes of what you wrote');
   const request = made.sent[0].at(-1).user;
   assert.match(request, /`def x of POINT1`: `x of POINT1` is written for `POINT1 x`/, 'Copilot is told the selection and what you wrote');
   assert.match(request, /naturally said another way/, 'Copilot is asked for real synonyms');
   assert.doesNotMatch(request, /square root|distance|ask for/, 'not the line, nor the file');
-  assert.match(made.text, /\nuse lib\/tables\n/, 'its `use` line');
-  assert.match(made.text, /\nThe x of the point POINT1\.\n-+\ndef x of POINT1\n    POINT1\["x"\]\n/, 'the word, with its comment');
+  assert.match(made.text, /\n    lib\/tables\n/, 'its resource');
+  assert.match(made.text, /^The x of the point POINT1\.\n-+\ndef x of POINT1\n    POINT1\["x"\]\n/, 'the word, with its comment');
   assert.ok(made.text.includes('\n    square root of ((x of POINT1 - POINT2 x) squared + (POINT1 y - POINT2 y) squared)\n'), 'only the part is written, as you said; the rest of the line, a comment, stays');
   assert.match(made.said[0], /wrote `def x of POINT1` for `POINT1 x`, and the compiler reads the word/);
   fs.writeFileSync(made.file, made.text);
@@ -330,20 +332,20 @@ test('Make a word for the selection: you say how the part is written and the wor
 
   // a model that writes a word line of its own, and its comment in the body: the line is yours, its body taken
   const crazy = '```def\ndef POINT1_X distance from POINT1 to POINT2\n    POINT1["x"]\n```';
-  const kept = await wordMade(start, 5, crazy, { ...part, typed: ['x of POINT1'] });
-  assert.match(kept.text, /\ndef x of POINT1\n    POINT1\["x"\]\n/, 'the line you said, with the body it wrote');
+  const kept = await wordMade(start, 1, crazy, { ...part, typed: ['x of POINT1'] });
+  assert.match(kept.text, /^def x of POINT1\n    POINT1\["x"\]\n/, 'the line you said, with the body it wrote');
   assert.doesNotMatch(kept.text, /POINT1_X/);
 
   // the whole file again, with the word in it: the same
-  const whole = '```def\n' + start.replace('use lib/math\n', 'use lib/math\nuse lib/tables\n').replace('\ndef distance', '\nThe x of the point POINT1.\n--------------------------\ndef x of POINT1\n    POINT1["x"]\n\ndef distance') + '```';
-  const again = await wordMade(start, 5, whole, { ...part, typed: ['x of POINT1'] });
+  const whole = '```def\n' + start.replace('    lib/math\n', '    lib/math\n    lib/tables\n').replace('def distance', 'The x of the point POINT1.\n--------------------------\ndef x of POINT1\n    POINT1["x"]\n\ndef distance') + '```';
+  const again = await wordMade(start, 1, whole, { ...part, typed: ['x of POINT1'] });
   assert.equal(again.text, made.text, 'the same as from the word alone');
   assert.ok(again.edits[0].changes.every(c => !/ask for x1|def distance between/.test(c.text)), 'the lines kept are not written again');
 
   // a file with Windows line ends keeps them; nothing typed, nothing asked of Copilot
-  const crlf = await wordMade(start.replace(/\n/g, '\r\n'), 5, reply, { ...part, typed: ['x of POINT1'] });
+  const crlf = await wordMade(start.replace(/\n/g, '\r\n'), 1, reply, { ...part, typed: ['x of POINT1'] });
   assert.equal(crlf.text, made.text.replace(/\n/g, '\r\n'));
-  const none = await wordMade(start, 5, reply, { ...part, typed: [''] });
+  const none = await wordMade(start, 1, reply, { ...part, typed: [''] });
   assert.equal(none.text, start);
 });
 
@@ -362,8 +364,8 @@ test('the phrase of a new word, from the part as you write it with the word: its
 });
 
 test('a whole file as the answer for a line: only the new word and the lines new to the file', () => {
-  const known = ['use lib/console', '', 'say area of 3 by 4', 'say 5'];
-  const word = lib.wordFromReply('```def\nuse lib/console\nuse lib/math\n\nThe area.\n---\ndef area of W by H\n    W * H\n\nsay area of 3 by 4\nsay 5\nsay 6\n```', known);
+  const known = ['say area of 3 by 4', 'say 5', '', 'resources', '    lib/console'];
+  const word = lib.wordFromReply('```def\nThe area.\n---\ndef area of W by H\n    W * H\n\nsay area of 3 by 4\nsay 5\nsay 6\n\nresources\n    lib/console\n    lib/math\n```', known);
   assert.deepEqual(word.lines, ['say 6']);
   assert.equal(lib.wordFromReply('```def\ndef old one\n    1\n\ndef new one\n    2\n\nsay new one\n```', ['def old one', '    1']).def[0], 'def new one', 'the def the file has not');
 });

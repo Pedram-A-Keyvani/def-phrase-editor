@@ -7,7 +7,7 @@ description: Fixes a def-phrase program that does not compile, one problem at a 
 
     def-phrase problems --json FILE
 
-says the problems of FILE, each with its file, its line and what is wrong, and the `use` lines that would
+says the problems of FILE, each with its file, its line and what is wrong, and the resources that would
 fix it when there are any. Without `--json` it says them as `FILE LINE MESSAGE FIXES`, a tab between each.
 
 - Fix the first problem, then check again: a problem can come from one before it.
@@ -17,7 +17,7 @@ fix it when there are any. Without `--json` it says them as `FILE LINE MESSAGE F
   capitals because that is how the compiler tells it from the words of the phrase. Write each line
   as given, keeping its indentation.
 - Read the message: it says what is wrong and how it is written. Do what it says, the way it says.
-  A `use` line it names is added among the file's `use` lines.
+  A resource it names is added under the file's `resources`, at its end.
 - The language is as `def-phrase index --models FILE` says (KERNEL.md, then MODELS.md, then the
   phrases), not as another language is: do not add brackets around values, `=`, `#` comments,
   `.` for parts, or words no phrase has.

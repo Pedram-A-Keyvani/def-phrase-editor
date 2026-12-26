@@ -19,12 +19,12 @@ The compiler is `def-phrase`. When it is not on the PATH, it is where the VS Cod
 FILE is the .def file. It prints three pages, in this order:
 
 - `KERNEL.md`, beside the compiler: what every language of def-phrase shares. It covers its six
-  words (`use` and the entries), comments with `---` and `===` under them, a word's facts, and how a
+  words (`resources` and the entries), comments with `---` and `===` under them, a word's facts, and how a
   word is turned into C.
 - `MODELS.md`, of the language `def` in the library (`languages/def/MODELS.md`): how a program and a
   new word are written in it, how a line is grouped, where a comment goes, and the requests it
   answers, with what is written for each.
-- Every phrase of every library the app uses, each under the `use` line it needs.
+- Every phrase of every library the app uses, each under the resource it needs.
 
 Read all of it before writing a line: KERNEL.md is what the rest is built on. When `index` cannot
 run, read the two files themselves. Read them again only when the compiler or the app's library
@@ -41,7 +41,7 @@ the user. Write it down as steps, one sentence each.
     def-phrase find "WORDS" FILE
 
 It writes the line for WORDS as the phrases say it, and lists the phrases closest to them, each with
-what it does, an example and its `use` line. Take a listed phrase wherever one says the step. When a
+what it does, an example and its resource. Take a listed phrase wherever one says the step. When a
 line is written already, `find` with it says whether it reads as it is, and offers it as a formula
 (`√(a² + b²)`) when one says it.
 
@@ -62,7 +62,8 @@ the new-word skill rather than inventing a phrase or a word.
 
 ## 4. Write
 
-- The `use` lines first, `use lib/languages/def` first of them; then each new word; then the lines.
+- Each new word first; then the lines; then `resources`, at the end of the file, with what the file
+  uses indented under it, one name a line: `lib/languages/def` first.
 - A phrase is written as listed; a place in CAPITALS takes a value. Names are lower case.
 - Each value is of a kind (a whole number, a text, a list, a table, …), and each phrase lists the kinds
   it is given and gives: take the phrase whose kinds fit. A thing of several parts is one table.

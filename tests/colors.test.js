@@ -2,9 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const lib = require('../lib');
 
-const text = `use lib/kernel as self
-
-self["colors"] is a new table
+const text = `self["colors"] is a new table
 self["colors"]["green"] is "32"
 self["colors"]["white"] is "37"
 self["backgrounds"] is a new table
@@ -22,7 +20,10 @@ def TEXT shouted
 say "hi" in green
 say "hi" in white on blue
 say "hi" in orange
-say "green" shouted`;
+say "green" shouted
+
+resources
+    lib/kernel as self`;
 // the flag as a library declares it: its hook says its places are given as written
 const flags = lib.indexText('/nowhere/is-its-name.def', 'flag NAMES is its name\n    hook define WORD\n        add "NAMES" to WORD["is its name"]');
 const index = lib.indexText('/nowhere/a.def', text);

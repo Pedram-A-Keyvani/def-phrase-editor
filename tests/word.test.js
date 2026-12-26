@@ -7,15 +7,15 @@ const { execFileSync } = require('child_process');
 const lib = require('../lib');
 
 const reply = [
-  'Here is a word:', '```def', 'use lib/forms', 'use lib/math', 'use lib/comparison', '',
+  'Here is a word:', '```def',
   'The verdict on a BMI of WEIGHT over HEIGHT: "good" above 25, else "bad".', '---',
   'def the verdict of WEIGHT and HEIGHT', '    "good" if WEIGHT / HEIGHT > 25 otherwise "bad"', '',
-  'BMI is the verdict of weight and hight', '```',
+  'BMI is the verdict of weight and hight', '', 'resources', '    lib/forms', '    lib/math', '    lib/comparison', '```',
 ].join('\n');
 
 test('a model\'s new word is read as its uses, comment, def and the lines that use it', () => {
   assert.deepEqual(lib.wordFromReply(reply), {
-    uses: ['use lib/forms', 'use lib/math', 'use lib/comparison'],
+    uses: ['lib/forms', 'lib/math', 'lib/comparison'],
     comment: ['The verdict on a BMI of WEIGHT over HEIGHT: "good" above 25, else "bad".', '-'.repeat(72)],
     def: ['def the verdict of WEIGHT and HEIGHT', '    "good" if WEIGHT / HEIGHT > 25 otherwise "bad"'],
     lines: ['BMI is the verdict of weight and hight'],
@@ -25,13 +25,13 @@ test('a model\'s new word is read as its uses, comment, def and the lines that u
 });
 
 test('the word goes over the program, with its uses, and the line takes its place', () => {
-  const file = 'use lib/languages/def\nuse lib/console\n\nask for weight\nask for hight\nBMI is "good" if weight / hight is bigger than 25 otherwise is "bad"\nsay BMI\n';
-  const made = lib.withWord(file, 5, 6, lib.wordFromReply(reply));
+  const file = 'ask for weight\nask for hight\nBMI is "good" if weight / hight is bigger than 25 otherwise is "bad"\nsay BMI\n\nresources\n    lib/languages/def\n    lib/console\n';
+  const made = lib.withWord(file, 2, 3, lib.wordFromReply(reply));
   assert.equal(made.phrase, 'the verdict of WEIGHT and HEIGHT');
-  assert.deepEqual(made.text.split('\n'), ['use lib/languages/def', 'use lib/console', 'use lib/forms', 'use lib/math', 'use lib/comparison', '',
+  assert.deepEqual(made.text.split('\n'), [
     'The verdict on a BMI of WEIGHT over HEIGHT: "good" above 25, else "bad".', '-'.repeat(72),
     'def the verdict of WEIGHT and HEIGHT', '    "good" if WEIGHT / HEIGHT > 25 otherwise "bad"', '',
-    'ask for weight', 'ask for hight', 'BMI is the verdict of weight and hight', 'say BMI', '']);
+    'ask for weight', 'ask for hight', 'BMI is the verdict of weight and hight', 'say BMI', '', 'resources', '    lib/languages/def', '    lib/console', '    lib/forms', '    lib/math', '    lib/comparison', '']);
   const prompt = lib.wordPrompt({ written: 'BMI is "good" if x', problem: 'if is not set', file: 'a.def', text: 'say 1\n', line: 1, index: '' });
   assert.match(prompt, /A new word for what these lines say/);
   assert.match(prompt, /The compiler said of them: if is not set/);
@@ -46,13 +46,13 @@ const ready = fs.existsSync(compiler) && fs.existsSync(library);
 test('the word it makes reads and runs', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-word-'));
   fs.writeFileSync(path.join(app, 'package.txt'), `needs github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
-  const file = 'use lib/languages/def\nuse lib/console\n\nask for weight\nask for hight\nBMI is "good" if weight / hight is bigger than 25 otherwise is "bad"\nsay BMI\n';
-  fs.writeFileSync(path.join(app, 'a.def'), lib.withWord(file, 5, 6, lib.wordFromReply(reply)).text);
+  const file = 'ask for weight\nask for hight\nBMI is "good" if weight / hight is bigger than 25 otherwise is "bad"\nsay BMI\n\nresources\n    lib/languages/def\n    lib/console\n';
+  fs.writeFileSync(path.join(app, 'a.def'), lib.withWord(file, 2, 3, lib.wordFromReply(reply)).text);
   assert.match(execFileSync(compiler, ['run', path.join(app, 'a.def')], { input: '80\n2\n' }).toString(), /good/);
 });
 
 test('a comment the model writes with marks over it, or apart from it, is written as def-phrase writes one', () => {
-  const over = lib.wordFromReply('```def\nuse lib/console\n\n---\nAsks for the height, in meters.\n---\ndef the height in SI\n    ask for height\n\nheight is the height in SI\n```');
+  const over = lib.wordFromReply('```def\n---\nAsks for the height, in meters.\n---\ndef the height in SI\n    ask for height\n\nheight is the height in SI\n\nresources\n    lib/console\n```');
   assert.deepEqual(over.comment, ['Asks for the height, in meters.', '-'.repeat(31)]);
   const apart = lib.wordFromReply('```def\nAsks for the height, in meters.\n\n---\ndef the height in SI\n    ---\n    ask for height\n\nheight is the height in SI\n```');
   assert.deepEqual(apart.comment, ['Asks for the height, in meters.', '-'.repeat(31)]);
@@ -62,7 +62,7 @@ test('a comment the model writes with marks over it, or apart from it, is writte
 });
 
 test('a word may be said another way: stacked def lines share its body', () => {
-  const stacked = lib.wordFromReply('```def\nuse lib/console\n\nThe biggest number.\n---\ndef biggest of NUMBERS\ndef largest of NUMBERS\n    first of NUMBERS\n\nsay biggest of numbers\n```');
+  const stacked = lib.wordFromReply('```def\nThe biggest number.\n---\ndef biggest of NUMBERS\ndef largest of NUMBERS\n    first of NUMBERS\n\nsay biggest of numbers\n\nresources\n    lib/console\n```');
   assert.deepEqual(stacked.def, ['def biggest of NUMBERS', 'def largest of NUMBERS', '    first of NUMBERS']);
   assert.deepEqual(stacked.lines, ['say biggest of numbers']);
   const prompt = lib.wordPrompt({ written: 'say biggest of numbers', problem: '', file: 'a.def', text: 'say 1\n', line: 1, index: '' });

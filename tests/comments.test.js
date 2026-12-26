@@ -5,7 +5,7 @@ const lib = require('../lib');
 const L = '-', F = '=';
 
 test('a comment is the lines just over --- or ===, back to an empty line or a line less indented', () => {
-  const lines = ['What the file is.', F.repeat(3), '', 'use lib/console', '', 'Two times N.', 'Example: twice 3', '         → 6', L.repeat(3),
+  const lines = ['What the file is.', F.repeat(3), '', 'say 0', '', 'Two times N.', 'Example: twice 3', '         → 6', L.repeat(3),
     'def twice N', '    N * 2', '', '    a note in the body', '    ' + L.repeat(3), '    N', 'say 1', 'a line right under code', L.repeat(3)];
   const comments = lib.commentsOf(lines);
   assert.deepEqual([...comments.keys()].sort((a, b) => a - b), [0, 1, 5, 6, 7, 8, 12, 13, 14, 15, 16, 17], 'the lines of code over the last comment join it');
@@ -27,10 +27,10 @@ test('Ctrl+/ puts --- under the lines, with an empty line over them when one wou
 });
 
 test('formatting leaves a comment as it is written, with its marks as wide as its widest line', () => {
-  const text = ['use lib/console', '', 'Says  it,   twice.', L.repeat(3), 'def   shout   X', '    say  X', ''].join('\n');
+  const text = ['say 0', '', 'Says  it,   twice.', L.repeat(3), 'def   shout   X', '    say  X', ''].join('\n');
   assert.match(lib.formatText(text), new RegExp(`Says {2}it, {3}twice\\.\\n${L.repeat(18)}\\n`));
-  const file = ['What the file is,', 'in two lines.', F.repeat(40), '', 'use lib/console', '', 'say 1', '', '    a note under it', '    ' + L.repeat(3), '    deeper still', '', 'ok', L, ''].join('\n');
-  assert.deepEqual(lib.formatText(file).split('\n'), ['What the file is,', 'in two lines.', F.repeat(17), '', 'use lib/console', '', 'say 1', '',
+  const file = ['What the file is,', 'in two lines.', F.repeat(40), '', 'say 0', '', 'say 1', '', '    a note under it', '    ' + L.repeat(3), '    deeper still', '', 'ok', L, ''].join('\n');
+  assert.deepEqual(lib.formatText(file).split('\n'), ['What the file is,', 'in two lines.', F.repeat(17), '', 'say 0', '', 'say 1', '',
     '    a note under it', '    ' + L.repeat(15), '    deeper still', '', 'ok', L, ''], 'too long or too short, the marks fit; a line of fewer than three marks is no comment');
   assert.equal(lib.formatText(['é', L.repeat(9), ''].join('\n')), ['é', L.repeat(3), ''].join('\n'), 'three marks at least, a letter counted once');
 });

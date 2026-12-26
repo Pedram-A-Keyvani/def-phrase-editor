@@ -35,7 +35,7 @@ test('a C word opens C bodies under its given lines, and cshared opens C', () =>
 test('a def-phrase line opens no body in another language', () => {
   const def = new RegExp(grammar.repository.def.match);
   for (const line of ['def say TEXT', 'def[inside boxes] COUNT pairs', 'changes def NAME becomes its name',
-    'def a page about html', 'say html', 'shared port is 8000', 'use lib/math', '// html is a comment',
+    'def a page about html', 'say html', 'shared port is 8000', '    lib/math', '// html is a comment',
     'htmlish TEXT', 'language html', '    html TEXT']) assert.deepEqual(bodyOf(line), [], line);
   for (const line of ['def say TEXT', 'def[inside boxes] COUNT pairs', 'changes def NAME becomes its name'])
     assert.ok(def.test(line), line);

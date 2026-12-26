@@ -2,7 +2,7 @@
   "name": "def-phrase",
   "displayName": "def-phrase",
   "description": "The def-phrase language: edit .def programs and TOML configuration, with IntelliSense for library and settings files",
-  "version": "0.99.53",
+  "version": "0.99.54",
   "publisher": "def-phrase",
   "license": "MIT",
   "engines": {
@@ -373,17 +373,17 @@
         "def-phrase.planLens": {
           "type": "boolean",
           "default": true,
-          "description": "Show **Write this plan** over a plan written as a comment at the end of a file, and **Write from a plan…** in a file with only its `use` lines."
+          "description": "Show **Write this plan** over a plan written as a comment at the end of a file, and **Write from a plan\u2026** in a file with only its `resources`."
         },
         "def-phrase.copilotModel": {
           "type": "string",
           "default": "",
-          "description": "The GitHub Copilot model that writes def-phrase: its id, family or name (**def-phrase: Choose the Copilot model…** lists them). Empty: the first Copilot lists."
+          "description": "The GitHub Copilot model that writes def-phrase: its id, family or name (**def-phrase: Choose the Copilot model\u2026** lists them). Empty: the first Copilot lists."
         },
         "def-phrase.suggestLines": {
           "type": "boolean",
           "default": true,
-          "description": "While a line is typed, list it as the phrases would write it (`def-phrase find`), with the `use` lines it needs. Runs the compiler, so only in a trusted workspace."
+          "description": "While a line is typed, list it as the phrases would write it (`def-phrase find`), with the resources it needs. Runs the compiler, so only in a trusted workspace."
         },
         "def-phrase.suggestByMeaning": {
           "type": "boolean",
@@ -404,7 +404,7 @@
           "type": "string",
           "default": "#88A9D8",
           "format": "color-hex",
-          "description": "Color of def, use and other words that start or shape a line, in dark themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of def, resources and other words that start or shape a line, in dark themes, as #rrggbb. Clear it to use the default."
         },
         "def-phrase.colors.dark.word": {
           "type": "string",
@@ -470,7 +470,7 @@
           "type": "string",
           "default": "#2E5A9C",
           "format": "color-hex",
-          "description": "Color of def, use and other words that start or shape a line, in light themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of def, resources and other words that start or shape a line, in light themes, as #rrggbb. Clear it to use the default."
         },
         "def-phrase.colors.light.word": {
           "type": "string",
@@ -537,7 +537,7 @@
     "commands": [
       {
         "command": "def-phrase.makeWordForPart",
-        "title": "Make a word for the selection with Copilot…",
+        "title": "Make a word for the selection with Copilot\u2026",
         "category": "def-phrase"
       },
       {
@@ -547,7 +547,7 @@
       },
       {
         "command": "def-phrase.chooseModel",
-        "title": "Choose the Copilot model…",
+        "title": "Choose the Copilot model\u2026",
         "category": "def-phrase"
       },
       {
@@ -558,12 +558,12 @@
       },
       {
         "command": "def-phrase.newApp",
-        "title": "New app…",
+        "title": "New app\u2026",
         "category": "def-phrase"
       },
       {
         "command": "def-phrase.addPackage",
-        "title": "Add package…",
+        "title": "Add package\u2026",
         "category": "def-phrase"
       },
       {
@@ -573,12 +573,12 @@
       },
       {
         "command": "def-phrase.writeLine",
-        "title": "Write a line from words…",
+        "title": "Write a line from words\u2026",
         "category": "def-phrase"
       },
       {
         "command": "def-phrase.writeFromPlan",
-        "title": "Write from a plan…",
+        "title": "Write from a plan\u2026",
         "category": "def-phrase"
       },
       {
@@ -588,7 +588,7 @@
       },
       {
         "command": "def-phrase.pickColors",
-        "title": "Pick colors…",
+        "title": "Pick colors\u2026",
         "category": "def-phrase"
       },
       {
@@ -619,7 +619,7 @@
           {
             "id": "app",
             "title": "Make an app",
-            "description": "A folder with a package.txt and a program.\n[New app…](command:def-phrase.newApp)",
+            "description": "A folder with a package.txt and a program.\n[New app\u2026](command:def-phrase.newApp)",
             "media": {
               "markdown": "walkthrough/app.md"
             },
@@ -630,7 +630,7 @@
           {
             "id": "plan",
             "title": "Write it from a plan",
-            "description": "Say what it does, a step to a line, with --- under it (a comment). **Write this plan** over it, or Ctrl+Space in them, writes the lines.\n[Write from a plan…](command:def-phrase.writeFromPlan)",
+            "description": "Say what it does, a step to a line, with --- under it (a comment). **Write this plan** over it, or Ctrl+Space in them, writes the lines.\n[Write from a plan\u2026](command:def-phrase.writeFromPlan)",
             "media": {
               "markdown": "walkthrough/plan.md"
             },

@@ -15,7 +15,7 @@ const places = refs => refs.map(r => `${path.basename(r.file)}:${r.line + 1}:${r
 
 test('a def: its definition and every use of its fixed words', () => {
   const indexes = indexFiles([
-    ['main.def', ['use def/running', 'start the website with the settings in "settings.toml"'].join('\n')],
+    ['main.def', ['start the website with the settings in "settings.toml"', '', 'resources', '    def/running'].join('\n')],
     ['def/running.def', [
       'def start the website with the settings in A0',
       '    say A0',
@@ -25,7 +25,7 @@ test('a def: its definition and every use of its fixed words', () => {
     ].join('\n')],
   ]);
   const def = indexes[1].defs.find(d => d.pattern === 'start the website with the settings in A0');
-  assert.deepEqual(places(lib.referencesForPhrase(def, indexes)), ['running.def:1:4', 'main.def:2:0']);
+  assert.deepEqual(places(lib.referencesForPhrase(def, indexes)), ['running.def:1:4', 'main.def:1:0']);
   // the range is the phrase, not its argument
   const ref = lib.referencesForPhrase(def, indexes).find(r => r.file === 'main.def');
   assert.equal('start the website with the settings in "settings.toml"'.slice(ref.start, ref.end),
@@ -174,7 +174,7 @@ test('the hooks of def-phrase-lib with a NAME are def-phrase', { skip: !fs.exist
   assert.ok(checked > 15, `only ${checked} lines checked`);
 });
 
-test('`use` finds the libraries of the packages an app lists', () => {
+test('a resource finds the libraries of the packages an app lists', () => {
   const top = fs.mkdtempSync(path.join(require('os').tmpdir(), 'pkg-'));
   const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
     for (const file of ['math.def', 'flags/for.def', 'flags/level.def']) write(path.join(top, 'lib', file), '');
@@ -234,9 +234,9 @@ test('a literal word in capitals is part of the phrase', () => {
   assert.equal(lib.findDefinitions('say x as banana', 6, indexes).length, 0);
 });
 
-test('`use kernel as NAME` leads to the kernel library', () => {
+test('the resource `kernel as NAME` leads to the kernel library', () => {
     const file = path.join(__dirname, 'x.def');
-    const index = lib.indexText(file, 'use kernel as self\n', lib.languageNames([]));
+    const index = lib.indexText(file, 'resources\n    kernel as self\n', lib.languageNames([]));
     assert.deepEqual(index.sequence[0], ['import', 'kernel']);
 });
 
@@ -294,7 +294,7 @@ test('every word of a statement on a line, but none in a text', () => {
 });
 test('a `from` of a phrase is no statement: its FILES are file names, and those the file uses', () => {
   const index = lib.indexText('/x/statements/from.def', 'statement from FILES\n    hook line LINE\n\nstatement ( PART from FILES )\n    hook line LINE\n');
-  const files = lib.filesNamed('use lib/math\nuse lib/vectors\nuse shapes from parts/shapes\n', '/app/lib-conflict.def');
+  const files = lib.filesNamed('resources\n    lib/math\n    lib/vectors\n    shapes from parts/shapes\n', '/app/lib-conflict.def');
   assert.deepStrictEqual([...files].sort(), ['lib-conflict', 'lib/math', 'lib/vectors', 'parts/shapes']);
   const words = (text, named) => lib.statementWordsIn(text, index.entries, named).map(w => `${w.start}-${w.end}`);
   assert.deepStrictEqual(words('for each place in (numbers from 1 to (count of books))'), []);
