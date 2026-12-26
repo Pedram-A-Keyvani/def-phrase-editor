@@ -115,9 +115,22 @@ function numbered(pattern, literal = []) {
   }).join(' ');
 }
 
+// The words of a question about the line before it, or null: `it did not work` of `machine[later STEP]
+// STEP it did not work`, whose one place is worked out later, comes first and is that line, and which
+// gives a truth. It is a line of its own, with a `?`.
+function asksBefore(lines, header, pattern, argumentName, flags) {
+  const words = pattern.split(/\s+/), argument = new RegExp('^' + escapeRegex(argumentName) + '\\d+$');
+  if (!flags.has('machine') || !flags.has('later') || words.length < 2 || words.filter(word => argument.test(word)).length !== 1 || !argument.test(words[0])) return null;
+  for (let n = header + 1; n < lines.length; n++) {
+    if (!lines[n].trim()) break;
+    if (/^\s+given\b/.test(lines[n])) return /\bgives\s+bool\s*$/.test(lines[n]) ? words.slice(1).join(' ') : null;
+  }
+  return null;
+}
+
 // A pattern as a regular expression: its words in capitals (A0, A1, ...) take anything. Fixed words become
 // named groups k0, k1, ... so we know where each one matched.
-function readableToRegex(text, argumentName) {
+function readableToRegex(text, argumentName, wholeLine = false) {
   const argument = new RegExp('^' + escapeRegex(argumentName) + '\\d+$');
   const tokens = []; // [isSymbol, regex, isArgument]
   let keywords = 0;
@@ -148,6 +161,7 @@ function readableToRegex(text, argumentName) {
   if (!source || tokens.every(([, part, , kind]) => part === '[\\s\\S]+' || kind === 'text')) return null;
   const isArgument = token => token[2];
   const edges = { leadingArgument: isArgument(tokens[0]), trailingArgument: isArgument(tokens[tokens.length - 1]) };
+  if (wholeLine) source = '^\\s*' + source + '(?=\\s*\\??\\s*$)';
   // no fixed words at all (like the number-words def): the whole match counts, as whole words only,
   // so `ten` isn't found inside `written`
   return keywords ? { source, keywords, ...edges }
@@ -307,8 +321,10 @@ function indexText(file, text, languages = languageNames([text])) {
         : [rest];
       const texts = made.map(text => ({ readable: text.trim(), pattern: numbered(text, parsed.literal).trim() }));
       for (const t of texts) {
-        const pattern = compile(readableToRegex(t.pattern, argumentName));
-        if (pattern) defs.push({ file, line: number, text: line.trim(), pattern: t.pattern, readable: t.readable, argumentName, group, flags, language, ...pattern });
+        const before = asksBefore(lines, number, t.pattern, argumentName, flags);
+        if (before) t.pattern = before, t.readable = before + '?';
+        const pattern = compile(readableToRegex(t.pattern, argumentName, !!before));
+        if (pattern) defs.push({ file, line: number, text: line.trim(), pattern: t.pattern, readable: t.readable, argumentName, group, flags, language, ...(before && { asksBefore: true }), ...pattern });
       }
       return;
     }
@@ -1394,6 +1410,7 @@ function patternParts(pattern, argumentName = 'A') {
 // The snippet for a def: { label, insert, filter, leading } — `leading` when it starts
 // with an argument (`A0 is A1`): then only the rest is inserted, after what is typed.
 function defSnippet(def) {
+  if (def.asksBefore) return { label: def.readable, insert: snippetText(def.readable) + '\n    ${0}', filter: def.readable, leading: false };
   const parts = patternParts(def.pattern, def.argumentName);
   const leading = parts.length > 0 && parts[0].argument !== undefined;
   const rest = leading ? parts.slice(1) : parts;
@@ -1499,6 +1516,7 @@ function completionsAt(index, n, column, indexes) {
       if (def.keywords === 0) continue;
       const snippet = defSnippet(def);
       if (!snippet.filter || seen.has(snippet.label)) continue;
+      if (def.asksBefore && !def.readable.startsWith(text)) continue; // a line of its own
       // `A0 is A1`: only after something is typed
       if (snippet.leading && (words.length < 2 || !text.slice(0, text.lastIndexOf(words[words.length - 1])).trim())) continue;
       seen.add(snippet.label);
