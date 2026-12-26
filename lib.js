@@ -100,7 +100,7 @@ const MATH_MARKS = /([√∛²³×÷≤≥≠])/gu;
 const spacedMarks = text => text.replace(MATH_MARKS, ' $1 ').replace(/\s+/g, ' ').trim();
 
 function numbered(pattern, literal = []) {
-  const plain = spacedMarks(pattern);
+  const plain = spacedMarks(pattern).replace(/\.$/, ' .'); // `RULE when QUESTION.`: its full stop is a word of its own
   const words = plain.split(/\s+/);
   // `"TEXT"` is an argument that takes a written text only
   const bare = word => word.replace(/^"(.*)"$/, '$1');
@@ -128,6 +128,22 @@ function asksBefore(lines, header, pattern, argumentName, flags) {
   return null;
 }
 
+// How a line says a phrase of lib/forms that it does not write as its def does: `STEP until QUESTION BODY`, whose
+// STEP is the line before, is `until it QUESTION`, and `MADE of each ITEM in ITEMS` is `MADE each ITEM in ITEMS`.
+function asWritten(pattern, flags) {
+  if (!flags.has('machine') || !flags.has('later')) return pattern;
+  if (flags.has('indented')) return pattern.replace(/^\S+ until (?=\S+$)/, 'until it ');
+  return pattern.replace(/^(\S+) of each /, '$1 each ');
+}
+
+// `a size has width and height` (lib/things): the phrases the line makes, or null.
+function phrasesOfThing(line) {
+  const m = /^(an?) ([^\s"]+) has ((?:[\p{Ll}\d-]+ )*[\p{Ll}\d-]+)$/u.exec(line.trimEnd());
+  if (!m) return null;
+  const parts = m[3].split(' and ').map(part => part.replace(/^an? /, '')), place = name => name.replace(/[ -]/g, '').toUpperCase();
+  return [`${m[1]} ${m[2]} with ${parts.map(part => `${part} ${place(part)}`).join(' and ')}`, ...parts.map(part => `the ${part} of ${place(m[2])}`)];
+}
+
 // A pattern as a regular expression: its words in capitals (A0, A1, ...) take anything. Fixed words become
 // named groups k0, k1, ... so we know where each one matched.
 function readableToRegex(text, argumentName, wholeLine = false) {
@@ -142,6 +158,7 @@ function readableToRegex(text, argumentName, wholeLine = false) {
     const word = text.slice(pos, end);
     pos = end;
     if (argument.test(word)) tokens.push([false, '[\\s\\S]+', true]);
+    else if (word === '.' && end === text.length) tokens.push([true, '(?<k' + keywords++ + '>\\.)(?=\\s*$)', false]); // of a rule: it ends the line
     // "A0": a text stands there (strings are masked as \u0001)
     else if (word.length > 2 && word[0] === '"' && word[word.length - 1] === '"' && argument.test(word.slice(1, -1))) tokens.push([true, '\u0001+', true, 'text']);
     else {
@@ -310,7 +327,7 @@ function indexText(file, text, languages = languageNames([text])) {
     if ((m = ENTRY_LINE.exec(line))) { entries.push({ kind: m[1], name: m[2], file, line: number }); return; }
     if (parsed) {
       definitionLines.add(number);
-      const { language, flags, pattern: rest } = parsed;
+      const { language, flags } = parsed, rest = asWritten(parsed.pattern, flags);
       // a body in another language (C, HTML, ...): no def-phrase phrases or variables in it
       inBody = language !== 'def';
       if (group === null) { group = number; sequence.push(['def', group]); }
@@ -327,6 +344,15 @@ function indexText(file, text, languages = languageNames([text])) {
         if (pattern) defs.push({ file, line: number, text: line.trim(), pattern: t.pattern, readable: t.readable, argumentName, group, flags, language, ...(before && { asksBefore: true }), ...pattern });
       }
       return;
+    }
+    const thing = resources.names.some(({ name }) => /(^|\/)things$/.test(name)) && phrasesOfThing(line);
+    if (thing) {
+      definitionLines.add(number);
+      sequence.push(['def', number]);
+      for (const readable of thing) {
+        const pattern = numbered(readable), made = compile(readableToRegex(pattern, argumentName));
+        if (made) defs.push({ file, line: number, text: line.trim(), pattern, readable, argumentName, group: number, flags: new Set(), language: 'def', ...made });
+      }
     }
   });
   // how a statement or flag is written: the `words` line under it
@@ -390,7 +416,7 @@ function findDefinitions(line, column, indexes) {
 
 // Words that are the language's own syntax; they keep their keyword color.
 const SYNTAX_WORDS = new Set(['is', 'not', 'are', 'does', 'do', 'and', 'or', 'both', 'either', 'if', 'otherwise',
-  'repeat', 'times', 'while', 'for', 'each', 'in', 'when']);
+  'repeat', 'times', 'while', 'until', 'it', 'for', 'each', 'in', 'that', 'when']);
 const isSyntax = phrase => phrase.split(/\s+/).every(word => SYNTAX_WORDS.has(word) || !/[\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]/u.test(word));
 
 // Every def phrase on a line, as [start, end]: fixed words of one def that sit next
@@ -1417,7 +1443,7 @@ function defSnippet(def) {
   let stop = 0;
   const insert = rest.map(p => p.argument !== undefined ? '${' + (++stop) + ':' + p.argument + '}' : snippetText(p.text)).join('').trim();
   const filter = rest.filter(p => p.text).map(p => p.text.trim()).join(' ').trim();
-  return { label: def.pattern, insert, filter, leading };
+  return { label: def.pattern.replace(/ \.$/, '.'), insert: insert.replace(/ \.$/, '.'), filter, leading };
 }
 
 // The .def files and libraries `resources` can name from `file`: ['bmi', 'components/nav', 'lib/math', ...].

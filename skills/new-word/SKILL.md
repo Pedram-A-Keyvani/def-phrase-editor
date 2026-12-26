@@ -48,7 +48,10 @@ the same way; `def` and `machine` lines never share a body, and only the first l
 
 Indented four spaces, right under its line: no `---` under the `def` or its body, which would make
 them a comment. Its places are what it was given, and each is used; lower-case names are its own.
-The value of its last line is what it gives. It may use listed phrases, other new words, questions and
+The value of its last line is what it gives. A word that chooses is told as rules, `VALUE when QUESTION.` one
+under another and `otherwise VALUE.` last: the full stop ends the word there. A thing of several parts is said
+once, `a size has width and height`, not built by hand; a list of what is said of each is `the width of
+each size in sizes`, not a loop that fills one. It may use listed phrases, other new words, questions and
 loops. A formula may be written as in mathematics, as the page says (`√((X₂ - X₁)² + (Y₂ - Y₁)²)`).
 
 ## Check it

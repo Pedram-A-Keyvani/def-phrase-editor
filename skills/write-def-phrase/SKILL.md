@@ -67,6 +67,8 @@ the new-word skill rather than inventing a phrase or a word.
 - A phrase is written as listed; a place in CAPITALS takes a value. Names are lower case.
 - Each value is of a kind (a whole number, a text, a list, a table, …), and each phrase lists the kinds
   it is given and gives: take the phrase whose kinds fit. A thing of several parts is one table.
+- Tell it as a story: a line that is done again is `until it ...` under that line, never the same line written
+  twice; no counter, flag or empty list to fill where a phrase says it (`count goes up by 1`, `each ... in`).
 - A step no phrase says is a new word: use the new-word skill. A new word may give another natural way
   to say it as its own header line directly over the same body, with the same places in capitals.
 - A comment is plain lines with a line of `---` under them, and an empty line over it; there is no

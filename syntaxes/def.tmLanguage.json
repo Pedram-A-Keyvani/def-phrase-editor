@@ -856,6 +856,23 @@
           }
         },
         {
+          "match": "^(an?)\\s+(\\S+)\\s+(has)\\s+((?:[a-z\\d-]+\\s+)*[a-z\\d-]+)\\s*$",
+          "captures": {
+            "1": {
+              "name": "keyword.control.def"
+            },
+            "2": {
+              "name": "entity.name.function.def"
+            },
+            "3": {
+              "name": "keyword.control.def"
+            },
+            "4": {
+              "name": "entity.name.function.def"
+            }
+          }
+        },
+        {
           "match": "^([^\\s\"]+)\\s+(is\\s+always)(?=\\s+\\S)",
           "captures": {
             "1": {
@@ -895,7 +912,11 @@
         },
         {
           "name": "keyword.control.loop.def",
-          "match": "\\b(?:repeat|times|while|for\\s+each|in|if|otherwise|when)\\b"
+          "match": "\\b(?:repeat|times|while|until\\s+it|until|for\\s+each|each|in|if|otherwise|when)\\b"
+        },
+        {
+          "name": "keyword.control.finish.def",
+          "match": "\\.(?=\\s*$)"
         },
         {
           "name": "keyword.other.operator.def",

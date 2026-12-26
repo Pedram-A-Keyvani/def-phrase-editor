@@ -1,6 +1,6 @@
 # def-phrase for VS Code
 
-**Code like a story**, in VS Code: for `.def` programs and libraries. It works with the compiler,
+**Code like a story** ([why](https://github.com/Pedram-A-Keyvani/def-phrase/blob/main/MANIFESTO.md)), in VS Code: for `.def` programs and libraries. It works with the compiler,
 [def-phrase](https://github.com/Pedram-A-Keyvani/def-phrase).
 
 ## Install

@@ -151,8 +151,8 @@ test('Write this plan with Copilot: one answer, after the language page; the com
   assert.equal(note, '', 'it all reads');
   assert.match(sent[0][0].user, /^# The kernel\n[\s\S]*\n# Writing def-phrase\n[\s\S]*\n# Phrases\n/, 'the kernel\'s page, the language\'s and the phrases come first');
   const shown = lib.requestsOf(sent[0][0].user);
-  assert.equal(shown.length, 2, 'the page answers two requests');
-  assert.deepEqual(sent[0].slice(1, 5), [{ user: `# Write\n${shown[0].request}` }, { model: '```def\n' + shown[0].program + '```' }, { user: `# Write\n${shown[1].request}` }, { model: '```def\n' + shown[1].program + '```' }], 'asked and answered, before this request');
+  assert.equal(shown.length, 4, 'the page answers four requests');
+  assert.deepEqual(sent[0].slice(1, 9), shown.flatMap(one => [{ user: `# Write\n${one.request}` }, { model: '```def\n' + one.program + '```' }]), 'asked and answered, before this request');
   assert.match(sent[0].at(-1).user, /# Write\ntake two points from user[\s\S]*every line a phrase from the page\. Comments have no `#`\. A line no phrase says[^$]*No explanation\.$/, 'what an answer is, last');
   assert.deepEqual(steps.map(s => s.step), ['a new word: difference squared of A and B', 'a new word: distance from X1 Y1 to X2 Y2', 'the program']);
 
