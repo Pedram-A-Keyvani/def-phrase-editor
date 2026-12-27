@@ -63,13 +63,17 @@ or in VS Code: Extensions view → def-phrase → **Uninstall**.
 
 ## Before you start
 
-The extension needs the compiler. Install it as
-[its README](https://github.com/Pedram-A-Keyvani/def-phrase#install) says: one line to paste in a terminal. If it can't find
-`def-phrase`, it says so once at the start (**How to install it**, **I have it: choose the file…**,
-**Not now**, **Don't ask again**, which lasts until the next version). It never downloads
-anything. To use another compiler, set `def-phrase.compiler` to its full path.
+The extension needs the compiler, [def-phrase](https://github.com/Pedram-A-Keyvani/def-phrase). When it finds none, it says so
+once at the start: **Install def-phrase…**, **I have it: choose the file…**, **Not now**, or **Don't ask again**, which lasts
+until the next version.
 
-Quit and open VS Code again after that, so that it finds it on your PATH.
+**Install def-phrase…**, also in the Command Palette, shows [the line that installs it](https://github.com/Pedram-A-Keyvani/def-phrase#install) and
+what it does. It runs in a terminal only when you choose **Run it in a terminal**, and the extension uses def-phrase as soon as it is
+there. Choose it again for a newer version. Quit and open VS Code once after that, so that `def-phrase`, and Git if it was
+installed too, also work in its terminals.
+
+The extension looks for the compiler where `def-phrase.compiler` says; else beside the file's folder, for those who work on it;
+else on your PATH; else where the line puts it.
 
 ## With the compiler
 

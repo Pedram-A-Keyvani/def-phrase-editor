@@ -931,6 +931,7 @@ function watchProblems(context) {
     diagnostics.set(document.uri, [error]);
     if (here) fixesOf.set(keyOf(document.uri, line, message), problem.fixes); else fixesOf.delete(keyOf(document.uri, line, message));
   });
+  checkOpen = () => { for (const open of vscode.workspace.textDocuments) check(open); };
   const timers = new Map();
   const later = document => { // a saved file is checked once a moment after the save
     clearTimeout(timers.get(document.uri.toString()));
@@ -987,7 +988,7 @@ function watchProblems(context) {
       const document = vscode.workspace.textDocuments.find(d => d.uri.toString() === uri);
       const file = document ? document.uri.fsPath : folder;
       const compiler = compilerOf(file);
-      if (!compiler) return vscode.window.showErrorMessage(NO_COMPILER);
+      if (!compiler) return noCompiler();
       const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-phrase: installing the packages of ${pathNode.basename(folder)}` },
         () => run(compiler, ['install', folder], folder));
       if (done.error) {
@@ -995,7 +996,7 @@ function watchProblems(context) {
         return vscode.window.showErrorMessage(`def-phrase: install failed: ${(done.errors || String(done.error)).trim().split('\n').pop()}`);
       }
       listings.clear(); // what files see may have changed
-      for (const open of vscode.workspace.textDocuments) check(open);
+      checkOpen();
     })),
     vscode.workspace.onDidOpenTextDocument(later),
     vscode.workspace.onDidSaveTextDocument(later),
@@ -1015,7 +1016,7 @@ const pathNode = require('path');
 // command as its input.
 function terminal(name, cwd, file, ...commands) {
   const compiler = compilerOf(file);
-  if (!compiler) return vscode.window.showErrorMessage(NO_COMPILER);
+  if (!compiler) return noCompiler();
   for (const old of vscode.window.terminals) if (old.name === name) old.dispose();
   const made = vscode.window.createTerminal({ name, cwd });
   made.show();
@@ -1037,7 +1038,43 @@ function command(name, run) {
 // The compiler: the def-phrase.compiler setting, else the one built beside the file (def-phrase, for
 // working on it), else the one on the PATH.
 const compilerOf = file => lib.compilerFor(file || currentFile(), (vscode.workspace.getConfiguration('def-phrase').get('compiler') || '').trim());
-const NO_COMPILER = 'def-phrase: the def-phrase compiler was not found. Set `def-phrase.compiler` to it, or put it on your PATH.';
+const INSTALL_IT = 'Install def-phrase…';
+async function noCompiler() {
+  if (await vscode.window.showErrorMessage('def-phrase: the def-phrase compiler was not found. Install it, or set `def-phrase.compiler` to yours.', INSTALL_IT) === INSTALL_IT) await installCompiler();
+}
+
+// Installs the compiler with its own install line, in a terminal, once the user has seen the line and says so.
+// What is open is read with it as soon as it is there.
+let checkOpen = () => {}; // set by watchProblems
+async function installCompiler() {
+  const { line, shell, folder, does } = lib.INSTALL;
+  const go = 'Run it in a terminal', how = 'How to install it myself';
+  const choice = await vscode.window.showInformationMessage('Install def-phrase?', { modal: true, detail: `This line runs in a terminal, where you see what it does:\n\n${line}\n\n${does}\n\nIt goes in ${folder}. Run it again for a newer version.` }, go, how);
+  if (choice === how) return vscode.env.openExternal(vscode.Uri.parse('https://github.com/Pedram-A-Keyvani/def-phrase#install'));
+  if (choice !== go) return undefined;
+  const name = 'def-phrase: install', file = lib.installedCompiler();
+  const made = () => { try { return fsNode.statSync(file).ctimeMs; } catch { return 0; } };
+  const before = made();
+  for (const old of vscode.window.terminals) if (old.name === name) old.dispose();
+  const place = vscode.window.createTerminal({ name, cwd: require('os').homedir(), ...(shell ? { shellPath: shell } : {}) });
+  place.show();
+  place.sendText(line);
+  const until = Date.now() + 30 * 60000;
+  while (Date.now() < until && !place.exitStatus) { // closed: it was stopped, or it is done
+    await new Promise(done => setTimeout(done, 1000));
+    if (!made() || made() === before) continue;
+    const version = await new Promise(done => childProcess.execFile(file, ['--version'], { timeout: 20000 }, (error, output) => done(error ? null : output.trim())));
+    if (!version) continue; // still being written
+    listings.clear();
+    checkOpen();
+    const used = compilerOf(currentFile());
+    if (used !== file) return vscode.window.showWarningMessage(`${version} is installed, but the extension uses another one: ${used || 'what `def-phrase.compiler` says, which is not there'}.`);
+    const start = 'New app…';
+    if (await vscode.window.showInformationMessage(`${version} is installed, and the extension uses it.`, start) === start) await vscode.commands.executeCommand('def-phrase.newApp');
+    return undefined;
+  }
+  return undefined;
+}
 const currentFile = () => {
   const editor = vscode.window.activeTextEditor;
   return editor && editor.document.uri.scheme === 'file' ? editor.document.uri.fsPath : pathNode.join(require('os').homedir(), 'x.def');
@@ -1049,9 +1086,9 @@ async function needCompiler(context) {
   if (found) return;
   const version = context.extension.packageJSON.version;
   if (context.globalState.get('def-phrase.dontAskSetUp') === version) return;
-  const how = 'How to install it', choose = 'I have it: choose the file…', never = "Don't ask again";
-  const choice = await vscode.window.showInformationMessage('def-phrase: to run programs and read them the way the compiler does, the extension needs the def-phrase compiler.', how, choose, 'Not now', never);
-  if (choice === how) vscode.env.openExternal(vscode.Uri.parse('https://github.com/Pedram-A-Keyvani/def-phrase#install'));
+  const choose = 'I have it: choose the file…', never = "Don't ask again";
+  const choice = await vscode.window.showInformationMessage('def-phrase: to run programs and read them the way the compiler does, the extension needs the def-phrase compiler.', INSTALL_IT, choose, 'Not now', never);
+  if (choice === INSTALL_IT) await installCompiler();
   else if (choice === choose) {
     const picked = await vscode.window.showOpenDialog({ canSelectFiles: true, canSelectFolders: false, openLabel: 'This is def-phrase' });
     if (picked && picked.length) await vscode.workspace.getConfiguration('def-phrase').update('compiler', picked[0].fsPath, vscode.ConfigurationTarget.Global);
@@ -1129,18 +1166,14 @@ function registerCommands(context) {
     // a file of an app runs the app (its package.txt's start file); a library's file is not a program
     const folder = lib.appFolder(file);
     const target = lib.startOf(folder) ? folder : file;
-    if (!compilerOf(file)) {
-      const how = 'How to install it';
-      if (await vscode.window.showErrorMessage('def-phrase: the def-phrase compiler was not found, so the program cannot run. Set `def-phrase.compiler` to it, or put it on your PATH.', how) === how)
-        vscode.env.openExternal(vscode.Uri.parse('https://github.com/Pedram-A-Keyvani/def-phrase#install'));
-      return;
-    }
+    if (!compilerOf(file)) return noCompiler();
     // `def-phrase run` never fetches: packages the app needs and does not have yet are installed first
     const missing = lib.missingPackages(folder);
     const install = 'Install and run';
     if (missing.length && await vscode.window.showInformationMessage(`def-phrase: this app needs ${missing.join(', ')}, which is not installed yet.`, install, 'Not now') !== install) return;
     terminal('def-phrase: ' + pathNode.basename(target), folder, file, ...(missing.length ? [['install', folder]] : []), ['run', target]);
   })));
+  context.subscriptions.push(vscode.commands.registerCommand('def-phrase.installCompiler', command('install def-phrase', installCompiler)));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.checkForUpdates', logged('check for updates', () => checkForUpdates(context, true))));
 
   // an app's packages: the commands of the compiler, in a terminal where their answers show
@@ -1429,7 +1462,7 @@ async function writeLine(args) {
   if (!vscode.workspace.isTrusted) return vscode.window.showInformationMessage('def-phrase: writing a line runs the compiler, which needs a trusted workspace.');
   const file = document.uri.fsPath;
   const compiler = compilerOf(file);
-  if (!compiler) return vscode.window.showErrorMessage(NO_COMPILER);
+  if (!compiler) return noCompiler();
   // the lines to replace: the quick fix's, the selection's, else the cursor's (none when it is empty)
   let from, to;
   if (args && Number.isInteger(args.line)) from = args.line, to = args.line + 1;
@@ -1653,7 +1686,7 @@ async function makeWord(args) {
   if (!vscode.workspace.isTrusted) return vscode.window.showInformationMessage('def-phrase: making a word runs the compiler, which needs a trusted workspace.');
   const file = document.uri.fsPath, folder = pathNode.dirname(file);
   const compiler = compilerOf(file);
-  if (!compiler) return vscode.window.showErrorMessage(NO_COMPILER);
+  if (!compiler) return noCompiler();
   const models = await copilotModels();
   if (!models.length) return vscode.window.showInformationMessage('def-phrase: making a word needs GitHub Copilot, signed in. Without it, write what the line does as a comment and Ctrl+Space there: a step no phrase says gets a new word to define.');
   const name = models[0].name || 'Copilot';
@@ -2095,7 +2128,7 @@ async function writePlanBlock(args) {
   if (!vscode.workspace.isTrusted) return vscode.window.showInformationMessage('def-phrase: writing a plan runs the compiler, which needs a trusted workspace.');
   const file = document.uri.fsPath;
   const compiler = compilerOf(file);
-  if (!compiler) return vscode.window.showErrorMessage(NO_COMPILER);
+  if (!compiler) return noCompiler();
   const block = lib.planBlockAt(textOf(document).split('\n'), args.from);
   if (!block) return vscode.window.showInformationMessage('def-phrase: there is no plan here any more.');
   if (document.isDirty) await document.save();
@@ -2140,7 +2173,7 @@ async function writeFromPlan(args) {
   if (!vscode.workspace.isTrusted) return vscode.window.showInformationMessage('def-phrase: writing from a plan runs the compiler, which needs a trusted workspace.');
   const file = document.uri.fsPath;
   const compiler = compilerOf(file);
-  if (!compiler) return vscode.window.showErrorMessage(NO_COMPILER);
+  if (!compiler) return noCompiler();
   // where the lines go: in place of the selected lines (a plan written as a comment, say), else at the cursor
   const selection = args && args.uri ? { start: { line: args.from }, end: { line: args.to, character: 0 }, isEmpty: false } : editor.selection;
   const from = selection.start.line, to = selection.isEmpty ? from : selection.end.line + (selection.end.character ? 1 : 0);

@@ -992,13 +992,27 @@ function compilerFor(file, setting) {
     if (isFile(candidate)) return candidate;
     if (path.dirname(d) === d) break;
   }
-  // the one on the PATH (`make -C def-phrase install` links it there)
+  // the one on the PATH
   for (const folder of (process.env.PATH || '').split(path.delimiter)) {
     const candidate = path.join(folder, COMPILER);
     if (folder && isFile(candidate)) return candidate;
   }
-  return null;
+  // the one just installed: VS Code has the PATH of when it was opened, and on a Mac often not the terminal's
+  return isFile(installedCompiler()) ? installedCompiler() : null;
 }
+
+// How def-phrase is installed (install.sh and install.ps1 of the compiler), and where that puts it.
+const RELEASE = 'https://github.com/Pedram-A-Keyvani/def-phrase/releases/latest/download';
+const INSTALL = process.platform === 'win32'
+  ? { line: `irm ${RELEASE}/install.ps1 | iex`, shell: 'powershell.exe', folder: '%LOCALAPPDATA%\\Programs\\def-phrase',
+    does: 'It downloads def-phrase with the C compiler it uses (about 100 MB), checks it, and puts its folder on your PATH. When there is no git, it installs Git for Windows with winget: def-phrase fetches packages with it.' }
+  : { line: `curl -fsSL ${RELEASE}/install.sh | sh`, shell: undefined, folder: '~/.local/bin',
+    does: 'It downloads def-phrase (less than 1 MB), checks it, and puts its folder on your PATH. '
+      + (process.platform === 'darwin' ? "When Apple's command line tools are not there, a window of Apple's asks to install them: def-phrase works with their C compiler and git."
+        : 'When there is no C compiler or git, which def-phrase works with, it says how to install them.') };
+const installedCompiler = () => process.platform === 'win32'
+  ? path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Programs', 'def-phrase', COMPILER)
+  : path.join(os.homedir(), '.local', 'bin', COMPILER);
 
 // A command as it is typed in a terminal of SHELL (its program file, as VS Code says it), each word in quotes.
 // PowerShell runs a word in quotes only after an &, and in single quotes reads it as it is; cmd has no sign
@@ -3070,7 +3084,7 @@ module.exports = {
   missingPackages, parseFind, parseFindJson, phraseDefinition, findSnippet, findCandidates, useNameFor, phrasePickPrompt, phrasesFromReply, usableFindLines, phrasePlacement, lineWithPhrase, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, phraseOfCall, partBodyPrompt, wordLineProblem, withPart, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription, headerFlags,
-  asOpened, typedLine, COMPILER, compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, withRewrites, useInsertion, withUses, withResources, resourcesIn, resourceNames, underResources, apartFromResources,
+  asOpened, typedLine, COMPILER, INSTALL, installedCompiler, compilerLibraryFolders, parseWords, keepSeen, compilerFor, parseReading, readingAt, parseProblems, withRewrites, useInsertion, withUses, withResources, resourcesIn, resourceNames, underResources, apartFromResources,
   COMPILER_HELP, compilerWordAt,
   KEY_HELP, keyAt, wrapsOnLine,
   indexText, findDefinitions, findEntry, findVariable, findLinks, sourceOf, headerOf, descriptionOf, splitDescription, readableToRegex,

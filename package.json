@@ -2,7 +2,7 @@
   "name": "def-phrase",
   "displayName": "def-phrase",
   "description": "The def-phrase language: edit .def programs and TOML configuration, with IntelliSense for library and settings files",
-  "version": "0.99.59",
+  "version": "0.99.60",
   "publisher": "def-phrase",
   "license": "MIT",
   "engines": {
@@ -25,6 +25,7 @@
     "onLanguage:def-phrase",
     "onLanguage:def-package",
     "onCommand:def-phrase.run",
+    "onCommand:def-phrase.installCompiler",
     "onCommand:def-phrase.writeLine",
     "onCommand:def-phrase.writeFromPlan",
     "onCommand:def-phrase.writePlanBlock",
@@ -363,7 +364,7 @@
         "def-phrase.compiler": {
           "type": "string",
           "default": "",
-          "description": "The def-phrase compiler: its full path. It runs programs and tells the editor how it reads a file (only in a trusted workspace). Empty: the def-phrase/def-phrase beside the file's folder or one above it (for working on the compiler), else the one on your PATH (`make -C def-phrase install`)."
+          "description": "The def-phrase compiler: its full path. It runs programs and tells the editor how it reads a file (only in a trusted workspace). Empty: the def-phrase/def-phrase beside the file's folder or one above it (for working on the compiler), else the one on your PATH, else where its install line puts it."
         },
         "def-phrase.checkForUpdates": {
           "type": "boolean",
@@ -536,6 +537,11 @@
     },
     "commands": [
       {
+        "command": "def-phrase.installCompiler",
+        "title": "Install def-phrase\u2026",
+        "category": "def-phrase"
+      },
+      {
         "command": "def-phrase.makeWordForPart",
         "title": "Make a word for the selection with Copilot\u2026",
         "category": "def-phrase"
@@ -616,6 +622,17 @@
         "title": "Start with def-phrase",
         "description": "Write a program by saying what it does, in plain words.",
         "steps": [
+          {
+            "id": "install",
+            "title": "Install def-phrase",
+            "description": "The compiler, which runs programs. You see the line that installs it before it runs.\n[Install def-phrase\u2026](command:def-phrase.installCompiler)",
+            "media": {
+              "markdown": "walkthrough/install.md"
+            },
+            "completionEvents": [
+              "onCommand:def-phrase.installCompiler"
+            ]
+          },
           {
             "id": "app",
             "title": "Make an app",
