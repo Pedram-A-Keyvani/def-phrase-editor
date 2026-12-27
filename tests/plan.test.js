@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const packageText = require('./package');
 const Module = require('node:module');
 const lib = require('../lib');
 const { WorkspaceEdit } = require('./edits');
@@ -94,9 +95,9 @@ const ready = fs.existsSync(compiler) && fs.existsSync(library);
 
 test('Write from a plan: the selected plan is written a step at a time, checked, and written into the file', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-plan-'));
-  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
   const file = path.join(app, 'a.def');
-  let text = 'ask for the height and the weight\nthe bmi is the weight divided by the height squared\nsay the bmi rounded to 1 place\n---------------------------------------------------\nsay "done"\n\nresources\n    lib/languages/def\n    lib/console\n';
+  let text = 'ask for the height and the weight\nthe bmi is the weight divided by the height squared\nsay the bmi rounded to 1 place\n---------------------------------------------------\nsay "done"\n\nresources\n    lib/language\n    lib/console\n';
   fs.writeFileSync(file, text);
   const lines = () => text.split('\n');
   const uri = { fsPath: file, toString: () => file, scheme: 'file' };
@@ -169,16 +170,16 @@ test('Write from a plan: the selected plan is written a step at a time, checked,
   assert.match(statuses[2], /bmi is not set/, 'the steps after it are checked too, without its lines');
 
   await receive({ insert: steps.slice(0, 3), comments: false });
-  assert.equal(text, 'ask for height\nask for weight\nbmi is weight / height squared\nsay bmi rounded to 1 place\nsay "done"\n\nresources\n    lib/languages/def\n    lib/console\n    lib/forms\n    lib/math\n');
+  assert.equal(text, 'ask for height\nask for weight\nbmi is weight / height squared\nsay bmi rounded to 1 place\nsay "done"\n\nresources\n    lib/language\n    lib/console\n    lib/forms\n    lib/math\n');
   assert.deepEqual(fs.readdirSync(app).sort(), ['a.def', 'package.txt'], 'the tried files are gone');
   assert.deepEqual(logged.filter(line => /plan panel/.test(line)), [], 'nothing failed');
 });
 
 test('a plan step with no phrase gets installed phrases by meaning, checked with the compiler and its resources', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-plan-meaning-'));
-  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
   const file = path.join(app, 'a.def');
-  let text = 'beta is an empty widget\ngamma is an empty gadget\n-------------------------------------\n\nresources\n    lib/languages/def\n    lib/console\n';
+  let text = 'beta is an empty widget\ngamma is an empty gadget\n-------------------------------------\n\nresources\n    lib/language\n    lib/console\n';
   fs.writeFileSync(file, text);
   const lines = () => text.split('\n');
   const uri = { fsPath: file, toString: () => file, scheme: 'file' };
@@ -295,9 +296,9 @@ test('the lines a plan drafted: the resources they need, then the lines of each 
 
 test('Ctrl+Space on a plan written as a comment offers it written as lines, and the panel', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-plan-'));
-  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
   const file = path.join(app, 'a.def');
-  let text = 'ask for the height and the weight\nsay the weight divided by the height squared\n--------------------------------------------\n\nsay "done"\n\nresources\n    lib/languages/def\n    lib/console\n';
+  let text = 'ask for the height and the weight\nsay the weight divided by the height squared\n--------------------------------------------\n\nsay "done"\n\nresources\n    lib/language\n    lib/console\n';
   fs.writeFileSync(file, text);
   const lines = () => text.split('\n');
   const uri = { fsPath: file, toString: () => file, scheme: 'file' };
@@ -345,7 +346,7 @@ test('Ctrl+Space on a plan written as a comment offers it written as lines, and 
   assert.match(items[0].documentation.value, /say weight \/ height squared/);
   assert.equal(items[1].command.command, 'def-phrase.writeFromPlan');
   await commands[items[0].command.command](...items[0].command.arguments);
-  assert.equal(text, 'ask for height\nask for weight\nsay weight / height squared\n\nsay "done"\n\nresources\n    lib/languages/def\n    lib/console\n    lib/math\n');
+  assert.equal(text, 'ask for height\nask for weight\nsay weight / height squared\n\nsay "done"\n\nresources\n    lib/language\n    lib/console\n    lib/math\n');
   // on a line of code, Ctrl+Space lists the other suggestions
   assert.deepEqual(await typing.provider.provideCompletionItems(document, new Position(4, 3), token, { triggerKind: 0 }), []);
 });
@@ -353,7 +354,7 @@ test('Ctrl+Space on a plan written as a comment offers it written as lines, and 
 test('a plan shows what it can do where the program goes on, and in a file with only its resources', () => {
   assert.deepEqual(lib.planLenses(['say 0', '', 'say 1', '', 'ask for a number', 'say it', '---', '', 'resources', '    lib/console', '']),
     [{ line: 4, block: { from: 4, to: 7, indent: '', plan: 'ask for a number\nsay it' } }]);
-  assert.deepEqual(lib.planLenses(['resources', '    lib/languages/def', '']), [{ line: 0, start: true }]);
+  assert.deepEqual(lib.planLenses(['resources', '    lib/language', '']), [{ line: 0, start: true }]);
   assert.deepEqual(lib.planLenses(['Chance.', '===', '', 'resources', '    lib/console', '']), [{ line: 2, start: true }], 'after what the file is');
   assert.deepEqual(lib.planLenses(['Chance.', '===', '', 'say 1', '', 'resources', '    lib/console']), [], 'what the file is');
   assert.deepEqual(lib.planLenses(['say 0', 'the rest', '---', 'say 1', '']), [], 'a comment over the lines says what they do');
@@ -368,9 +369,9 @@ test('a plan shows what it can do where the program goes on, and in a file with 
 
 for (const [ends, name] of [['\n', 'LF'], ['\r\n', 'CRLF, as on Windows']]) test(`Write this plan, over a plan at the end of a file, writes its lines in its place (line ends: ${name})`, { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-plan-'));
-  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
   const file = path.join(app, 'a.def');
-  let text = 'say "hi"\n\nset total to 0\nrepeat 3 times, add 5 to the total\nsay the total\n---\n\nresources\n    lib/languages/def\n    lib/console\n';
+  let text = 'say "hi"\n\nset total to 0\nrepeat 3 times, add 5 to the total\nsay the total\n---\n\nresources\n    lib/language\n    lib/console\n';
   fs.writeFileSync(file, text);
   const uri = { fsPath: file, toString: () => file, scheme: 'file' };
   const document = { uri, languageId: 'def-phrase', isDirty: false, get lineCount() { return text.split('\n').length; }, getText: () => text.replace(/\n/g, ends), lineAt: n => ({ text: text.split('\n')[n] }) };
@@ -404,7 +405,7 @@ for (const [ends, name] of [['\n', 'LF'], ['\r\n', 'CRLF, as on Windows']]) test
   const shown = lenses.flatMap(provider => provider.provideCodeLenses(document) || []);
   assert.deepEqual(shown.map(lens => [lens.range.start.line, lens.command.title]), [[2, '$(sparkle) Write this plan'], [2, 'Open in the plan panel']]);
   await commands[shown[0].command.command](...shown[0].command.arguments);
-  assert.equal(text, 'say "hi"\n\ntotal is 0\nrepeat 3 times\n    total is total + 5\nsay total\n\nresources\n    lib/languages/def\n    lib/console\n    lib/forms\n    lib/math\n');
+  assert.equal(text, 'say "hi"\n\ntotal is 0\nrepeat 3 times\n    total is total + 5\nsay total\n\nresources\n    lib/language\n    lib/console\n    lib/forms\n    lib/math\n');
   assert.deepEqual(lenses.flatMap(provider => provider.provideCodeLenses(document) || []), [], 'written: no plan left');
 });
 
@@ -413,7 +414,7 @@ test('a new word a plan proposes is a def over the program, its body what to des
     plan: 'ask for the height and the weight, and calculate the BMI', draft: '', uses: [],
     steps: [
       { step: 'ask for the height and the weight', depth: 0, found: true, lines: [{ line: 'ask for height', uses: [] }, { line: 'ask for weight', uses: [] }], left: [], phrases: [] },
-      { step: 'calculate the BMI', depth: 0, found: false, lines: [], left: ['BMI'], phrases: [], define: 'BMI of HEIGHT and WEIGHT', line_for: 'bmi is BMI of height and weight', line_uses: ['lib/flags'], literal: 'BMI', describe: 'describe how you want to calculate BMI' },
+      { step: 'calculate the BMI', depth: 0, found: false, lines: [], left: ['BMI'], phrases: [], define: 'BMI of HEIGHT and WEIGHT', line_for: 'bmi is BMI of height and weight', line_uses: ['lib/language'], literal: 'BMI', describe: 'describe how you want to calculate BMI' },
       { step: 'say the BMI', depth: 0, found: true, lines: [{ line: 'say "The BMI is: " bmi', uses: ['lib/joined'] }], left: [], phrases: [] },
     ],
   });
@@ -421,7 +422,7 @@ test('a new word a plan proposes is a def over the program, its body what to des
   assert.deepEqual(planned.lines, [
     'def[literal BMI] BMI of HEIGHT and WEIGHT', '    describe how you want to calculate BMI', '    --------------------------------------', '',
     'ask for height', 'ask for weight', 'bmi is BMI of height and weight', 'say "The BMI is: " bmi',
-    '', 'resources', '    lib/flags', '    lib/joined',
+    '', 'resources', '    lib/language', '    lib/joined',
   ]);
   assert.equal(planned.unsaid, 0, 'the new word is written: its body is described in the def');
 });

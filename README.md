@@ -255,15 +255,15 @@ are listed as before.
   workspace, because asking loads the file and runs its libraries' hooks.
 - **Errors in the Problems tab**: after a file is opened or saved, the extension asks
   `def-phrase problems` and shows the error that stops the program on its line, with the compiler's own
-  words. For a missing resource (`cannot read this line without the resource \`lib/languages/def\``) a quick fix
-  (`Ctrl+.`) adds it under `resources`. The compiler says one error at a time, so the next shows once that one is
+  words. For a missing resource (`cannot read this line without the resource \`lib/language\``) a quick fix
+  (`Ctrl+.`) adds it under `resources`, and one adds a chapter of a library that `package.txt` does not list. The compiler says one error at a time, so the next shows once that one is
   fixed. This needs a saved file in a trusted workspace, and a compiler that has `problems`.
 - **Packages**: the extension reads the app's `package.txt` and `package.sum` itself, so `resources`,
-  hover and Ctrl+click reach the libraries of the packages the app lists
-  (`lib/math`), and a package's own files see what its own `package.txt` lists.
-- **package.txt and package.sum**: colored, with hover on every word (what `start`, `index`, `needs`, `as` and
-  `replace` mean, and where a package is kept or whether it is installed), Ctrl+click on the start file,
-  index or package to open it, and completion of the line words.
+  hover and Ctrl+click reach the chapters the app lists
+  (`lib/math`), its own, and those of an app beside it (`bmi from ../bmi`).
+- **package.txt and package.sum**: colored, with hover on every word (what `start`, `from` and
+  `replace` mean, and where a book or a chapter is kept or whether it is installed), Ctrl+click on the start file,
+  book or chapter to open it, and completion of the line words.
 - **Blocks of html, css and javascript**: `{name}` in a block of `html` shows what fills it in. A
   part the page has the server put in (`{style}`) leads to the line that replaces it
   (`... with "{style}" replaced by site style`) and to what that names. A field the browser fills

@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const packageText = require('./package');
 const Module = require('node:module');
 const lib = require('../lib');
 const { WorkspaceEdit } = require('./edits');
@@ -67,9 +68,9 @@ const ready = fs.existsSync(compiler) && fs.existsSync(library);
 
 test('Write a line from words offers the lines that read, the model\'s first, and writes the one picked', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-write-'));
-  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
   const file = path.join(app, 'a.def');
-  fs.writeFileSync(file, 'numbers is [1, 2, 3]\nsay the sum of the numbers\n\nresources\n    lib/languages/def\n    lib/console\n    lib/forms\n');
+  fs.writeFileSync(file, 'numbers is [1, 2, 3]\nsay the sum of the numbers\n\nresources\n    lib/language\n    lib/console\n    lib/forms\n');
   const lines = fs.readFileSync(file, 'utf8').split('\n');
   const document = {
     uri: { fsPath: file, toString: () => file }, languageId: 'def-phrase', isDirty: false, lineCount: lines.length,
@@ -133,15 +134,15 @@ test('Write a line from words offers the lines that read, the model\'s first, an
   assert.equal(offered[0].detail, 'reads');
   assert.equal(offered[1].description, 'phrase finder · adds lib/lists');
   assert.equal(offered[1].detail, 'reads');
-  assert.equal(edits[0].applied(document.getText()), 'numbers is [1, 2, 3]\nsay sum of numbers\n\nresources\n    lib/languages/def\n    lib/console\n    lib/forms\n    lib/lists\n');
+  assert.equal(edits[0].applied(document.getText()), 'numbers is [1, 2, 3]\nsay sum of numbers\n\nresources\n    lib/language\n    lib/console\n    lib/forms\n    lib/lists\n');
   assert.deepEqual(fs.readdirSync(app).sort(), ['a.def', 'package.txt'], 'the tried files are gone');
 });
 
 test('Write a line from words offers a picked installed phrase when the finder has no line', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-write-meaning-'));
-  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
   const file = path.join(app, 'a.def');
-  fs.writeFileSync(file, 'beta is 1\nbeta is an empty widget\n\nresources\n    lib/languages/def\n    lib/console\n    lib/forms\n');
+  fs.writeFileSync(file, 'beta is 1\nbeta is an empty widget\n\nresources\n    lib/language\n    lib/console\n    lib/forms\n');
   const lines = fs.readFileSync(file, 'utf8').split('\n');
   const document = {
     uri: { fsPath: file, toString: () => file, scheme: 'file' }, languageId: 'def-phrase', isDirty: false, lineCount: lines.length,
@@ -201,14 +202,14 @@ test('Write a line from words offers a picked installed phrase when the finder h
   assert.match(offered[0].label, /beta is an empty table/);
   assert.equal(offered[0].description, 'phrase meaning · adds lib/tables');
   assert.equal(offered[0].detail, 'reads');
-  assert.equal(edits[0].applied(document.getText()), 'beta is 1\nbeta is an empty table\n\nresources\n    lib/languages/def\n    lib/console\n    lib/forms\n    lib/tables\n');
+  assert.equal(edits[0].applied(document.getText()), 'beta is 1\nbeta is an empty table\n\nresources\n    lib/language\n    lib/console\n    lib/forms\n    lib/tables\n');
 });
 
 test('Write a line from words replaces a finder line that does not read with a picked phrase that does', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-write-meaning-delta-'));
-  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
   const file = path.join(app, 'a.def');
-  fs.writeFileSync(file, 'delta is a widget\n\nresources\n    lib/languages/def\n    lib/console\n');
+  fs.writeFileSync(file, 'delta is a widget\n\nresources\n    lib/language\n    lib/console\n');
   const lines = fs.readFileSync(file, 'utf8').split('\n');
   const document = {
     uri: { fsPath: file, toString: () => file, scheme: 'file' }, languageId: 'def-phrase', isDirty: false, lineCount: lines.length,
@@ -267,7 +268,7 @@ test('Write a line from words replaces a finder line that does not read with a p
   assert.match(offered[0].label, /delta is an empty table/);
   assert.equal(offered[0].description, 'phrase meaning · adds lib/tables, lib/forms');
   assert.equal(offered[0].detail, 'reads');
-  assert.equal(edits[0].applied(document.getText()), 'delta is an empty table\n\nresources\n    lib/languages/def\n    lib/console\n    lib/tables\n    lib/forms\n');
+  assert.equal(edits[0].applied(document.getText()), 'delta is an empty table\n\nresources\n    lib/language\n    lib/console\n    lib/tables\n    lib/forms\n');
 });
 
 test('while typing: the steps together first, then each; a question keeps its lines; the line as typed is left out', () => {
@@ -286,9 +287,9 @@ test('while typing: the steps together first, then each; a question keeps its li
 
 test('while typing, the line is listed as the phrases write it, with the resources it needs', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-typing-'));
-  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
   const file = path.join(app, 'a.def');
-  const text = 'numbers is [1, 2, 3]\n    say the sum of the numbers\n\nresources\n    lib/languages/def\n    lib/console\n    lib/forms\n';
+  const text = 'numbers is [1, 2, 3]\n    say the sum of the numbers\n\nresources\n    lib/language\n    lib/console\n    lib/forms\n';
   fs.writeFileSync(file, text);
   const lines = text.split('\n');
   const document = {
@@ -365,9 +366,9 @@ test('find --json: the ranked phrases, each with its resource, comment and examp
 
 test('Ctrl+Space on a code line lists the phrases the find index ranks for what is typed, not the whole library', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-ctrl-space-'));
-  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
   const file = path.join(app, 'a.def');
-  const text = 'numbers is [1, 2, 3]\nopen a file\nsay the sum of the numbers\n\nopen a file\n-----------\n\nsay "Hello"\n\nresources\n    lib/languages/def\n    lib/console\n    lib/forms\n';
+  const text = 'numbers is [1, 2, 3]\nopen a file\nsay the sum of the numbers\n\nopen a file\n-----------\n\nsay "Hello"\n\nresources\n    lib/language\n    lib/console\n    lib/forms\n';
   fs.writeFileSync(file, text);
   const lines = text.split('\n');
   const document = {
@@ -440,7 +441,7 @@ test('Ctrl+Space on a code line lists the phrases the find index ranks for what 
 
 function openMeaningEditor({ text, suggestByMeaning = true, available = true, reply = async () => 'NONE' }) {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-meaning-'));
-  fs.writeFileSync(path.join(app, 'package.txt'), `start a.def\nneeds github.com/Pedram-A-Keyvani/def-phrase-lib v0.8.0 as lib\nreplace github.com/Pedram-A-Keyvani/def-phrase-lib => ${library}\n`);
+  fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
   const file = path.join(app, 'a.def');
   fs.writeFileSync(file, text);
   const lines = text.split('\n');
@@ -508,7 +509,7 @@ test('meaning fallback picks only installed phrases, replaces the typed part, an
     'set x to 5',
     '',
     'resources',
-    '    lib/languages/def',
+    '    lib/language',
     '    lib/console',
     '',
   ].join('\n');
@@ -564,7 +565,7 @@ test('meaning fallback picks only installed phrases, replaces the typed part, an
 });
 
 test('a finder line that does not read (delta is widget) is no match: the meaning fallback offers the phrase that does', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
-  const text = 'delta is a widget\n\nresources\n    lib/languages/def\n    lib/console\n';
+  const text = 'delta is a widget\n\nresources\n    lib/language\n    lib/console\n';
   const editor = openMeaningEditor({ text, reply: async () => '```text\nan empty table\n```' });
   const line = editor.lines.indexOf('delta is a widget');
   const token = { isCancellationRequested: false };
@@ -595,7 +596,7 @@ test('a finder line that does not read (delta is widget) is no match: the meanin
 });
 
 test('meaning fallback keeps the typed prefix for another wording: an empty gadget offers an empty table', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
-  const text = 'gamma is an empty gadget\n\nresources\n    lib/languages/def\n    lib/console\n';
+  const text = 'gamma is an empty gadget\n\nresources\n    lib/language\n    lib/console\n';
   const editor = openMeaningEditor({ text, reply: async () => '```text\nan empty table\n```' });
   const line = editor.lines.indexOf('gamma is an empty gadget');
   const token = { isCancellationRequested: false };
@@ -611,7 +612,7 @@ test('meaning fallback keeps the typed prefix for another wording: an empty gadg
 });
 
 test('model picks are checked: invented and misleading phrases never show, and missing/failing models leave find use', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
-  const text = 'beta is {}\nbeta is an empty widget\n\nopen a file\n\nresources\n    lib/languages/def\n    lib/console\n';
+  const text = 'beta is {}\nbeta is an empty widget\n\nopen a file\n\nresources\n    lib/language\n    lib/console\n';
   const invalid = openMeaningEditor({ text, reply: async () => '```text\nVALUE is empty\na made up phrase\n```' });
   const line = invalid.lines.indexOf('beta is an empty widget');
   const token = { isCancellationRequested: false };
@@ -655,7 +656,7 @@ test('model picks are checked: invented and misleading phrases never show, and m
 });
 
 test('a newer query cancels the stale model request and its stale pick is ignored', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder', timeout: 20000 }, async () => {
-  const text = 'beta is {}\nbeta is an empty widget\nalpha is an empty widget\n\nresources\n    lib/languages/def\n    lib/console\n';
+  const text = 'beta is {}\nbeta is an empty widget\nalpha is an empty widget\n\nresources\n    lib/language\n    lib/console\n';
   let firstStarted, firstToken, cancelled = false;
   const started = new Promise(resolve => { firstStarted = resolve; });
   const editor = openMeaningEditor({

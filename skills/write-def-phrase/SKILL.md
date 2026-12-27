@@ -21,7 +21,7 @@ FILE is the .def file. It prints three pages, in this order:
 - `KERNEL.md`, beside the compiler: what every language of def-phrase shares. It covers its six
   words (`resources` and the entries), comments with `---` and `===` under them, a word's facts, and how a
   word is turned into C.
-- `MODELS.md`, of the language `def` in the library (`languages/def/MODELS.md`): how a program and a
+- `MODELS.md`, of the language `def` in the library (`language/def/MODELS.md`): how a program and a
   new word are written in it, how a line is grouped, where a comment goes, and the requests it
   answers, with what is written for each.
 - Every phrase of every library the app uses, each under the resource it needs.
@@ -63,7 +63,9 @@ the new-word skill rather than inventing a phrase or a word.
 ## 4. Write
 
 - Each new word first; then the lines; then `resources`, at the end of the file, with what the file
-  uses indented under it, one name a line: `lib/languages/def` first.
+  uses indented under it, one name a line: `lib/language` first. When the
+  compiler says a chapter is not listed in `package.txt`, run the `def-phrase add` line it gives.
+- The program is the story; its new words go in chapters, a folder for each subject (`cards/cards.def`), when there are more than a few.
 - A phrase is written as listed; a place in CAPITALS takes a value. Names are lower case.
 - Each value is of a kind (a whole number, a text, a list, a table, …), and each phrase lists the kinds
   it is given and gives: take the phrase whose kinds fit. A thing of several parts is one table.

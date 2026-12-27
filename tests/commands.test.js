@@ -103,10 +103,10 @@ test('every command of package.json is registered', () => {
 
 test('an app whose packages are not installed: Install and run installs them first', async () => {
   seen.setting = compiler;
-  fs.writeFileSync(path.join(app, 'package.txt'), 'start game.def\nneeds github.com/someone/cards v1.2.0 as cards\n');
+  fs.writeFileSync(path.join(app, 'package.txt'), 'start game.def\ngames from github.com/someone/games\n    cards v1.2.0\n');
   seen.answer = 'Install and run';
   await seen.commands['def-phrase.run'](uri(path.join(app, 'game.def')));
-  assert.match(seen.asked.at(-1), /github.com\/someone\/cards v1.2.0/);
+  assert.match(seen.asked.at(-1), /github.com\/someone\/games\/cards v1.2.0/);
   assert.deepEqual(seen.terminals.at(-1).sent, [typed('install', app), typed('run', app)]);
 });
 
@@ -115,14 +115,14 @@ test('Not now runs nothing; once installed, it runs with no question', async () 
   seen.answer = 'Not now';
   await seen.commands['def-phrase.run'](uri(path.join(app, 'game.def')));
   assert.equal(seen.terminals.length, count);
-  fs.mkdirSync(path.join(process.env.DEF_PHRASE_PKG, 'github.com', 'someone', 'cards@v1.2.0'), { recursive: true });
+  fs.mkdirSync(path.join(process.env.DEF_PHRASE_PKG, 'github.com', 'someone', 'games', 'cards@v1.2.0'), { recursive: true });
   await seen.commands['def-phrase.run'](uri(path.join(app, 'game.def')));
   assert.equal(seen.asked.length, asked + 1);
   assert.deepEqual(seen.terminals.at(-1).sent, [typed('run', app)]);
 });
 
 test('a package replaced by a folder needs no install', async () => {
-  fs.writeFileSync(path.join(app, 'package.txt'), 'start game.def\nneeds github.com/someone/dice v1.0.0 as dice\nreplace github.com/someone/dice => ../dice\n');
+  fs.writeFileSync(path.join(app, 'package.txt'), 'start game.def\ndice from github.com/someone/dice v1.0.0\nreplace github.com/someone/dice => ../dice\n');
   assert.deepEqual(require('../lib').missingPackages(app), []);
 });
 

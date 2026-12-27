@@ -965,8 +965,17 @@ function watchProblems(context) {
           install.command = { command: 'def-phrase.installAndCheck', title: 'Install the packages', arguments: [document.uri.toString(), missing[1]] };
           out.push(install);
         }
+        for (const diagnostic of actions.diagnostics) { // a chapter package.txt does not list: the compiler says how it is added
+          const unlisted = diagnostic.source === 'def-phrase' && /is not listed in package\.txt: `def-phrase add (.+) (\S+)`/.exec(diagnostic.message);
+          if (!unlisted) continue;
+          const add = new vscode.CodeAction(`Add \`${unlisted[2]}\` to package.txt`, vscode.CodeActionKind.QuickFix);
+          add.diagnostics = [diagnostic];
+          add.isPreferred = true;
+          add.command = { command: 'def-phrase.installAndCheck', title: add.title, arguments: [document.uri.toString(), unlisted[1], unlisted[2]] };
+          out.push(add);
+        }
         for (const diagnostic of actions.diagnostics) {
-          if (diagnostic.source !== 'def-phrase' || /is not installed/.test(diagnostic.message)) continue;
+          if (diagnostic.source !== 'def-phrase' || /is not installed|is not listed in package\.txt/.test(diagnostic.message)) continue;
           const word = new vscode.CodeAction('Make a new word for this line with Copilot…', vscode.CodeActionKind.QuickFix);
           word.diagnostics = [diagnostic];
           word.command = { command: 'def-phrase.makeWord', title: 'Make a new word for this line with Copilot…', arguments: [{ uri: document.uri.toString(), line: diagnostic.range.start.line, problem: diagnostic.message }] };
@@ -984,16 +993,16 @@ function watchProblems(context) {
         return out;
       },
     }, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix, vscode.CodeActionKind.RefactorRewrite] }),
-    vscode.commands.registerCommand('def-phrase.installAndCheck', command('install packages', async (uri, folder) => {
+    vscode.commands.registerCommand('def-phrase.installAndCheck', command('install packages', async (uri, folder, chapter) => { // with CHAPTER: adds it to package.txt first
       const document = vscode.workspace.textDocuments.find(d => d.uri.toString() === uri);
       const file = document ? document.uri.fsPath : folder;
       const compiler = compilerOf(file);
       if (!compiler) return noCompiler();
-      const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `def-phrase: installing the packages of ${pathNode.basename(folder)}` },
-        () => run(compiler, ['install', folder], folder));
+      const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: chapter ? `def-phrase: adding ${chapter} to ${pathNode.basename(folder)}` : `def-phrase: installing the packages of ${pathNode.basename(folder)}` },
+        () => run(compiler, chapter ? ['add', folder, chapter] : ['install', folder], folder));
       if (done.error) {
-        log.appendLine(`install of ${folder}: ${done.errors || done.error}`);
-        return vscode.window.showErrorMessage(`def-phrase: install failed: ${(done.errors || String(done.error)).trim().split('\n').pop()}`);
+        log.appendLine(`${chapter ? `adding ${chapter} to` : 'install of'} ${folder}: ${done.errors || done.error}`);
+        return vscode.window.showErrorMessage(`def-phrase: ${chapter ? `adding ${chapter}` : 'install'} failed: ${(done.errors || String(done.error)).trim().split('\n').pop()}`);
       }
       listings.clear(); // what files see may have changed
       checkOpen();
@@ -1096,9 +1105,10 @@ async function needCompiler(context) {
 }
 
 // package.txt and package.sum: hover says what a line means and where its package is; Ctrl+click
-// goes to the start file or to the package; completion offers the three line words
+// goes to the start file or to the package; completion offers the line words
 function registerPackageFiles(context) {
   const selector = { language: 'def-package' };
+  const wordOf = (document, position) => lib.packageWordAt(document.lineAt(position.line).text, position.character, lib.bookOver(document.getText().split(/\r?\n/), position.line));
   const placeOf = (file, word) => {
     const target = lib.packageTarget(file, word);
     if (!target || !fsNode.existsSync(target)) return null;
@@ -1109,33 +1119,34 @@ function registerPackageFiles(context) {
   context.subscriptions.push(vscode.languages.registerHoverProvider(selector, {
     provideHover: logged('package hover', (document, position) => {
       const file = document.uri.fsPath;
-      const word = lib.packageWordAt(document.lineAt(position.line).text, position.character);
+      const word = wordOf(document, position);
       if (!word) return undefined;
       const range = new vscode.Range(position.line, word.start, position.line, word.end);
       const text = new vscode.MarkdownString();
       if (word.help) text.appendMarkdown(word.help);
-      else if (word.kind === 'address') {
+      else if (word.kind === 'address' || word.kind === 'chapter') {
         const target = lib.packageTarget(file, word);
-        const as = word.line[0] === 'needs' ? word.line[4] : null;
-        text.appendMarkdown(`**${word.value}**: ${as ? `called \`${as}\` here (\`${as}/FILE\` under \`resources\`), ` : ''}${word.line[0] === 'needs' ? `version ${word.line[2]}` : 'replaced by a folder'}\n\n`);
+        const said = word.kind === 'chapter' ? `a chapter of \`${word.book.address}\`: \`${word.book.name}/${word.value}\` under \`resources\``
+          : word.line[0] === 'replace' ? 'replaced by a folder' : `called \`${word.line[0]}\` here${word.line[3] ? '' : ', its chapters in the lines under it'}`;
+        text.appendMarkdown(`**${word.value}**: ${said}\n\n`);
         text.appendMarkdown(target && fsNode.existsSync(target) ? `Kept in \`${target}\`.` : 'Not installed: run `def-phrase install`.');
       } else if (word.kind === 'name') {
-        text.appendMarkdown(`**${word.value}**: what this package calls \`${word.line[1]}\`. \`${word.value}/FILE\` under \`resources\` brings in a file of it, and \`${word.value}\` all the files at its top.`);
+        text.appendMarkdown(`**${word.value}**: what this app calls \`${word.line[2]}\`: ${word.line[3] ? `\`${word.value}\` under \`resources\` brings in all its files, and \`${word.value}/FILE\` one` : `\`${word.value}/CHAPTER\` under \`resources\` brings in a chapter of it`}.`);
       } else if (word.kind === 'version') {
-        text.appendMarkdown(`**${word.value}**: a tag of the package's git repository.`);
+        text.appendMarkdown(`**${word.value}**: a version: a tag of the git repository, with the chapter's name before it (\`lists/${word.value}\`) when it is one of a chapter.`);
       } else if (word.kind === 'file') {
         const target = lib.packageTarget(file, word);
         text.appendMarkdown(target && fsNode.existsSync(target) ? `**${word.value}**: where the program starts.` : `**${word.value}**: there is no such file.`);
       } else if (word.kind === 'folder') {
         const target = lib.packageTarget(file, word);
-        text.appendMarkdown(target && fsNode.existsSync(target) ? `**${word.value}**: the folder used instead of \`${word.line[1]}\`.` : `**${word.value}**: there is no such folder.`);
+        text.appendMarkdown(target && fsNode.existsSync(target) ? `**${word.value}**: ${word.line[0] === 'replace' ? `the folder used instead of \`${word.line[1]}\`` : 'another app of this repository, whose chapters are used as they are'}.` : `**${word.value}**: there is no such folder.`);
       }
       return new vscode.Hover(text, range);
     }),
   }));
   context.subscriptions.push(vscode.languages.registerDefinitionProvider(selector, {
     provideDefinition: logged('package definition', (document, position) => {
-      const word = lib.packageWordAt(document.lineAt(position.line).text, position.character);
+      const word = wordOf(document, position);
       const target = word && placeOf(document.uri.fsPath, word);
       return target ? new vscode.Location(vscode.Uri.file(target), new vscode.Position(0, 0)) : undefined;
     }),
@@ -1144,13 +1155,13 @@ function registerPackageFiles(context) {
     provideCompletionItems: logged('package completion', (document, position) => {
       const before = document.lineAt(position.line).text.slice(0, position.character);
       if (/^\s*\w*$/.test(before)) {
-        return ['start', 'index', 'needs', 'replace'].map(word => {
+        return ['start', 'from', 'replace'].map(word => {
           const item = new vscode.CompletionItem(word, vscode.CompletionItemKind.Keyword);
           item.documentation = new vscode.MarkdownString(lib.PACKAGE_HELP[word]);
           return item;
         });
       }
-      if (/^\s*needs\s+\S+\s+\S+\s+\w*$/.test(before)) return [new vscode.CompletionItem('as', vscode.CompletionItemKind.Keyword)];
+      if (/^[\w-]+\s+\w*$/.test(before) && !/^(start|replace)\s/.test(before)) return [new vscode.CompletionItem('from', vscode.CompletionItemKind.Keyword)];
       return undefined;
     }),
   }));
@@ -1191,7 +1202,7 @@ function registerCommands(context) {
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.addPackage', command('add package', async () => {
     const app = appOfFile();
     if (!app) return vscode.window.showInformationMessage('Open a .def file of the app first.');
-    const what = await vscode.window.showInputBox({ prompt: `Add a package to ${pathNode.basename(app)}: its address, and @VERSION for another than the newest`, placeHolder: 'github.com/someone/shapes@v1.2.0' });
+    const what = await vscode.window.showInputBox({ prompt: `Add a chapter or a package to ${pathNode.basename(app)}: its name or address, and @VERSION for another than the newest`, placeHolder: 'lib/random, or github.com/someone/words/shapes@v1.2.0' });
     if (!what) return;
     terminal('def-phrase add', app, null, ['add', app, what]);
   })));
@@ -1662,7 +1673,7 @@ function defineCompletions(document, position) {
 // Ctrl+Space on a line the compiler does not read: make a new word for it, as the quick fix does
 function wordCompletions(document, position) {
   const problem = vscode.languages.getDiagnostics(document.uri)
-    .find(d => d.source === 'def-phrase' && d.range.start.line === position.line && !/is not installed/.test(d.message));
+    .find(d => d.source === 'def-phrase' && d.range.start.line === position.line && !/is not installed|is not listed in package\.txt/.test(d.message));
   if (!problem || !document.lineAt(position.line).text.trim()) return [];
   const item = new vscode.CompletionItem('Make a new word for this line with Copilot', vscode.CompletionItemKind.Snippet);
   Object.assign(item, keptAsTyped(document, position)), item.sortText = '\u0000', item.preselect = true;

@@ -28,22 +28,44 @@
           }
         },
         {
-          "match": "^\\s*(needs)\\s+(\\S+)\\s+(v\\d+\\.\\d+\\.\\d+)\\s+(as)\\s+([\\w-]+)",
+          "match": "^([\\w-]+)\\s+(from)\\s+(\\.\\.?/\\S*)\\s*$",
           "captures": {
             "1": {
-              "name": "keyword.control.def.package"
+              "name": "variable.parameter.def.package"
             },
             "2": {
-              "name": "entity.name.namespace.def.package"
+              "name": "keyword.control.def.package"
             },
             "3": {
-              "name": "constant.numeric.def.package"
+              "name": "string.quoted.double.def.package"
+            }
+          }
+        },
+        {
+          "match": "^([\\w-]+)\\s+(from)\\s+(\\S+)(?:\\s+(v\\d+\\.\\d+\\.\\d+))?(?=\\s|$)",
+          "captures": {
+            "1": {
+              "name": "variable.parameter.def.package"
+            },
+            "2": {
+              "name": "keyword.control.def.package"
+            },
+            "3": {
+              "name": "entity.name.namespace.def.package"
             },
             "4": {
-              "name": "keyword.other.def.package"
+              "name": "constant.numeric.def.package"
+            }
+          }
+        },
+        {
+          "match": "^\\s+(\\S+)\\s+(v\\d+\\.\\d+\\.\\d+)(?=\\s|$)",
+          "captures": {
+            "1": {
+              "name": "entity.name.namespace.def.package"
             },
-            "5": {
-              "name": "variable.parameter.def.package"
+            "2": {
+              "name": "constant.numeric.def.package"
             }
           }
         },
@@ -65,7 +87,7 @@
           }
         },
         {
-          "match": "^\\s*(\\S+)\\s+(v\\d+\\.\\d+\\.\\d+)\\s+(\\S+)\\s*$",
+          "match": "^(\\S+)\\s+((?:\\S+/)?v\\d+\\.\\d+\\.\\d+)\\s+(\\S+)\\s*$",
           "captures": {
             "1": {
               "name": "entity.name.namespace.def.package"

@@ -1024,9 +1024,10 @@ function typedLine(shell, words) {
   return words.map(word => '"' + word.replace(/(["\\$`])/g, '\\$1') + '"').join(' ');
 }
 
-// ---- packages, as the compiler reads them (see the README of def-phrase): an app's package.txt
-// and package.sum say which packages it is built with, and each package's own package.txt which
-// of those it may use. A package is kept in ~/.def-phrase/pkg/ADDRESS@VERSION, or `replace`d by a folder.
+// ---- packages, as the compiler reads them (see the README of def-phrase): an app's package.txt names its books, git
+// repositories, and the version of each chapter it takes of them; package.sum lists all it is built with. A chapter
+// is kept in ~/.def-phrase/pkg/BOOK/CHAPTER@VERSION, with its whole book as it was then, or its book is `replace`d
+// by a folder. A book without chapters is one package.
 const packageCache = () => asOpened(process.env.DEF_PHRASE_PKG || path.join(os.homedir(), '.def-phrase', 'pkg'));
 
 // The file a package starts in: its package.txt's `start FILE` line, or null (a library).
@@ -1052,63 +1053,112 @@ function appFolder(file) {
 function readLines(file) {
   try { return fs.readFileSync(file, 'utf8').split('\n').map(l => l.trim().split(/\s+/)).filter(p => p[0] && !p[0].startsWith('//')); } catch { return null; }
 }
+const isVersion = word => /^v\d+\.\d+\.\d+$/.test(word || '');
+const isHere = address => /^\.\.?\//.test(address); // a book that is another app of this repository
+const addressOf = (book, chapter) => chapter ? `${book}/${chapter}` : book;
 
-// What the app is built with: [{ address, name, version, folder, needs: [package] }], the app's own first.
+// What a package.txt says: { books: [{ name, address }], needs: [{ book, chapter, version, name }], replaces: [{ book, folder }] },
+// or null when there is none.
+function manifestOf(folder) {
+  let text;
+  try { text = fs.readFileSync(path.join(folder, 'package.txt'), 'utf8'); } catch { return null; }
+  const m = { books: [], needs: [], replaces: [] };
+  let book = null;
+  for (const line of text.split('\n')) {
+    const words = packageWords(line).map(w => w.text);
+    if (!words.length) continue;
+    if (/^\s/.test(line)) {
+      if (book && isVersion(words[1])) m.needs.push({ book: book.address, chapter: words[0], version: words[1], name: `${book.name}/${words[0]}` });
+      continue;
+    }
+    book = null;
+    if (words[1] === 'from' && words[2]) {
+      m.books.push({ name: words[0], address: words[2] });
+      if (isVersion(words[3])) m.needs.push({ book: words[2], chapter: '', version: words[3], name: words[0] });
+      else book = m.books[m.books.length - 1];
+    } else if (words[0] === 'replace' && words[2] === '=>' && words[3]) m.replaces.push({ book: words[1], folder: words[3] });
+  }
+  return m;
+}
+// What a package.sum lists: [{ book, chapter, version }]
+function sumOf(folder) {
+  return (readLines(path.join(folder, 'package.sum')) || []).filter(p => p[1]).map(([book, tag]) => {
+    const cut = tag.lastIndexOf('/');
+    return { book, chapter: cut < 0 ? '' : tag.slice(0, cut), version: tag.slice(cut + 1) };
+  });
+}
+const keptIn = need => path.join(packageCache(), `${addressOf(need.book, need.chapter)}@${need.version}`);
+
+// What the app is built with: [{ address, book, chapter, version, folder, needs: [package], names }], the app's own
+// first. What a package may use goes by the names in `names`: a chapter knows those beside it by their own.
 function packagesFor(file) {
   const app = appFolder(file);
-  const lines = readLines(path.join(app, 'package.txt'));
-  if (!lines) return [];
-  const own = { address: path.basename(app), version: '', folder: app, needs: [], names: [] };
-  const all = [own];
-  for (const p of lines.filter(p => p[0] === 'replace' && p[2] === '=>')) all.push({ address: p[1], version: '', folder: asOpened(path.resolve(app, p[3])), needs: [], names: [] });
-  for (const p of readLines(path.join(app, 'package.sum')) || []) all.push({ address: p[0], version: p[1], folder: path.join(packageCache(), `${p[0]}@${p[1]}`), needs: [], names: [] });
-  // a package's file has no app of its own to tell the versions: the newest one kept will do
-  const kept = address => {
-    const at = path.join(packageCache(), path.dirname(address));
+  const m = manifestOf(app);
+  if (!m) return [];
+  const all = [];
+  const add = (book, chapter, version, folder) => {
+    let one = all.find((p, i) => i && p.book === book && p.chapter === chapter);
+    if (!one) all.push(one = { address: addressOf(book, chapter) || path.basename(app), book, chapter, version, folder, needs: [], names: [] });
+    return one;
+  };
+  const own = add('', '', '', app);
+  // the chapters of a book in a folder here: the folders with .def files in it
+  const chaptersIn = (book, folder) => {
     let names = [];
-    try { names = fs.readdirSync(at).filter(n => n.startsWith(path.basename(address) + '@v')); } catch { return null; }
-    const number = n => n.split('@v')[1].split('.').map(Number);
+    try { names = fs.readdirSync(folder, { withFileTypes: true }).filter(e => e.isDirectory() && !e.name.startsWith('.')).map(e => e.name); } catch { return; }
+    for (const name of names) if (filesIn(path.join(folder, name)).length) add(book, name, '', path.join(folder, name));
+  };
+  const replaced = new Set(m.replaces.map(one => one.book));
+  for (const one of m.replaces) {
+    const folder = asOpened(path.resolve(app, one.folder));
+    for (const need of m.needs) if (need.book === one.book) add(need.book, need.chapter, '', path.join(folder, need.chapter));
+    if (!m.needs.some(need => need.book === one.book && !need.chapter)) chaptersIn(one.book, folder);
+  }
+  for (const book of m.books) if (isHere(book.address)) chaptersIn(book.address, asOpened(path.resolve(app, book.address)));
+  for (const one of sumOf(app)) if (!replaced.has(one.book)) add(one.book, one.chapter, one.version, path.join(keptIn(one), one.chapter));
+  // a package's file has no app of its own to tell the versions: the newest one kept will do
+  const kept = need => {
+    const at = path.dirname(keptIn(need)), start = path.basename(addressOf(need.book, need.chapter)) + '@v';
+    let names = [];
+    try { names = fs.readdirSync(at).filter(n => n.startsWith(start)); } catch { return null; }
+    const number = n => n.slice(start.length).split('.').map(Number);
     names.sort((x, y) => { const a = number(x), b = number(y); return (a[0] - b[0]) || (a[1] - b[1]) || (a[2] - b[2]); });
     const last = names[names.length - 1];
-    return last && { address, version: last.split('@')[1], folder: path.join(at, last), needs: [], names: [] };
+    return last && add(need.book, need.chapter, last.slice(last.lastIndexOf('@') + 1), path.join(at, last, need.chapter));
   };
-  const needsOf = (pkg, text) => {
-    for (const p of text || []) {
-      if (p[0] !== 'needs') continue;
-      let used = all.find((o, i) => i && o.address === p[1]);
-      if (!used && pkg === all[0] && !startOf(pkg.folder) && path.relative(packageCache(), pkg.folder).startsWith('..') === false) used = kept(p[1]);
-      if (used && p[3] === 'as' && p[4]) { pkg.needs.push(used); pkg.names.push(p[4]); }
-    }
+  const inCache = !startOf(app) && !path.relative(packageCache(), app).startsWith('..');
+  const mayUse = (pkg, name, used) => { if (used && used !== pkg) pkg.needs.push(used), pkg.names.push(name); };
+  const uses = (pkg, listed) => {
+    for (const need of (listed || m).needs) mayUse(pkg, need.name, all.find((o, i) => i && o.book === need.book && o.chapter === need.chapter) || (pkg === own && inCache ? kept(need) : null));
   };
-  needsOf(own, lines);
-  for (const pkg of all.slice(1)) needsOf(pkg, readLines(path.join(pkg.folder, 'package.txt')));
+  uses(own, m);
+  for (const book of m.books) if (isHere(book.address)) for (const one of all) if (one.book === book.address) mayUse(own, `${book.name}/${one.chapter}`, one);
+  for (const pkg of all.slice(1)) {
+    const listed = manifestOf(pkg.chapter ? pkg.folder.slice(0, -pkg.chapter.length - 1) : pkg.folder);
+    if (listed) uses(pkg, listed);
+    if (pkg.chapter) for (const one of all) if (one.chapter && one.book === pkg.book) mayUse(pkg, one.chapter, one);
+  }
   return all;
 }
 
-// The packages an app needs that are not installed, as "ADDRESS VERSION": those its package.txt
-// needs (unless replaced by a folder) and those its package.sum lists. `def-phrase install` fetches them.
+// The packages an app needs that are not installed, as "ADDRESS VERSION": those its package.txt lists (unless
+// replaced by a folder) and those its package.sum does. `def-phrase install` fetches them.
 function missingPackages(app) {
-  const lines = readLines(path.join(app, 'package.txt')) || [];
-  const replaced = new Set(lines.filter(p => p[0] === 'replace' && p[2] === '=>').map(p => p[1]));
-  const wanted = lines.filter(p => p[0] === 'needs' && p[1] && p[2]).map(p => [p[1], p[2]]);
-  for (const p of readLines(path.join(app, 'package.sum')) || []) if (p[0] && p[1]) wanted.push([p[0], p[1]]);
-  const missing = [];
-  for (const [address, version] of wanted) {
-    const named = `${address} ${version}`;
-    if (replaced.has(address) || missing.includes(named)) continue;
-    if (!fs.existsSync(path.join(packageCache(), `${address}@${version}`))) missing.push(named);
-  }
-  return missing;
+  const m = manifestOf(app) || { needs: [], replaces: [] };
+  const replaced = new Set(m.replaces.map(one => one.book));
+  const missing = new Set();
+  for (const need of [...m.needs, ...sumOf(app)])
+    if (!replaced.has(need.book) && !fs.existsSync(keptIn(need))) missing.add(`${addressOf(need.book, need.chapter)} ${need.version}`);
+  return [...missing];
 }
 
-// ---- package.txt: its lines are `start FILE`, `index FILE`, `needs ADDRESS VERSION as NAME` and `replace ADDRESS => FOLDER`
+// ---- package.txt: its lines are `start FILE`, `NAME from ADDRESS` with a `CHAPTER VERSION` line for each chapter under
+// it, `NAME from ADDRESS VERSION` for a package without chapters, `NAME from ../FOLDER`, and `replace ADDRESS => FOLDER`
 const PACKAGE_HELP = {
-  start: '**start FILE**: the file the app begins in. `def-phrase run` (with no program) runs it, and it can have any name. A package without a `start` line is a library: it has words but no program.',
-  index: '**index FILE**: the library\'s standard find index, `find.index` when left out. `find` and `plan` use it to rank their phrases from plain words. `def-phrase index --write PROGRAM` writes it.',
-  needs: '**needs ADDRESS VERSION as NAME**: this package uses another one. ADDRESS is where git finds it, VERSION a tag like `v1.2.0`, and NAME what this package calls it: `NAME/FILE` under `resources` brings in a file of it. `def-phrase add` writes this line.',
-  as: '**as NAME**: what this package calls the one it needs. A name is used once, and `kernel` is taken.',
-  replace: '**replace ADDRESS => FOLDER**: an app uses the folder instead of the fetched package, to work on it. It is ignored in a package that another one uses, and the folder is written from this one.',
-  '=>': '**=>**: the folder after it stands in for the package before it.',
+  start: '**start FILE**: the file the app begins in, its story. `def-phrase run` (with no program) runs it, and it can have any name. A package without a `start` line is a library: it has words but no program.',
+  from: '**NAME from ADDRESS**: a book, a git repository of chapters, and what this app calls it. Each chapter it takes is a line under it with a version of its own: `lists v0.1.0` is the resource `NAME/lists`. A package without chapters has its version on this line, and `NAME from ../FOLDER` is another app of this repository. `def-phrase add` writes these lines.',
+  replace: '**replace ADDRESS => FOLDER**: an app uses the folder instead of the fetched book, to work on it. It is ignored in a package that another one uses, and the folder is written from this one.',
+  '=>': '**=>**: the folder after it stands in for the book before it.',
 };
 
 // The words of a package.txt line with their columns (a `//` starts a comment).
@@ -1120,26 +1170,34 @@ function packageWords(line) {
   return words;
 }
 
-// What the word at `character` of a package.txt line is: { kind: 'keyword'|'address'|'version'|'name'|'file'|'folder',
-// value, start, end, help? } or null. An address is a package; a name is `as NAME`.
-function packageWordAt(line, character) {
+// The book that line N of a package.txt is under, { name, address }, or null: for `lists v0.1.0` in a line under it.
+function bookOver(lines, n) {
+  if (!/^\s+\S/.test(lines[n] || '')) return null;
+  while (n >= 0 && (/^\s/.test(lines[n]) || !lines[n].trim())) n--;
+  const words = n >= 0 ? packageWords(lines[n]).map(w => w.text) : [];
+  return words[1] === 'from' && words[2] ? { name: words[0], address: words[2] } : null;
+}
+
+// What the word at `character` of a package.txt line is: { kind: 'keyword'|'address'|'chapter'|'version'|'name'|'file'|'folder',
+// value, start, end, help?, address? } or null. BOOK is the one the line is under (bookOver); `address` is the package's.
+function packageWordAt(line, character, book) {
   const words = packageWords(line);
   const i = words.findIndex(w => character >= w.start && character <= w.end);
   if (i < 0) return null;
-  const w = words[i], keyword = words[0].text;
-  const at = (kind, help) => ({ kind, value: w.text, start: w.start, end: w.end, line: words.map(x => x.text), help });
-  if (i === 0) return PACKAGE_HELP[w.text] ? at('keyword', PACKAGE_HELP[w.text]) : null;
-  if (keyword === 'start' && i === 1) return at('file');
-  if (keyword === 'index' && i === 1) return at('file');
-  if (keyword === 'needs') {
-    if (i === 1) return at('address');
-    if (i === 2) return at('version');
-    if (i === 3 && w.text === 'as') return at('keyword', PACKAGE_HELP.as);
-    if (i === 4) return at('name');
+  const w = words[i], first = words[0].text;
+  const at = (kind, more) => ({ kind, value: w.text, start: w.start, end: w.end, line: words.map(x => x.text), ...more });
+  if (book) return i === 0 ? at('chapter', { address: addressOf(book.address, w.text), book }) : i === 1 ? at('version') : null;
+  if (words[1] && words[1].text === 'from') {
+    if (i === 0) return at('name');
+    if (i === 1) return at('keyword', { help: PACKAGE_HELP.from });
+    if (i === 2) return isHere(w.text) ? at('folder') : at('address', { address: w.text });
+    return i === 3 ? at('version') : null;
   }
-  if (keyword === 'replace') {
-    if (i === 1) return at('address');
-    if (i === 2 && w.text === '=>') return at('keyword', PACKAGE_HELP['=>']);
+  if (i === 0) return ['start', 'replace'].includes(w.text) ? at('keyword', { help: PACKAGE_HELP[w.text] }) : null;
+  if (first === 'start' && i === 1) return at('file');
+  if (first === 'replace') {
+    if (i === 1) return at('address', { address: w.text });
+    if (i === 2 && w.text === '=>') return at('keyword', { help: PACKAGE_HELP['=>'] });
     if (i === 3) return at('folder');
   }
   return null;
@@ -1151,9 +1209,11 @@ function packageTarget(file, word) {
   const here = path.dirname(file);
   if (word.kind === 'file') return path.resolve(here, word.value);
   if (word.kind === 'folder') return path.resolve(here, word.value);
-  if (word.kind === 'address') {
-    const found = packagesFor(file).find((p, i) => i && p.address === word.value);
-    return found ? found.folder : null;
+  if (word.kind === 'address' || word.kind === 'chapter') { // a book leads to the folder its chapters are in
+    const packages = packagesFor(file).slice(1), found = packages.find(p => p.address === word.address);
+    if (found) return found.folder;
+    const one = packages.find(p => p.book === word.address);
+    return one ? one.folder.slice(0, -one.chapter.length - 1) : null;
   }
   return null;
 }
@@ -1187,8 +1247,8 @@ function libraryFiles(folder) {
 }
 
 // The files a resource NAME brings in, as the compiler finds them: NAME.def, or every file of the folder
-// NAME, beside the file or at the top of its package; or PACKAGE/NAME in a package its own
-// package needs (PACKAGE: the name its `needs ... as NAME` line gives), and PACKAGE alone is every file at the top.
+// NAME, beside the file or at the top of its package; or a package that its own package uses, by its name
+// there (`lib/lists`), for every file at its top, and NAME/FILE for one of them.
 function resolveImports(name, fromFile) {
   const packages = packagesFor(fromFile);
   const owner = packageOf(fromFile, packages);
@@ -1447,7 +1507,7 @@ function keyAt(line, column) {
 
 const STATEMENTS = [
   ['def', 'def ${1:words A0}\n\t$0', 'Makes a definition: its words, then its body indented below.'],
-  ['resources', 'resources\n\t${1:lib/languages/def}', 'What the file uses, a name on each line under it, at the end of the file: another .def file, or a library (`lib/math`). `NAME from FILE` takes a name FILE shares (`visits as count from counter`).'],
+  ['resources', 'resources\n\t${1:lib/language}', 'What the file uses, a name on each line under it, at the end of the file: another .def file, or a library (`lib/math`). `NAME from FILE` takes a name FILE shares (`visits as count from counter`).'],
   ['shared', 'shared ${1:name} is ${2:value}', 'A name the words of this file share while the app runs: `shared visits is 0`. Another file takes it with the resource `visits from FILE`.'],
 ];
 // `NAME is always VALUE`, offered where the library a file sees has it
@@ -1502,11 +1562,11 @@ function importNames(file) {
   };
   defsIn(here, 0, '');
   defsIn(program, 3, '');
-  // the packages its package needs, by the names its `needs ... as NAME` lines give
+  // the packages its package uses, by their names there
   const owner = packageOf(file, packagesFor(file));
   for (const [i, pkg] of ((owner && owner.needs) || []).entries()) {
     names.add(owner.names[i]);
-    defsIn(pkg.folder, 3, owner.names[i] + '/');
+    if (!pkg.chapter || filesIn(pkg.folder).length > 1) defsIn(pkg.folder, 3, owner.names[i] + '/'); // a chapter of one file is only its name
   }
   return [...names].sort();
 }
@@ -2142,7 +2202,7 @@ function likeFindWord(a, b) {
 }
 
 // What a file at FROM calls, under `resources`, the file at TARGET: its place in the same package (`tables`),
-// or the package's name (`lib/tables`).
+// or the package's name there (`lib/tables`).
 function useNameFor(from, target) {
   const real = file => { try { return fs.realpathSync(file); } catch { return path.resolve(file); } };
   const targetReal = real(target);
@@ -2158,8 +2218,8 @@ function useNameFor(from, target) {
   const inside = path.relative(real(home.folder), targetReal).split(path.sep);
   const name = inside.length > 1 ? inside[0] : base;
   if (home === where) return name;
-  const at = where.needs.findIndex(pkg => pkg === home || pkg.address === home.address);
-  return at >= 0 && where.names[at] ? where.names[at] + '/' + name : home.address + '/' + name;
+  const at = where.needs.indexOf(home), called = at >= 0 ? where.names[at] : home.address;
+  return home.chapter && inside.length === 1 ? called : called + '/' + name; // a chapter's name brings all its files
 }
 
 // The installed phrases of the app's packages as find hits, for the model fallback: each with its
@@ -3088,7 +3148,7 @@ module.exports = {
   COMPILER_HELP, compilerWordAt,
   KEY_HELP, keyAt, wrapsOnLine,
   indexText, findDefinitions, findEntry, findVariable, findLinks, sourceOf, headerOf, descriptionOf, splitDescription, readableToRegex,
-  appFolder, startOf, filesIn, packageWordAt, packageTarget, PACKAGE_HELP, packageWords, packageFolder, programFolder, resolveImport, resolveImports, libraryFiles, packagesFor, packageOf, visibleIndexes, wordAt, phrasesIn, defOrder, orderStarts, structureAt,
+  appFolder, startOf, filesIn, packageWordAt, bookOver, packageTarget, PACKAGE_HELP, packageWords, packageFolder, programFolder, resolveImport, resolveImports, libraryFiles, packagesFor, packageOf, visibleIndexes, wordAt, phrasesIn, defOrder, orderStarts, structureAt,
   completionsAt, defSnippet, patternParts, importNames, formatText, formatTextWith, bodyLanguageAt,
   variableNames, variablesIn, variableAt, languageNames, findLanguage, isComment, MARKS, commentsOf, commentOver, toggleComment, htmlReferenceAt, resolveHtmlReference,
   referencesForPhrase, referencesForVariable, referencesForWord, referencesForHtml,

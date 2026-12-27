@@ -5,9 +5,9 @@ const assert = require('node:assert/strict');
 const lib = require('../lib');
 
 test('a record of `def-phrase problems`: where, what, and the use lines that fix it', () => {
-  const said = './hello.def\t3\tcannot read this line without the resource `lib/languages/def`\tlib/languages/def\n';
+  const said = './hello.def\t3\tcannot read this line without the resource `lib/language`\tlib/language\n';
   assert.deepEqual(lib.parseProblems(said), {
-    file: './hello.def', line: 2, message: 'cannot read this line without the resource `lib/languages/def`', fixes: ['lib/languages/def'], rewrites: [],
+    file: './hello.def', line: 2, message: 'cannot read this line without the resource `lib/language`', fixes: ['lib/language'], rewrites: [],
   });
 });
 

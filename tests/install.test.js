@@ -10,7 +10,7 @@ const Module = require('node:module');
 
 test('Install the packages runs `def-phrase install` for the app, then asks the compiler again', { skip: process.platform === 'win32' && 'its stand-in for the compiler is a shell script' }, async () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-install-'));
-  fs.writeFileSync(path.join(app, 'package.txt'), 'start a.def\nneeds github.com/someone/lib v1.0.0 as lib\n');
+  fs.writeFileSync(path.join(app, 'package.txt'), 'start a.def\nlib from github.com/someone/lib v1.0.0\n');
   const file = path.join(app, 'a.def');
   fs.writeFileSync(file, '// A list.\n\nresources\n    lib/console\n');
   const asked = path.join(app, 'asked.txt');

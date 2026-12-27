@@ -95,7 +95,7 @@ test('the words of the C compiler have help where they start a definition', () =
 });
 
 // every compiler word of every library file has help, and the C bodies have none
-test('hover help covers every compiler word in the library files', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/languages/def.def')) }, () => {
+test('hover help covers every compiler word in the library files', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/language/def.def')) }, () => {
   const folder = path.join(__dirname, '../../def-phrase-lib');
   const kinds = new Set(['value', 'int', 'float', 'text', 'list', 'table', 'bool', 'range', 'nothing']);
   let checked = 0;
@@ -123,7 +123,7 @@ test('hover help covers every compiler word in the library files', { skip: !fs.e
   assert.ok(checked > 300, `only ${checked} words checked`);
 });
 
-test('every operator of the compiler library has a definition to jump to', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/languages/def.def')) }, () => {
+test('every operator of the compiler library has a definition to jump to', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/language/def.def')) }, () => {
   const dir = path.join(__dirname, '../../def-phrase-lib');
   const files = lib.libraryFiles(dir).map(f => [f, fs.readFileSync(f, 'utf8')]);
   const indexes = indexFiles(files);
@@ -134,7 +134,7 @@ test('every operator of the compiler library has a definition to jump to', { ski
   }
 });
 
-test('the words a library declares are found from where they are written', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/languages/def.def')) }, () => {
+test('the words a library declares are found from where they are written', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/language/def.def')) }, () => {
   const dir = path.join(__dirname, '../../def-phrase-lib');
   const files = lib.libraryFiles(dir).map(f => [f, fs.readFileSync(f, 'utf8')]);
   const indexes = indexFiles(files);
@@ -144,7 +144,7 @@ test('the words a library declares are found from where they are written', { ski
   assert.equal(at('cshared', 'cshared').entry.kind, 'statement');
   assert.equal(at('    for OP in > <', 'for').entry.kind, 'flag');
   assert.equal(at('say A0', 'say'), null);
-  assert.match(lib.entryDescription(indexes.find(i => i.file.endsWith(path.join('statements', 'cshared.def'))), at('cshared', 'cshared').entry.line), /every word of the library shares/);
+  assert.match(lib.entryDescription(indexes.find(i => i.file.endsWith(path.join('language', 'statements.def'))), at('cshared', 'cshared').entry.line), /every word of the library shares/);
 });
 
 test('the C of an entry hook is not read as def-phrase, and a named hook is', () => {
@@ -159,9 +159,9 @@ test('the C of an entry hook is not read as def-phrase, and a named hook is', ()
   assert.ok(!index.bodyLines.has(9), 'hook line LINE: def-phrase');
 });
 
-test('the hooks of def-phrase-lib with a NAME are def-phrase', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/languages/def.def')) }, () => {
+test('the hooks of def-phrase-lib with a NAME are def-phrase', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/language/def.def')) }, () => {
   let checked = 0;
-  const folders = ['languages', 'modifiers', 'statements', 'flags'].map(name => path.join(__dirname, '../../def-phrase-lib', name));
+  const folders = ['language'].map(name => path.join(__dirname, '../../def-phrase-lib', name));
   for (const file of lib.libraryFiles(path.join(__dirname, '../../def-phrase-lib')).filter(f => folders.includes(path.dirname(f)))) {
     const text = fs.readFileSync(file, 'utf8');
     const index = lib.indexText(file, text, lib.languageNames([text]));
@@ -174,32 +174,45 @@ test('the hooks of def-phrase-lib with a NAME are def-phrase', { skip: !fs.exist
   assert.ok(checked > 15, `only ${checked} lines checked`);
 });
 
-test('a resource finds the libraries of the packages an app lists', () => {
+test('a resource finds the chapters and packages an app lists', () => {
   const top = fs.mkdtempSync(path.join(require('os').tmpdir(), 'pkg-'));
-  const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
-    for (const file of ['math.def', 'flags/for.def', 'flags/level.def']) write(path.join(top, 'lib', file), '');
-  write(path.join(top, 'cache', 'example.test', 'other@v1.0.0', 'package.txt'), 'needs example.test/lib v0.1.0 as lib\n');
-  write(path.join(top, 'cache', 'example.test', 'other@v1.0.0', 'circle.def'), '');
-  write(path.join(top, 'cache', 'example.test', 'lib@v0.1.0', 'math.def'), '');
-  write(path.join(top, 'app', 'package.txt'), 'start app.def\nneeds example.test/lib v0.1.0 as lib\nneeds example.test/other v1.0.0 as other\nreplace example.test/lib => ../lib\n');
-  write(path.join(top, 'app', 'package.sum'), 'example.test/other v1.0.0 abc\n');
-  write(path.join(top, 'app', 'app.def'), '');
-  write(path.join(top, 'app', 'parts', 'part.def'), '');
-  write(path.join(top, 'app', 'flags', 'own.def'), '');
+  const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(top, file)), { recursive: true }); fs.writeFileSync(path.join(top, file), text); };
+  for (const file of ['math/math.def', 'flags/for.def', 'flags/level.def', 'text/text.def']) write(`lib/${file}`, '');
+  // two chapters of a book, each kept with the whole book as it was at its version; and a package without chapters
+  for (const kept of ['cards@v0.1.0', 'deck@v0.2.0']) {
+    write(`cache/example.test/book/${kept}/package.txt`, 'lib from example.test/lib\n    math v0.1.0\n');
+    for (const chapter of ['cards', 'deck']) write(`cache/example.test/book/${kept}/${chapter}/${chapter}.def`, '');
+  }
+  write('cache/example.test/other@v1.0.0/package.txt', 'lib from example.test/lib\n    math v0.1.0\n');
+  write('cache/example.test/other@v1.0.0/circle.def', '');
+  write('cache/example.test/lib/math@v0.1.0/math/math.def', '');
+  write('app/package.txt', 'start app.def\n\nlib from example.test/lib\n    math   v0.1.0\n    flags  v0.1.0\n\nbook from example.test/book\n    deck  v0.2.0\n\nother from example.test/other v1.0.0\nnear from ../beside\nreplace example.test/lib => ../lib\n');
+  write('app/package.sum', 'example.test/book cards/v0.1.0 abc\nexample.test/book deck/v0.2.0 abc\nexample.test/other v1.0.0 abc\n');
+  for (const file of ['app/app.def', 'app/parts/part.def', 'app/flags/own.def', 'beside/bits/bits.def']) write(file, '');
   const before = process.env.DEF_PHRASE_PKG;
   process.env.DEF_PHRASE_PKG = path.join(top, 'cache');
-  const names = (name, from = 'app.def') => lib.resolveImports(name, path.join(top, 'app', from)).map(f => path.relative(top, f));
-  assert.deepEqual(names('lib/math'), [path.join('lib', 'math.def')]);
+  const at = file => path.join(top, ...file.split('/'));
+  const names = (name, from = 'app/app.def') => lib.resolveImports(name, at(from)).map(f => path.relative(top, f).split(path.sep).join('/'));
+  const deck = 'cache/example.test/book/deck@v0.2.0/deck/deck.def', cards = 'cache/example.test/book/cards@v0.1.0/cards/cards.def', circle = 'cache/example.test/other@v1.0.0/circle.def';
+  assert.deepEqual(names('lib/math'), ['lib/math/math.def']);
   assert.deepEqual(names('example.test/lib/math'), []); // the address is not a name
-  assert.deepEqual(names('lib/flags'), [path.join('lib', 'flags', 'for.def'), path.join('lib', 'flags', 'level.def')]);
-  assert.deepEqual(names('lib'), [path.join('lib', 'math.def')]);
-  assert.deepEqual(names('flags'), [path.join('app', 'flags', 'own.def')]);
-  assert.deepEqual(names('lib/math', 'parts/part.def'), [path.join('lib', 'math.def')]);
-  assert.deepEqual(names('other/circle'), [path.join('cache', 'example.test', 'other@v1.0.0', 'circle.def')]);
-  // a package sees what its own package.txt lists
-  const other = path.join(top, 'cache', 'example.test', 'other@v1.0.0', 'circle.def');
-  assert.deepEqual(lib.resolveImports('lib/math', other).map(f => path.relative(top, f)), [path.join('cache', 'example.test', 'lib@v0.1.0', 'math.def')]);
-  assert.deepEqual(lib.resolveImports('other/circle', path.join(top, 'lib', 'math.def')), []);
+  assert.deepEqual(names('lib/flags'), ['lib/flags/for.def', 'lib/flags/level.def']);
+  assert.deepEqual(names('lib/flags/for'), ['lib/flags/for.def']);
+  assert.deepEqual(names('lib/text'), []); // not listed
+  assert.deepEqual(names('flags'), ['app/flags/own.def']);
+  assert.deepEqual(names('lib/math', 'app/parts/part.def'), ['lib/math/math.def']);
+  assert.deepEqual(names('other/circle'), [circle]);
+  assert.deepEqual(names('near/bits'), ['beside/bits/bits.def']);
+  assert.deepEqual(names('book/deck'), [deck]);
+  assert.deepEqual(names('book/cards'), []); // deck uses it, the app does not list it
+  assert.deepEqual([lib.useNameFor(at('app/app.def'), at(deck)), lib.useNameFor(at('app/app.def'), at('lib/flags/for.def'))], ['book/deck', 'lib/flags']);
+  assert.deepEqual(lib.importNames(at('app/app.def')).filter(n => !n.startsWith('flags') && !n.startsWith('parts')), ['book/deck', 'lib/flags', 'lib/flags/for', 'lib/flags/level', 'lib/math', 'near/bits', 'other', 'other/circle']);
+  assert.deepEqual(lib.missingPackages(at('app')), []);
+  // a package sees what its own package.txt lists, and a chapter those beside it, by their own names
+  assert.deepEqual(names('lib/math', circle), ['cache/example.test/lib/math@v0.1.0/math/math.def']);
+  assert.deepEqual(names('cards', deck), ['cache/example.test/book/deck@v0.2.0/cards/cards.def']);
+  assert.ok(lib.packagesFor(at('app/app.def')).find(p => p.address === 'example.test/book/deck').names.includes('cards'));
+  assert.equal(lib.packageTarget(at('app/package.txt'), lib.packageWordAt('    deck  v0.2.0', 5, { name: 'book', address: 'example.test/book' })), path.dirname(at(deck)));
   if (before === undefined) delete process.env.DEF_PHRASE_PKG; else process.env.DEF_PHRASE_PKG = before;
   fs.rmSync(top, { recursive: true });
 });
@@ -218,7 +231,7 @@ test('a {name} in a block of html leads to what fills it in', () => {
   assert.ok(lib.languageNames(['kernel["languages"]["css"] is "html"\n']).has('css'));
 });
 
-test('capital arguments and a family in brackets lead to their definition', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/languages/def.def')) }, () => {
+test('capital arguments and a family in brackets lead to their definition', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/language/def.def')) }, () => {
   const file = path.join(__dirname, 'x.def');
   const indexes = indexFiles([[file, 'machine[for SIGN in [>=, <]] A SIGN B\n    given int, int, gives bool\n        return A SIGN B;\ndef PERCENT percent of WHOLE\n    PERCENT\n']]);
   for (const [line, needle, at] of [['x is a >= b', '>=', 0], ['x is a < b', '<', 0], ['say 5 percent of 80', 'percent', 3]]) {
@@ -255,13 +268,18 @@ test('the words of a package.txt line are told apart', () => {
   const at = (line, text) => { const w = lib.packageWordAt(line, line.indexOf(text) + 1); return w && [w.kind, w.value]; };
   assert.deepEqual(at('start website.def', 'start'), ['keyword', 'start']);
   assert.deepEqual(at('start website.def', 'website'), ['file', 'website.def']);
-  assert.deepEqual(at('index find.index', 'index'), ['keyword', 'index']);
-  assert.deepEqual(at('index find.index', 'find'), ['file', 'find.index']);
-  const needs = 'needs github.com/a/shapes v1.2.0 as geo // note';
+  const needs = 'geo from github.com/a/shapes v1.2.0 // note';
   assert.deepEqual(at(needs, 'github'), ['address', 'github.com/a/shapes']);
   assert.deepEqual(at(needs, 'v1'), ['version', 'v1.2.0']);
   assert.deepEqual(at(needs, 'geo'), ['name', 'geo']);
+  assert.deepEqual(at(needs, 'from'), ['keyword', 'from']);
   assert.equal(at(needs, 'note'), null);
+  assert.deepEqual(at('bmi from ../bmi', '../'), ['folder', '../bmi']);
+  const lines = ['words from github.com/a/words', '    lists   v0.1.0', '', '    random  v0.2.0', 'start a.def'];
+  assert.deepEqual([0, 1, 3, 4].map(n => lib.bookOver(lines, n)), [null, { name: 'words', address: 'github.com/a/words' }, { name: 'words', address: 'github.com/a/words' }, null]);
+  const chapter = lib.packageWordAt(lines[3], 5, lib.bookOver(lines, 3));
+  assert.deepEqual([chapter.kind, chapter.value, chapter.address], ['chapter', 'random', 'github.com/a/words/random']);
+  assert.equal(lib.packageWordAt(lines[3], 13, lib.bookOver(lines, 3)).kind, 'version');
   const replace = 'replace github.com/a/shapes => ../shapes';
   assert.deepEqual(at(replace, '../shapes'), ['folder', '../shapes']);
   assert.deepEqual(at(replace, '=>'), ['keyword', '=>']);
