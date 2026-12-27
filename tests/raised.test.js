@@ -29,3 +29,9 @@ test('a name with a sign beside it is the name alone', () => {
   assert.equal(lib.wordAt('say x₂²', 4).text, 'x₂');
   assert.equal(lib.wordAt('say φβ', 4).text, 'φβ');
 });
+
+test('a name with a sign in it is one word', () => {
+  const file = lib.indexText('/l/a.def', 'def NUMBERβ\n    1\n\nφβ is 2\nsay φβ\n');
+  assert.equal(lib.wordAt('say φβ', 5).text, 'φβ');
+  assert.deepEqual([...lib.variableNames([file])], ['φβ']);
+});
