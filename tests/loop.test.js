@@ -21,7 +21,7 @@ const answer = ['```def', 'The distance between two points.', '=================
   '# The square of how far B is from A.', '# Example: difference squared of 1 and 4', '#          → 9', '---',
   'def difference squared of A and B', '    (B - A) squared', '',
   'The distance from the point X1, Y1 to the point X2, Y2, in the units of the points.', 'Example: distance from 0 0 to 3 4', '         → 5', '---',
-  'def distance from X1 Y1 to X2 Y2', '    square root of (difference squared of X1 and X2 + difference squared of Y1 and Y2)', '',
+  'def distance from X1 Y1 to X2 Y2', '    the square root of (difference squared of X1 and X2 + difference squared of Y1 and Y2)', '',
   'ask for x1', 'ask for y1', 'ask for x2', 'ask for y2',
   'distance is distance from x1 y1 to x2 y2', 'say "The distance is: " distance', '',
   'resources', '    lib/language', '    lib/console', '    lib/math', '    lib/forms', '    lib/joined', '```'].join('\n');
@@ -170,7 +170,7 @@ test('Write this plan with Copilot: one answer, after the language page; the com
     'resources', '    lib/language', '    lib/console', '    lib/math', '    lib/forms', '    lib/joined', ''].join('\n'));
   fs.writeFileSync(file, text);
   assert.throws(() => execFileSync(compiler, ['problems', file], { stdio: 'pipe' }), error => /has only a comment under it/.test(`${error.stdout}${error.stderr}`), 'until its body is described, the compiler says so');
-  fs.writeFileSync(file, text.replace(/ {4}describe how.*\n {4}-+\n/, '    square root of ((X2 - X1) squared + (Y2 - Y1) squared)\n'));
+  fs.writeFileSync(file, text.replace(/ {4}describe how.*\n {4}-+\n/, '    the square root of ((X2 - X1) squared + (Y2 - Y1) squared)\n'));
   assert.equal(execFileSync(compiler, ['run', file], { input: '0\n0\n3\n4\n' }).toString().trim(), 'x1?    y1?    x2?    y2? The distance is: 5');
   assert.deepEqual(logged.filter(line => /plan panel|language model/.test(line)), [], 'nothing failed');
   assert.ok(logged.some(line => line.startsWith('Stand-in answered, ') && line.includes('def distance from X1 Y1 to X2 Y2')), 'the answer is in the output, as it was');
@@ -186,14 +186,14 @@ test('an example that gives another value is said, and the answer is kept', { sk
 });
 
 test('a new word whose places are in small letters is written with them in capitals, as the compiler says, not left as a comment', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
-  const small = answer.replace('def distance from X1 Y1 to X2 Y2\n    square root of (difference squared of X1 and X2 + difference squared of Y1 and Y2)',
-    'def distance from x1 y1 to x2 y2\n    square root of (difference squared of x1 and x2 + difference squared of y1 and y2)');
+  const small = answer.replace('def distance from X1 Y1 to X2 Y2\n    the square root of (difference squared of X1 and X2 + difference squared of Y1 and Y2)',
+    'def distance from x1 y1 to x2 y2\n    the square root of (difference squared of x1 and x2 + difference squared of y1 and y2)');
   assert.notEqual(small, answer);
   const { posted, file } = await asked([small]);
   const { steps, note } = posted.pop();
   assert.equal(note, '', 'it all reads');
   const text = program(steps);
-  assert.match(text, /\ndef distance from X1 Y1 to X2 Y2\n    square root of \(difference squared of X1 and X2 \+ difference squared of Y1 and Y2\)\n/);
+  assert.match(text, /\ndef distance from X1 Y1 to X2 Y2\n    the square root of \(difference squared of X1 and X2 \+ difference squared of Y1 and Y2\)\n/);
   assert.match(text, /\nask for x1\n[\s\S]*\ndistance is distance from x1 y1 to x2 y2\n/, 'the program\'s own names stay as they are');
   fs.writeFileSync(file, text);
   assert.equal(execFileSync(compiler, ['run', file], { input: '0\n0\n3\n4\n' }).toString().trim(), 'x1?    y1?    x2?    y2? The distance is: 5');
@@ -311,7 +311,7 @@ test('Make a new word keeps the other ways to say it stacked over one body', { s
 });
 
 test('Make a word for the selection: you say how the part is written and the word\'s line; Copilot writes its body; the rest of the line stays', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
-  const body = '    square root of ((POINT1 x - POINT2 x) squared + (POINT1 y - POINT2 y) squared)';
+  const body = '    the square root of ((POINT1 x - POINT2 x) squared + (POINT1 y - POINT2 y) squared)';
   const start = [
     'def distance between POINT1 and POINT2', body, '-'.repeat(body.length), '',
     'ask for x1', '----------', '', 'resources', '    lib/language', '    lib/console', '    lib/math', ''].join('\n');
@@ -321,11 +321,11 @@ test('Make a word for the selection: you say how the part is written and the wor
   assert.deepEqual(made.asked, ['POINT1 x', 'def x of POINT1'], 'asked first: the part, then the word\'s line it makes of what you wrote');
   const request = made.sent[0].at(-1).user;
   assert.match(request, /`def x of POINT1`: `x of POINT1` is written for `POINT1 x`/, 'Copilot is told the selection and what you wrote');
-  assert.match(request, /naturally said another way/, 'Copilot is asked for real synonyms');
-  assert.doesNotMatch(request, /square root|distance|ask for/, 'not the line, nor the file');
+  assert.match(request, /one phrase only/, 'Copilot is asked for one way to say it');
+  assert.doesNotMatch(request, /square root|distance|ask for x1/, 'not the line, nor the file');
   assert.match(made.text, /\n    lib\/tables\n/, 'its resource');
   assert.match(made.text, /^The x of the point POINT1\.\n-+\ndef x of POINT1\n    POINT1\["x"\]\n/, 'the word, with its comment');
-  assert.ok(made.text.includes('\n    square root of ((x of POINT1 - POINT2 x) squared + (POINT1 y - POINT2 y) squared)\n'), 'only the part is written, as you said; the rest of the line, a comment, stays');
+  assert.ok(made.text.includes('\n    the square root of ((x of POINT1 - POINT2 x) squared + (POINT1 y - POINT2 y) squared)\n'), 'only the part is written, as you said; the rest of the line, a comment, stays');
   assert.match(made.said[0], /wrote `def x of POINT1` for `POINT1 x`, and the compiler reads the word/);
   fs.writeFileSync(made.file, made.text);
   execFileSync(compiler, ['problems', made.file], { stdio: 'pipe' }); // it reads

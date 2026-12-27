@@ -90,10 +90,9 @@ test('a phrase\'s fixed words are underlined as one line, the spaces between the
   assert.deepEqual(lib.joinedSpans([[0, 3], [6, 17]], 'say a joined with b'), [[0, 3], [6, 17]], 'a place between them');
 });
 
-test('another way to say a word is a stacked def line over the same body', () => {
+test('one phrase for a word is asked for, and stacked def lines keep one body', () => {
   const prompt = lib.bodyPrompt({ phrase: 'biggest of NUMBERS', step: 'the biggest of NUMBERS', file: 'a.def', text: 'say 1', line: 2, index: '' });
-  assert.match(prompt, /naturally said another way/, 'the model is asked for real synonyms');
-  assert.match(prompt, /another `def` line directly under the first/);
+  assert.match(prompt, /one phrase only/);
   const reply = '```def\nThe biggest number in a list.\n---\ndef biggest of NUMBERS\ndef largest of NUMBERS\ndef max of NUMBERS\n    first of NUMBERS\n\nresources\n    lib/lists\n```';
   const def = lib.defFromReply(reply, 'biggest of NUMBERS');
   assert.deepEqual(def, { uses: ['lib/lists'], comment: ['The biggest number in a list.', '-'.repeat('The biggest number in a list.'.length)],

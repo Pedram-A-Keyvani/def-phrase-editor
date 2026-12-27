@@ -107,3 +107,22 @@ say "hi" in green when 1 > 0`);
   const found = lib.colorsIn(t, [t, flags], new Map()).map(c => c.name);
   assert.deepStrictEqual(found, ['green']);
 });
+
+test('the names in the rules of a phrase about colors', () => {
+  const rules = indexText('/nowhere/rules.def', `def the color code of COLOR
+    "31" when COLOR = "red".
+    otherwise "37".
+
+def the background code of COLOR
+    "44" when COLOR = "blue".
+
+def the word for SIZE
+    "31" when SIZE = "red".
+
+def[COLOR BACKGROUND is its name] TEXT in COLOR on BACKGROUND
+    TEXT
+
+say "hi" in red on blue`);
+  const found = lib.colorsIn(rules, [rules, flags], lib.defOrder(['/nowhere/rules.def'], [rules])).map(c => `${c.line}|${c.name}|${c.color}|${rules.lines[c.line].slice(c.start, c.end)}`);
+  assert.deepStrictEqual(found.sort(), ['13|blue|#2472c8|blue', '13|red|#cd3131|red', '1|red|#cd3131|red', '5|blue|#2472c8|blue']);
+});

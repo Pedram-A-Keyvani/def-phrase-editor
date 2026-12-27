@@ -2203,7 +2203,7 @@ function colorOfCode(code) {
   if (n >= 100 && n <= 107) return BRIGHT_COLORS[n - 100];
   return null;
 }
-// The entries of color tables in the files: `self["colors"]["green"] is "32"`, as
+// The entries of color tables in the files: `self["colors"]["green"] is "32"`, or a rule about them, as
 // [{ table, name, code, color, file, line, start, end }] (start/end: the name inside its quotes)
 function colorEntries(indexes) {
   const found = [];
@@ -2216,6 +2216,16 @@ function colorEntries(indexes) {
         found.push({ table: m[1], name: m[2], code: m[3], color: color || COLOR_NAMES[m[2].toLowerCase()] || null,
           file: index.file, line, start, end: start + m[2].length });
       }
+      // a rule of a phrase about colors: `"32" when COLOR = "green".` under `def the color code of COLOR`
+      const rule = /^\s+"([^"]*)"\s+when\s+[A-Z][A-Z0-9_]*\s*=\s*"([^"]+)"/.exec(text);
+      if (!rule) return;
+      let head = line;
+      while (head > 0 && /^\s|^$/.test(index.lines[head])) head--;
+      const phrase = /^def(?:\[[^\]]*\])?\s+(.+)$/.exec(index.lines[head]);
+      if (!phrase || !isColorTable(phrase[1])) return;
+      const start = rule[0].length - rule[2].length - 1;
+      found.push({ table: phrase[1], name: rule[2], code: rule[1], color: colorOfCode(rule[1]) || COLOR_NAMES[rule[2].toLowerCase()] || null,
+        file: index.file, line, start, end: start + rule[2].length });
     });
   }
   return found;
@@ -2370,7 +2380,7 @@ function findCandidates(file, indexes) {
   for (const index of indexes) {
     if (!inside(index.file)) continue;
     for (const def of index.defs) {
-      if (def.language !== 'def' || !def.readable) continue;
+      if (!def.readable) continue; // in whatever language its body is written
       const phrase = def.readable.trim().replace(/\s+/g, ' ');
       const key = phrase.toLowerCase();
       if (!phrase || seen.has(key)) continue;
@@ -2470,7 +2480,7 @@ function usableFindLines(typed, lines) {
 }
 
 // Where a phrase picked for a typed line goes: from its first fixed word already written at the end
-// of the line (so `beta is ` stays before `an empty table`), or the whole line when it starts with a
+// of the line (so `beta is ` stays before `a new table`), or the whole line when it starts with a
 // place or none of its words is there. { start, end } as columns of TEXT.
 function phrasePlacement(text, cursor, phrase, def) {
   const indent = /^\s*/.exec(text)[0].length;
@@ -2489,7 +2499,7 @@ function phrasePlacement(text, cursor, phrase, def) {
 }
 
 // TEXT with the picked PHRASE written where it replaces TYPED (`beta is an empty object` with
-// `an empty table` gives `beta is an empty table`).
+// `a new table` gives `beta is a new table`).
 function lineWithPhrase(text, phrase, def) {
   const at = phrasePlacement(text, text.length, phrase, def);
   return text.slice(0, at.start) + phrase.trim().replace(/\s+/g, ' ') + text.slice(at.end);
@@ -2716,7 +2726,7 @@ function wordPrompt({ written, problem, file, text, line, index, tried = [] }) {
   const request = [
     'A new word for what these lines say, and the lines written with it:', '```def', ...written.split('\n'), '```',
     problem ? `The compiler said of them: ${problem}` : '',
-    'Answer in one ```def block with: a comment of one sentence saying what the word gives or does, with a line of --- as long as it under it; the word as `def PHRASE`, a short phrase of plain words, its places in CAPITALS for the values it is given; when the same word is naturally said another way, each other way as another `def` line directly under the first, over the same body, with the same places (a real synonym that means exactly what it gives, not merely a similar word); then its body indented four spaces under the last of those lines and its last line the value it gives; an empty line; then the lines to write at <<< HERE >>>, which use the new word with the names of the file.',
+    'Answer in one ```def block with: a comment of one sentence saying what the word gives or does, with a line of --- as long as it under it; the word as `def PHRASE`, a short phrase of plain words, its places in CAPITALS for the values it is given (one phrase only, starting with `the` or `a` when it names a value; other words a person may ask for it with go in the comment, where `find` reads them); then its body indented four spaces under it and its last line the value it gives; an empty line; then the lines to write at <<< HERE >>>, which use the new word with the names of the file.',
     'Keep what the lines mean, and the names as the file spells them.',
   ].filter(Boolean).join('\n');
   return writePrompt({ request, file, text, line, index, found: [], tried, answer: 'Answer as said under # Write, in one ```def block. No explanation.' });
@@ -2753,7 +2763,7 @@ function partBodyPrompt({ phrase, part, call, tried = [] }) {
     `The new word \`def ${phrase}\`: \`${call}\` is written for \`${part}\`, and gives what \`${part}\` means, nothing more.`,
     places.length ? `Its places, ${places.join(', ')}, are the values it is given, in capitals in its body too.` : '',
     'Over it, a comment: one sentence saying what it gives; then `Example: ` and the phrase with values in its places, and under it `         → ` and the value it gives; then a line of --- as long as the longest line of the comment.',
-    `Then \`def ${phrase}\`; when the same word is naturally said another way, each other way as another \`def\` line directly under the first, with the same places in capitals and over the same body (only a real synonym that means exactly what it gives); then its body indented four spaces under the last of those lines, its last line the value it gives.`,
+    `Then \`def ${phrase}\` (one phrase only; other words a person may ask for it with go in the comment, where \`find\` reads them); then its body indented four spaces under it, its last line the value it gives.`,
     'Answer with the comment and the def, and after them, when they need any, a line `resources` with the names they need under it, in one ```def block. No explanation.',
   ].filter(Boolean);
   for (const t of tried) out.push('', 'Your earlier answer:', '```def', ...t.lines, '```', `The compiler said: ${t.error}`, 'Write it again so that it reads.');
@@ -2925,7 +2935,7 @@ function bodyPrompt({ phrase, step, remarks = [], file, text, line, index, tried
     places.length ? `Its places, ${places.join(', ')}, are the values it is given: write them in capitals, as the def does.` : '',
     remarks.length ? `What the plan says of the values: ${remarks.join(' ')}` : '',
     'Write it whole. Over it, a comment: one sentence saying what it gives, with the units its values are in; then `Example: ` and the phrase with values in place of its places, and under it `         → ` and the value it gives; then a line of --- as long as the longest line of the comment.',
-    `Then \`def ${phrase}\`; when the same word is naturally said another way, each other way as another \`def\` line directly under the first, over the same body, with the same places in capitals (only a real synonym that means exactly what it gives); then its body indented four spaces under the last of those lines, its last line the value it gives. Work it out as it is known to be worked out (a formula, the usual units), with the phrases listed. The example is run, and must give what it says.`,
+    `Then \`def ${phrase}\` (one phrase only; other words a person may ask for it with go in the comment, where \`find\` reads them); then its body indented four spaces under it, its last line the value it gives. Work it out as it is known to be worked out (a formula, the usual units), with the phrases listed. The example is run, and must give what it says.`,
   ].filter(Boolean).join('\n');
   return writePrompt({ request, file, text, line, index, found: [], tried, answer: 'Answer with the comment and the def, and after them, when they need any, a line `resources` with the names they need under it, in one ```def block. No explanation.' });
 }

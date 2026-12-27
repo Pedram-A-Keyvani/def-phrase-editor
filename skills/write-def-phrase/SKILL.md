@@ -71,8 +71,8 @@ the new-word skill rather than inventing a phrase or a word.
   it is given and gives: take the phrase whose kinds fit. A thing of several parts is one table.
 - Tell it as a story: a line that is done again is `until it ...` under that line, never the same line written
   twice; no counter, flag or empty list to fill where a phrase says it (`count goes up by 1`, `each ... in`).
-- A step no phrase says is a new word: use the new-word skill. A new word may give another natural way
-  to say it as its own header line directly over the same body, with the same places in capitals.
+- A step no phrase says is a new word: use the new-word skill. One meaning has one phrase:
+  a word is not said a second way beside the first.
 - A comment is plain lines with a line of `---` under them, and an empty line over it; there is no
   `#` or `//`. What the file is goes at its top, with `===` under it.
 - A line of `---` makes every line over it, back to an empty line, a comment, and the compiler never

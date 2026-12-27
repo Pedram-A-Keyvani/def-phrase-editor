@@ -62,13 +62,12 @@ test('a comment the model writes with marks over it, or apart from it, is writte
   assert.deepEqual(lib.defFromReply('```def\n---\nThe BMI.\n---\ndef b\n    1\n```', 'b').comment, ['The BMI.', '--------']);
 });
 
-test('a word may be said another way: stacked def lines share its body', () => {
+test('one phrase for a word is asked for; stacked def lines are read all the same', () => {
   const stacked = lib.wordFromReply('```def\nThe biggest number.\n---\ndef biggest of NUMBERS\ndef largest of NUMBERS\n    first of NUMBERS\n\nsay biggest of numbers\n\nresources\n    lib/console\n```');
   assert.deepEqual(stacked.def, ['def biggest of NUMBERS', 'def largest of NUMBERS', '    first of NUMBERS']);
   assert.deepEqual(stacked.lines, ['say biggest of numbers']);
   const prompt = lib.wordPrompt({ written: 'say biggest of numbers', problem: '', file: 'a.def', text: 'say 1\n', line: 1, index: '' });
-  assert.match(prompt, /naturally said another way/);
-  assert.match(prompt, /each other way as another `def` line directly under the first/);
+  assert.match(prompt, /one phrase only/);
   const partPrompt = lib.partBodyPrompt({ phrase: 'biggest of NUMBERS', part: 'biggest of numbers', call: 'biggest of NUMBERS' });
-  assert.match(partPrompt, /naturally said another way/);
+  assert.match(partPrompt, /one phrase only/);
 });

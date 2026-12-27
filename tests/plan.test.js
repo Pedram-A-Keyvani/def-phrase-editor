@@ -43,8 +43,8 @@ test('a phrase taken for a step: its words to fill in, and the resource it needs
   assert.equal(taken.found, true);
   // a phrase found by meaning carries the whole line for the step and every resource it reads with
   const unsaid = { ...steps[1], define: 'beta is an empty widget', describe: 'describe how you want to beta is an empty widget', guess: '"beta" is empty', left: ['widget'], said: 'no phrase says this yet' };
-  const meant = lib.withPhrase(unsaid, { phrase: 'an empty table', use: 'lib/tables', line: 'beta is an empty table', uses: ['lib/tables', 'lib/forms'] });
-  assert.equal(meant.text, 'beta is an empty table');
+  const meant = lib.withPhrase(unsaid, { phrase: 'a new table', use: 'lib/tables', line: 'beta is a new table', uses: ['lib/tables', 'lib/forms'] });
+  assert.equal(meant.text, 'beta is a new table');
   assert.deepEqual(meant.uses, ['lib/tables', 'lib/forms']);
   assert.equal(meant.define, '');
   assert.equal(meant.describe, '');
@@ -206,7 +206,7 @@ test('a plan step with no phrase gets installed phrases by meaning, checked with
     sendRequest: async messages => {
       const prompt = messages.at(-1);
       asked.push(prompt);
-      const answer = /# Line\ngamma is an empty gadget/.test(prompt) ? '```text\nan empty list\n```' : '```text\nan empty table\n```';
+      const answer = /# Line\ngamma is an empty gadget/.test(prompt) ? '```text\nan empty list\n```' : '```text\na new table\n```';
       return { text: (async function* () { yield answer; })() };
     },
   };
@@ -255,20 +255,20 @@ test('a plan step with no phrase gets installed phrases by meaning, checked with
   const enriched = posted.pop().steps;
   assert.equal(asked.length, 2, 'each step no phrase says is asked once');
   assert.match(asked[0], /# Line\nbeta is an empty widget/);
-  assert.match(asked[0], /- an empty table — resource lib\/tables/);
+  assert.match(asked[0], /- a new table — resource lib\/tables/);
   assert.match(asked[1], /# Line\ngamma is an empty gadget/);
   assert.match(asked[1], /- an empty list — resource lib\/lists/);
-  const table = enriched[0].phrases.find(p => p.phrase === 'an empty table');
+  const table = enriched[0].phrases.find(p => p.phrase === 'a new table');
   const list = enriched[1].phrases.find(p => p.phrase === 'an empty list');
   assert.ok(table && list, 'only the picked installed phrases are added');
-  assert.equal(table.line, 'beta is an empty table');
+  assert.equal(table.line, 'beta is a new table');
   assert.equal(list.line, 'gamma is an empty list');
   for (const [pick, libs] of [[table, ['lib/tables', 'lib/forms']], [list, ['lib/lists', 'lib/forms']]])
     for (const use of libs) assert.ok(pick.uses.includes(use), `the whole line needs ${use}`);
 
   await receive({ take: { step: enriched[0], phrase: table }, at: 0 });
   const taken = posted.pop().taken;
-  assert.equal(taken.text, 'beta is an empty table');
+  assert.equal(taken.text, 'beta is a new table');
   assert.deepEqual([...taken.uses].sort(), ['lib/forms', 'lib/tables']);
   assert.equal(taken.define, '');
   assert.equal(lib.planDraft([taken]).uses.includes('lib/forms'), true);
