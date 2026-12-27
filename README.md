@@ -64,7 +64,7 @@ or in VS Code: Extensions view → def-phrase → **Uninstall**.
 ## Before you start
 
 The extension needs the compiler. Install it as
-[its README](https://github.com/Pedram-A-Keyvani/def-phrase#install) says: a file to download, for each system. If it can't find
+[its README](https://github.com/Pedram-A-Keyvani/def-phrase#install) says: one line to paste in a terminal. If it can't find
 `def-phrase`, it says so once at the start (**How to install it**, **I have it: choose the file…**,
 **Not now**, **Don't ask again**, which lasts until the next version). It never downloads
 anything. To use another compiler, set `def-phrase.compiler` to its full path.
