@@ -8,7 +8,7 @@
 In VS Code, open Extensions, search for **def-phrase**, and choose **Install**. VS Code keeps it up to date. Or from a terminal:
 
 ```console
-code --install-extension def-phrase-editor.def-phrase
+code --install-extension def-phrase.def-phrase
 ```
 
 On a Mac, `code` is a command only after you run **Shell Command: Install 'code' command in PATH** from the
@@ -18,8 +18,9 @@ Without the Marketplace, download the `.vsix` file from the
 [latest release](https://github.com/Pedram-A-Keyvani/def-phrase-editor/releases/latest), and in Extensions choose
 **… → Install from VSIX…**. A newer one installs over the old one the same way.
 
-Up to 0.99.60 the extension was `def-phrase.def-phrase`, and VS Code takes this one for another. Remove the old one first, so that
-the two do not run together: `code --uninstall-extension def-phrase.def-phrase`. Your settings stay.
+Up to 0.91.0 the extension was called def-lang. 0.92.0 is a new extension, def-phrase, so remove
+the old one first (`code --uninstall-extension def-lang.def-lang`). Its settings start with
+`def-phrase.` now, and the compiler's is `def-phrase.compiler`.
 
 ### Build a .vsix
 
@@ -55,7 +56,7 @@ of itself on GitHub, once a day and at once after it is installed or updated, an
 ## Uninstall
 
 ```console
-code --uninstall-extension def-phrase-editor.def-phrase
+code --uninstall-extension def-phrase.def-phrase
 ```
 
 or in VS Code: Extensions view → def-phrase → **Uninstall**.
