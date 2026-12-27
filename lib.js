@@ -144,6 +144,15 @@ function phrasesOfThing(line) {
   return [`${m[1]} ${m[2]} with ${parts.map(part => `${part} ${place(part)}`).join(' and ')}`, ...parts.map(part => `the ${part} of ${place(m[2])}`)];
 }
 
+// A question is denied in its own words, as `not` of lib/logic says: `is known` is `is not known`, `contains` is
+// `does not contain`. What the verb of a question becomes, or null when the word is no such verb.
+function deniedVerb(word) {
+  if (word === 'is' || word === 'are') return word + ' not';
+  if (word === 'has') return 'does not have';
+  if (!/^[a-z]+s$/.test(word)) return null;
+  return 'does not ' + word.replace(/ies$/, 'y').replace(/(ch|sh|ss|x|z|o)es$/, '$1').replace(/([^s])s$/, '$1');
+}
+
 // A pattern as a regular expression: its words in capitals (A0, A1, ...) take anything. Fixed words become
 // named groups k0, k1, ... so we know where each one matched.
 function readableToRegex(text, argumentName, wholeLine = false) {
@@ -166,7 +175,11 @@ function readableToRegex(text, argumentName, wholeLine = false) {
       const letter = /[\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]/u;
       const before = letter.test(word[0]) ? '(?<![\\p{L}\\p{Nd}\\p{Nl}_\\u2080-\\u2089-])' : '';
       const after = letter.test(word[word.length - 1]) ? '(?![\\p{L}\\p{Nd}\\p{Nl}_\\u2080-\\u2089-])' : '';
-      tokens.push([!letter.test(word), before + '(?<k' + keywords++ + '>' + escapeRegex(word) + ')' + after, false]);
+      // `A0 is known`, but not `A0 is A1`: a name is no question; a verb comes right after a place
+      const be = word === 'is' || word === 'are', next = text.slice(pos).trim().split(/\s+/)[0];
+      const denied = tokens.length && (be ? next && next !== 'not' && !argument.test(next) : tokens[tokens.length - 1][2]) ? deniedVerb(word) : null;
+      const said = denied ? `(?:${denied.split(' ').map(escapeRegex).join('\\s+')}|${escapeRegex(word)})` : escapeRegex(word);
+      tokens.push([!letter.test(word), before + '(?<k' + keywords++ + '>' + said + ')' + after, false]);
     }
   }
   let source = '';
@@ -1537,10 +1550,16 @@ function completionsAt(index, n, column, indexes) {
     else if (named && 'is always'.startsWith(named[1])) add('statement', 'is always VALUE', 'is always ${1:value}', ALWAYS_HELP, { filter: 'is always', start: column - named[1].length, sort: '1' });
   }
   const seen = new Set();
+  const denying = /(?:^|\s)((?:is|are|does)\s+n\S*(?:\s+\S*)?)$/.exec(before); // `... is n`: the questions, denied
   for (const other of visible) {
     for (const def of other.defs) {
       if (def.keywords === 0) continue;
       const snippet = defSnippet(def);
+      const verb = denying && snippet.leading && /^([a-z]+) \S/.exec(snippet.insert + ' .')?.[1], denied = verb && deniedVerb(verb);
+      if (denied && !/^(?:is|are) (?:not\b|\$\{\d+:[^}]*\}$)/.test(snippet.insert)) {
+        const deny = text => denied + text.slice(verb.length), label = snippet.label.replace(' ' + verb, ' ' + denied);
+        if (!seen.has(label)) seen.add(label), add('follow', label, deny(snippet.insert), 'Not `' + def.readable + '`.', { filter: deny(snippet.filter), start: column - denying[1].length, detail: path.basename(other.file), sort: '1' });
+      }
       if (!snippet.filter || seen.has(snippet.label)) continue;
       if (def.asksBefore && !def.readable.startsWith(text)) continue; // a line of its own
       // `A0 is A1`: only after something is typed
