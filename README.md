@@ -5,8 +5,8 @@
 
 ## Install
 
-Build the `.vsix` file ([below](#build-a-vsix)): there is none to download yet. Then, on Linux, a Mac or
-Windows, open Extensions in VS Code, choose **… → Install from VSIX…**, select the file, and reload the
+Download the `.vsix` file from the
+[latest release](https://github.com/Pedram-A-Keyvani/def-phrase-editor/releases/latest). Then, on Linux, a Mac or Windows, open Extensions in VS Code, choose **… → Install from VSIX…**, select the file, and reload the
 window with **Developer: Reload Window** from the Command Palette. Or install it from a terminal:
 
 ```console
@@ -63,14 +63,13 @@ or in VS Code: Extensions view → def-phrase → **Uninstall**.
 
 ## Before you start
 
-The extension needs the compiler. Install it with `make -C def-phrase install`, as
-[its README](https://github.com/Pedram-A-Keyvani/def-phrase#install) says. If it can't find
+The extension needs the compiler. Install it as
+[its README](https://github.com/Pedram-A-Keyvani/def-phrase#install) says: a file to download, for each system. If it can't find
 `def-phrase`, it says so once at the start (**How to install it**, **I have it: choose the file…**,
 **Not now**, **Don't ask again**, which lasts until the next version). It never downloads
 anything. To use another compiler, set `def-phrase.compiler` to its full path.
 
-The compiler has steps of its own for [a Mac](https://github.com/Pedram-A-Keyvani/def-phrase#on-a-mac) and for
-[Windows](https://github.com/Pedram-A-Keyvani/def-phrase#on-windows), which put it on your PATH. Start VS Code again after them.
+Quit and open VS Code again after that, so that it finds it on your PATH.
 
 ## With the compiler
 

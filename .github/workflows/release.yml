@@ -1,0 +1,38 @@
+# Releases the extension as package.json has it on main: Actions > Release > Run workflow. Its tests run first; then the
+# version is tagged, and its .vsix is there to download. The extension looks there for a newer one.
+name: Release
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: The version is new, and the branch is main
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::run this on main"; exit 1; }
+          version=v$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
+          found=$(git ls-remote --tags origin "refs/tags/$version")
+          [ -z "$found" ] || { echo "::error::$version is tagged already: put a new version in package.json"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - run: node --test tests/*.test.js
+      - run: python3 build_vsix.py
+      - name: Tag it, and give it the file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag "$VERSION" "$GITHUB_SHA"
+          git push origin "refs/tags/$VERSION"
+          gh release create "$VERSION" --verify-tag --title "def-phrase for VS Code $VERSION" --notes "Install it: https://github.com/$GITHUB_REPOSITORY#install" "def-phrase-${VERSION#v}.vsix"
