@@ -94,7 +94,7 @@ function languageNames(files) {
   // and the flags, with what each says of a word, and how a question is denied
   names.flags = [];
   names.denials = [];
-  // and the statements whose lines below are C (`cshared`): a fact of the kernel, `shared c` or `hook c`
+  // and the statements whose lines below are C (`shared c`): a fact of the kernel, `shared c` or `hook c`
   names.holdsC = new Set();
   for (const text of texts) {
     for (const m of text.matchAll(/^language[ \t]+(\w+(?:[ \t]+\w+)*)[ \t]*$/gm)) names.add(m[1]);
@@ -126,13 +126,13 @@ const wordsBelow = (phrase, facts) => {
   return first < 0 ? [] : words.slice(first).filter(word => !CAPITALS.test(word));
 };
 
-// `[for SIGN in [>=, >]]`: one phrase for each item; null without it
+// `[for each SIGN in [>=, >]]`: one phrase for each item; null without it
 function familyOf(facts) {
   const made = /^(.+?)\s+in\s+\[(.*)\]$/.exec((facts.get('one for each') || [''])[0]);
   return made && { names: made[1].split(/\s+/), items: made[2].split(',').map(item => item.trim().split(/\s+/)) };
 }
 
-// `def say A0`, `machine[inside of] A0 squared`, `html greeting`: a definition line starts with
+// `def say A0`, `machine[goes inside of] A0 squared`, `html greeting`: a definition line starts with
 // its language, then flags in brackets, then the pattern; modifiers may stand in front.
 function parseDefinitionLine(text, languages) {
   const modifiers = languages.modifiers ? new RegExp('^(?:(?:' + [...languages.modifiers].map(escapeRegex).join('|') + ')\\s+)*') : MODIFIERS;
@@ -399,7 +399,7 @@ function indexText(file, text, languages = languageNames([text])) {
     inBody = false;
     inHtml = null;
     entryBody = null;
-    // `cshared`: the lines under it are C
+    // `shared c`: the lines under it are C
     if (languages.holdsC && languages.holdsC.has(line.trimEnd())) { inBody = true; group = null; return; }
     let m;
     const parsed = parseDefinitionLine(line, languages);
@@ -1606,9 +1606,9 @@ function variableAt(line, column, indexes) {
 // The words of an entry, not library phrases: hover shows what they do.
 const KEY_HELP = {
   'language': '**language**: a way to start a word, like `def` or `machine`. Its hooks say who reads the body of a word written with it.',
-  'flag': '**flag**: something written in `[...]` after a language, like `def[inside boxes]`. Its hooks act on the word as it is made.',
+  'flag': '**flag**: something written in `[...]` after a language, like `def[goes inside boxes]`. Its hooks act on the word as it is made.',
   'modifier': '**modifier**: a word written before a language, like `changes` in `changes def`. Its hooks act on the word that follows it.',
-  'statement': '**statement**: a line of its own kind, which is not a call of a word, like `cshared`. Its `hook line` runs when the line is read.',
+  'statement': '**statement**: a line of its own kind, which is not a call of a word, like `shared c`. Its `hook line` runs when the line is read.',
   'mistake': '**mistake**: how a library\'s words are often written wrong. When a line written as its `words` cannot be read, the compiler reads its `write` instead, with what the names took, and if that reads says `because`: what is meant, and why.',
   'words': '**words**: how a statement, flag or mistake is written, when its name is not. Its names in capitals take the words in their places.',
   'write': '**write**: under a mistake, what a line written as its `words` means; its names in capitals get what they took.',
@@ -1954,7 +1954,7 @@ const COMPILER_HELP = {
 };
 const KIND_WORDS = new Set(['value', 'int', 'float', 'text', 'list', 'table', 'bool', 'range', 'stream', 'nothing']);
 // The compiler word under the cursor on a line of a library file, or null:
-// { word, start, end }. Definition words start a line (after any modifiers), `cshared`
+// { word, start, end }. Definition words start a line (after any modifiers), `shared c`
 // is a line of its own, `given` lines and `for NAME in ...` lines are one level in,
 // and the C below them (two levels in) has no compiler words.
 function compilerWordAt(text, character) {
@@ -1980,7 +1980,7 @@ function compilerWordAt(text, character) {
 }
 
 // The entry word under the cursor on a line: a modifier or language at the start of a definition
-// (`changes def NAME becomes its name`), a statement (`cshared`), or a flag one level in
+// (`changes def NAME becomes its name`), a statement (`shared c`), or a flag one level in
 // (`for OP in > <`), declared by `modifier`, `language`, `statement` or `flag` in a library.
 // { entry, start, end }, the entry being { kind, name, file, line }.
 function entryWordAt(text, column, indexes, files) {
@@ -2056,7 +2056,7 @@ function statementWordsIn(text, entries, files) {
   return found;
 }
 
-// The flags in the brackets of a definition line (`machine[indented BODY, ITEM has its name] ...`),
+// The flags in the brackets of a definition line (`machine[BODY is under it, ITEM is set] ...`),
 // each as the library's `flag` entry it is written as: { entry, places, start, end, solid, dotted },
 // with the flag's own words solid and what fills its places dotted; places are { name, text }. A flag no entry fits is left out.
 function headerFlags(text, entries) {
@@ -2121,7 +2121,7 @@ function flagFacts(entry, indexes) {
   return found;
 }
 
-// The arguments of a def line (`def[COLOR is its name] TEXT in COLOR`), from the left: their names,
+// The arguments of a def line (`def[COLOR is taken as written] TEXT in COLOR`), from the left: their names,
 // and whether each is given as written (the name there, as a text) instead of a value: a place of a
 // flag whose hook puts it in the kernel's fact `is its name`, as the indexes' flag entries say.
 function headerArguments(header, indexes = []) {
@@ -2650,7 +2650,7 @@ function planDraft(steps, { comments = false } = {}) {
   };
   steps.forEach((step, i) => { // the new words first: a def whose body says what to describe there
     if (!step.use || !step.define || !step.describe || (step.text || '').trim()) return;
-    put(`def${step.literal ? `[literal ${step.literal}]` : ''} ${step.define}`, i);
+    put(`def${step.literal ? `[${step.literal.split(' ').map(word => `${word} is a word`).join(', ')}]` : ''} ${step.define}`, i);
     put(`    ${step.describe}`, i);
     put('    ' + '-'.repeat(Math.max(3, [...step.describe].length)), i);
     put('', i);

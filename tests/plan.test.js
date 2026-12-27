@@ -420,7 +420,7 @@ test('a new word a plan proposes is a def over the program, its body what to des
   });
   const planned = lib.planLines(output);
   assert.deepEqual(planned.lines, [
-    'def[literal BMI] BMI of HEIGHT and WEIGHT', '    describe how you want to calculate BMI', '    --------------------------------------', '',
+    'def[BMI is a word] BMI of HEIGHT and WEIGHT', '    describe how you want to calculate BMI', '    --------------------------------------', '',
     'ask for height', 'ask for weight', 'bmi is BMI of height and weight', 'say "The BMI is: " bmi',
     '', 'resources', '    lib/language', '    lib/joined',
   ]);

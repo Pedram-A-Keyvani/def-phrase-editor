@@ -50,7 +50,7 @@
       "include": "#machine-def"
     },
     {
-      "include": "#cshared-block"
+      "include": "#shared-c-block"
     },
     {
       "include": "#def"
@@ -697,9 +697,9 @@
         }
       ]
     },
-    "cshared-block": {
-      "name": "meta.cshared.def",
-      "begin": "^(cshared)\\s*$",
+    "shared-c-block": {
+      "name": "meta.shared-c.def",
+      "begin": "^(shared c)\\s*$",
       "beginCaptures": {
         "1": {
           "name": "storage.type.def.def"

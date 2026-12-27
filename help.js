@@ -18,9 +18,9 @@ const HOOKS = {
 // What a def-phrase hook can say of the word it makes (`hook define WORD`) or of a statement's line
 // (`hook line LINE`): `WORD["FACT"] is VALUE`, as def-phrase's KERNEL.md has it.
 const FACTS = {
-  'has its name': 'a place that takes the name of a variable, not a value, and the variable gets what the word gives (`give weight`): `WORD["has its name"] is "NAME"`, as `[NAME has its name]` says.',
-  'is its name': 'places whose value is the name written there, as a text (`x of point` gives ITEM the text "x"): `add "NAMES" to WORD["is its name"]`, as `[ITEM is its name]` says.',
-  indented: 'places that take the lines indented under the line, which the word\'s C puts where they run: `add "NAMES" to WORD["indented"]`, as `[indented BODY]` says.',
+  'has its name': 'a place that takes the name of a variable, not a value, and the variable gets what the word gives (`give weight`): `WORD["has its name"] is "NAME"`, as `[NAME is set]` says.',
+  'is its name': 'places whose value is the name written there, as a text (`x of point` gives ITEM the text "x"): `add "NAMES" to WORD["is its name"]`, as `[ITEM is taken as written]` says.',
+  indented: 'places that take the lines indented under the line, which the word\'s C puts where they run: `add "NAMES" to WORD["indented"]`, as `[BODY is under it]` says.',
   later: 'places worked out where the word\'s C uses them, not before it runs: a question (`given bool`), a step (`given nothing`), a value it gives with `GIVE(PLACE)`, or a line it runs with `TRY(PLACE)`, which is true when nothing went wrong.',
   decides: 'the question that picks the first later place (true) or the second (false). When its answer is known while compiling, only that place is written.',
   ends: 'true: the word\'s C may end the word it is in with `END(PLACE)`, which then gives that place\'s value.',
@@ -72,7 +72,7 @@ function cAt(index, n) {
 }
 
 // What an `answers` line under a `machine` tells the compiler: the word under the cursor, read
-// through a `[for NAME in ...]` family (`answers SIGN` is `answers +` and `answers -`).
+// through a `[for each NAME in ...]` family (`answers SIGN` is `answers +` and `answers -`).
 const ANSWERS = {
   kinds: 'true exactly when its argument is one of these kinds; where the compiler knows the kinds, only the part of `X if QUESTION otherwise Y` that is chosen is in the app.',
   and: 'it joins two such questions: true when both are; the compiler answers it when it can answer them.',
@@ -281,7 +281,7 @@ function bracket(header, hit, line, column, all) {
   return null;
 }
 
-// A flag's own words in a definition's brackets (`[ITEM has its name]`): what the library's `flag`
+// A flag's own words in a definition's brackets (`[ITEM is set]`): what the library's `flag`
 // entry it is written as says, in the comment over it. A `for` flag also lists the words it makes.
 function flagWordAt(header, line, start, all) {
   const flags = lib.headerFlags(line, all.flatMap(i => i.entries || []));

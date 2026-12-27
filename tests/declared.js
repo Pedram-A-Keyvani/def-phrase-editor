@@ -8,21 +8,21 @@ const lib = require('../lib.js');
 
 const flag = (name, ...facts) => `flag ${name}\n    hook define WORD\n${facts.map(fact => `        ${fact}\n`).join('')}\n`;
 const DECLARED = [
-  flag('for NAMES in ITEMS', 'WORD["one for each"] is "NAMES in ITEMS"'),
-  flag('literal NAMES', 'add "NAMES" to WORD["literal"]'),
-  flag('NAME has its name', 'WORD["has its name"] is "NAME"'),
+  flag('for each NAMES in ITEMS', 'WORD["one for each"] is "NAMES in ITEMS"'),
+  flag('NAMES is a word', 'add "NAMES" to WORD["literal"]'),
+  flag('NAME is set', 'WORD["has its name"] is "NAME"'),
   flag('SAID → OTHER', 'WORD["within"] is "SAID → OTHER"'),
-  flag('indented NAMES', 'add "NAMES" to WORD["indented"]'),
-  flag('later NAMES', 'add "NAMES" to WORD["later"]'),
-  flag('decides NAME', 'WORD["decides"] is "NAME"'),
-  flag('ends', 'WORD["ends"] is true'),
-  flag('c NAME', 'WORD["c name"] is "NAME"'),
+  flag('NAMES is under it', 'add "NAMES" to WORD["indented"]'),
+  flag('NAMES is worked out later', 'add "NAMES" to WORD["later"]'),
+  flag('NAME decides', 'WORD["decides"] is "NAME"'),
+  flag('ends the word', 'WORD["ends"] is true'),
+  flag('c calls it NAME', 'WORD["c name"] is "NAME"'),
   'machine[is → is not, are → are not, has → does not have, VERBs → does not VERB, VERBes → does not VERB, VERBies → does not VERBy] not QUESTION\n    answers not\n    given value, gives bool\n        return !dl_truth(QUESTION);\n',
-  'statement cshared\n    hook line LINE\n        LINE["shared c"] is true\n',
+  'statement shared c\n    hook line LINE\n        LINE["shared c"] is true\n',
 ].join('');
 
 // a phrase that names a value, for a test whose programs name some
-exports.NAMES = 'machine[NAME has its name] NAME is VALUE\n    given value\n        SET(NAME, VALUE);\n';
+exports.NAMES = 'machine[NAME is set] NAME is VALUE\n    given value\n        SET(NAME, VALUE);\n';
 exports.DECLARED = DECLARED;
 exports.indexText = (file, text) => lib.indexText(file, text, lib.languageNames([DECLARED, text]));
 // the file NAME of a library in a folder of its own, beside its find index INDEX

@@ -7,10 +7,10 @@ const help = require('../help');
 const text = `// a library
 
 // the questions
-machine[for SIGN in [>=, >]] A SIGN B
+machine[for each SIGN in [>=, >]] A SIGN B
     given int, int gives bool
         return A SIGN B && dl_ok("x");
-cshared
+shared c
     /* whether it is fine */
     static bool dl_ok(const char *s) {
         return s != 0;
@@ -22,22 +22,22 @@ flag shout
 const index = indexText('/nowhere/a.def', text);
 // flags as a library declares them, each with what it does above it
 const flags = indexText('/nowhere/flags.def', [
-  ['for NAMES in ITEMS', 'makes one word for each item.'],
-  ['inside NAMES', 'the phrase goes inside phrases with those words.'],
-  ['c NAME', 'C calls the word by NAME.'],
-  ['NAMES is its name', 'the value of a place is the name written there.'],
-  ['NAME has its name', 'a place is the name of a variable.'],
-  ['indented NAMES', 'the lines indented under it.'],
+  ['for each NAMES in ITEMS', 'makes one word for each item.'],
+  ['goes inside NAMES', 'the phrase goes inside phrases with those words.'],
+  ['c calls it NAME', 'C calls the word by NAME.'],
+  ['NAMES is taken as written', 'the value of a place is the name written there.'],
+  ['NAME is set', 'a place is the name of a variable.'],
+  ['NAMES is under it', 'the lines indented under it.'],
 ].map(([name, said]) => `${said}\n${'-'.repeat(said.length)}\nflag ${name}\n    hook define WORD\n        WORD is WORD\n`).join('\n') + '\nstatement shared NAME\n\nstatement always\n    words NAME is always VALUE\n');
 const at = (line, word, from = 0) => help.explainAt(index, line, index.lines[line].indexOf(word, from), [index, flags]);
 
-test('the lines under cshared are C', () => {
+test('the lines under shared c are C', () => {
   assert.ok(index.bodyLines.has(8));
   assert.deepStrictEqual(at(9, 'return'), { c: true });
 });
 test('the parts of a definition line', () => {
-  assert.match(at(3, 'for').markdown, /\*\*for NAMES in ITEMS\*\* \(flag\): makes one word for each item\.\n\nHere it makes `A >= B`, `A > B`\./);
-  assert.deepStrictEqual(at(3, 'for').target, { file: '/nowhere/flags.def', line: flags.lines.indexOf('flag for NAMES in ITEMS') });
+  assert.match(at(3, 'for').markdown, /\*\*for each NAMES in ITEMS\*\* \(flag\): makes one word for each item\.\n\nHere it makes `A >= B`, `A > B`\./);
+  assert.deepStrictEqual(at(3, 'for').target, { file: '/nowhere/flags.def', line: flags.lines.indexOf('flag for each NAMES in ITEMS') });
   assert.match(at(3, 'A SIGN').markdown, /argument/);
   assert.match(at(3, 'SIGN B').markdown, /`>=`, `>`/);
 });
@@ -56,7 +56,7 @@ test('entry lines', () => {
   assert.match(at(13, 'define').markdown, /when a word is made/);
 });
 test('a hook in def-phrase, and the facts it sets', () => {
-  const i = indexText('/nowhere/e.def', 'flag for\n    words for NAMES in ITEMS\n    hook define WORD\n        WORD["one for each"] is "NAMES in ITEMS"\n        WORD["color"] is 2\nstatement cshared\n    hook line LINE\n        LINE["shared c"] is true');
+  const i = indexText('/nowhere/e.def', 'flag for\n    words for NAMES in ITEMS\n    hook define WORD\n        WORD["one for each"] is "NAMES in ITEMS"\n        WORD["color"] is 2\nstatement shared c\n    hook line LINE\n        LINE["shared c"] is true');
   const on = (line, word) => help.explainAt(i, line, i.lines[line].indexOf(word), [i]);
   assert.ok(!i.bodyLines.has(3));
   assert.match(on(2, 'hook').markdown, /hook define WORD\*\*:[\s\S]*def-phrase below sets facts/);
@@ -70,7 +70,7 @@ test('a hook in def-phrase, and the facts it sets', () => {
   assert.match(on(1, 'NAMES').markdown, /takes the words written in its place/);
 });
 test('a call is not a declaration', () => {
-  const i = indexText('/nowhere/b.def', 'machine f A\n    given int gives int\n        return dl_two(A);\ncshared\n    static int dl_two(int a) { return a; }');
+  const i = indexText('/nowhere/b.def', 'machine f A\n    given int gives int\n        return dl_two(A);\nshared c\n    static int dl_two(int a) { return a; }');
   assert.match(help.explainAt(i, 2, i.lines[2].indexOf('dl_two'), [i]).markdown, /static int dl_two/);
 });
 
@@ -91,15 +91,15 @@ test('every line that is a pattern underlines its words solid and what fills the
     assert.deepStrictEqual(shows('flag for\n    words for A0 in A1', '    words for A0 in A1'.indexOf(part)), [['for', 'in'], ['A0', 'A1']]);
   }
   assert.deepStrictEqual(shows('machine f A\n    given int, text gives int or float'), [['given', 'gives', 'or'], ['int', 'text', 'int', 'float']]);
-  const header = 'machine[inside thousand, for SIGN in [+, -]] A SIGN B';
-  assert.deepStrictEqual(shows(header, header.indexOf('for')), [['for', 'in'], ['SIGN', '[+, -]']]);
-  assert.deepStrictEqual(shows(header, header.indexOf('inside')), [['inside'], ['thousand']]);
+  const header = 'machine[goes inside thousand, for each SIGN in [+, -]] A SIGN B';
+  assert.deepStrictEqual(shows(header, header.indexOf('for')), [['for each', 'in'], ['SIGN', '[+, -]']]);
+  assert.deepStrictEqual(shows(header, header.indexOf('inside')), [['goes inside'], ['thousand']]);
   assert.deepStrictEqual(shows(header, header.indexOf('A SIGN')), [[], ['A', 'SIGN', 'B']]);
-  const callable = 'machine[c dl_letters] number of letters in TEXT';
-  assert.deepStrictEqual(shows(callable, callable.indexOf('[c') + 1), [['c'], ['dl_letters']]);
-  assert.deepStrictEqual(shows('def[X is its name] UNIT of X', 7), [['is its name'], ['X']]);
-  const each = 'machine[indented BODY, ITEM has its name] for each ITEM in ITEMS BODY';
-  assert.deepStrictEqual(shows(each, each.indexOf('has')), [['has its name'], ['ITEM']]);
+  const callable = 'machine[c calls it dl_letters] number of letters in TEXT';
+  assert.deepStrictEqual(shows(callable, callable.indexOf('[c') + 1), [['c calls it'], ['dl_letters']]);
+  assert.deepStrictEqual(shows('def[X is taken as written] UNIT of X', 7), [['is taken as written'], ['X']]);
+  const each = 'machine[BODY is under it, ITEM is set] for each ITEM in ITEMS BODY';
+  assert.deepStrictEqual(shows(each, each.indexOf('is set')), [['is set'], ['ITEM']]);
 });
 
 test('how the compiler reads a line is shown as it says', () => {
@@ -111,7 +111,7 @@ test('how the compiler reads a line is shown as it says', () => {
 });
 
 test('a definition where it is used shows the phrase found, not its header', () => {
-  const i = indexText('/nowhere/d.def', 'machine[for SIGN CHECK in [+ add, - sub]] A SIGN B\n    given int, int gives int');
+  const i = indexText('/nowhere/d.def', 'machine[for each SIGN CHECK in [+ add, - sub]] A SIGN B\n    given int, int gives int');
   assert.deepStrictEqual(help.cardOf(i, 0, 'A0 - A1'), { title: 'A - B' });
   assert.deepStrictEqual(help.cardOf(i, 0, 'A0 + A1'), { title: 'A + B' });
 });
@@ -134,15 +134,15 @@ test('a flag the editor does not know is read from its library, words and hover'
 });
 
 test('a flag says what the library says it does', () => {
-  const i = indexText('/nowhere/t.def', 'def[inside thousand] COUNT hundred\n    COUNT * 100');
+  const i = indexText('/nowhere/t.def', 'def[goes inside thousand] COUNT hundred\n    COUNT * 100');
   const on = help.explainAt(i, 0, i.lines[0].indexOf('inside'), [i, flags]);
-  assert.match(on.markdown, /\*\*inside NAMES\*\* \(flag\): the phrase goes inside phrases with those words\./);
+  assert.match(on.markdown, /\*\*goes inside NAMES\*\* \(flag\): the phrase goes inside phrases with those words\./);
 });
 
 test('a C name says how C calls this machine word, also where C calls it', () => {
-  const i = indexText('/nowhere/named.def', 'machine[c dl_letters] number of letters in TEXT\n    given text, gives int\n        return 0;\n\nmachine length of TEXT\n    given text, gives int\n        return dl_letters(TEXT, where);');
+  const i = indexText('/nowhere/named.def', 'machine[c calls it dl_letters] number of letters in TEXT\n    given text, gives int\n        return 0;\n\nmachine length of TEXT\n    given text, gives int\n        return dl_letters(TEXT, where);');
   const on = (word) => help.explainAt(i, 0, i.lines[0].indexOf(word) + (word === '[c' ? 1 : 0), [i, flags]);
-  assert.match(on('[c').markdown, /\*\*c NAME\*\* \(flag\): C calls the word by NAME\./);
+  assert.match(on('[c').markdown, /\*\*c calls it NAME\*\* \(flag\): C calls the word by NAME\./);
   assert.match(on('dl_letters').markdown, /C calls `number of letters in TEXT` as `dl_letters\(TEXT, where\)`/);
   const called = help.explainAt(i, 6, i.lines[6].indexOf('dl_letters'), [i]);
   assert.match(called.markdown, /dl_letters\(TEXT, where\)/);
@@ -150,7 +150,7 @@ test('a C name says how C calls this machine word, also where C calls it', () =>
 });
 
 test('an indented place is the lines below, not a word of the line', () => {
-  const i = indexText('/nowhere/f.def', 'loops\n---\nmachine[indented BODY] repeat COUNT times BODY\n    given int\n        for (int64_t i = 0; i < COUNT; i++) BODY\n\nchoices\n---\nmachine[indented THEN ELSE, decides QUESTION] if QUESTION THEN otherwise ELSE\n    given bool\n        if (QUESTION) THEN else ELSE');
+  const i = indexText('/nowhere/f.def', 'loops\n---\nmachine[BODY is under it] repeat COUNT times BODY\n    given int\n        for (int64_t i = 0; i < COUNT; i++) BODY\n\nchoices\n---\nmachine[THEN is under it, ELSE is under it, QUESTION decides] if QUESTION THEN otherwise ELSE\n    given bool\n        if (QUESTION) THEN else ELSE');
   const [loop] = lib.findDefinitions('repeat 3 times', 2, [i]);
   assert.strictEqual(loop.line, 2);
   assert.strictEqual(loop.pattern, 'repeat A0 times');
@@ -160,7 +160,7 @@ test('an indented place is the lines below, not a word of the line', () => {
 });
 
 test('an answers line says what the compiler works out', () => {
-  const i = indexText('/nowhere/g.def', 'machine[for SIGN CHECK in [+ add, - sub]] A SIGN B\n    answers SIGN\n    given int, int, gives int\n        return A SIGN B;\nmachine A plus B\n    answers +\n    given int, int, gives int\n        return A + B;\nmachine VALUE is a number\n    answers int or float\n    given value, gives bool\n        return 1;');
+  const i = indexText('/nowhere/g.def', 'machine[for each SIGN CHECK in [+ add, - sub]] A SIGN B\n    answers SIGN\n    given int, int, gives int\n        return A SIGN B;\nmachine A plus B\n    answers +\n    given int, int, gives int\n        return A + B;\nmachine VALUE is a number\n    answers int or float\n    given value, gives bool\n        return 1;');
   const on = (line, column) => help.explainAt(i, line, column, [i]);
   const sign = on(1, i.lines[1].indexOf('SIGN'));
   assert.match(sign.markdown, /\*\*SIGN\*\* stands for `\+`, `-`[\s\S]*`answers \+`: for two whole numbers it is C's `\+`[\s\S]*`answers -`/);

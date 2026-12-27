@@ -93,7 +93,7 @@ grammar = {
         {"include": "#language-line"},
         *[{"include": f"#{name}-def"} for name in LANGUAGES],
         {"include": "#machine-def"},
-        {"include": "#cshared-block"},
+        {"include": "#shared-c-block"},
         {"include": "#def"},
         {"include": "#statement"},
         {"include": "#expression"},
@@ -147,9 +147,9 @@ grammar = {
             ],
         },
         # C that the words of a library share
-        "cshared-block": {
-            "name": "meta.cshared.def",
-            "begin": r"^(cshared)\s*$",
+        "shared-c-block": {
+            "name": "meta.shared-c.def",
+            "begin": r"^(shared c)\s*$",
             "beginCaptures": {"1": {"name": "storage.type.def.def"}},
             "end": r"^(?=\S)",
             "patterns": [{"name": "meta.embedded.block.c", "begin": r"^(?=[ \t])", "end": r"^(?=\S)",

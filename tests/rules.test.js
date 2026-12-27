@@ -10,11 +10,11 @@ const { indexText, inLibrary } = require('./declared.js');
 const grammar = require('../syntaxes/def.tmLanguage.json');
 
 const FORMS = [
-  'machine[later RULE, decides QUESTION] RULE when QUESTION', '    given value, bool', '        RULE;', '',
-  'machine[later RULE, decides QUESTION, ends] RULE when QUESTION.', '    given value, bool', '        END(RULE);', '',
-  'machine[later RULE, ends] otherwise RULE.', '    given value', '        END(RULE);', '',
-  'machine[later STEP QUESTION, indented BODY] STEP until QUESTION BODY', '    given nothing, bool, nothing', '        STEP;', '',
-  'machine[later MADE, ITEM has its name] MADE of each ITEM in ITEMS', '    given value, value, list', '        MADE;', ''].join('\n');
+  'machine[RULE is worked out later, QUESTION decides] RULE when QUESTION', '    given value, bool', '        RULE;', '',
+  'machine[RULE is worked out later, QUESTION decides, ends the word] RULE when QUESTION.', '    given value, bool', '        END(RULE);', '',
+  'machine[RULE is worked out later, ends the word] otherwise RULE.', '    given value', '        END(RULE);', '',
+  'machine[STEP is worked out later, QUESTION is worked out later, BODY is under it] STEP until QUESTION BODY', '    given nothing, bool, nothing', '        STEP;', '',
+  'machine[MADE is worked out later, ITEM is set] MADE of each ITEM in ITEMS', '    given value, value, list', '        MADE;', ''].join('\n');
 const INDEX = 'phrase until it QUESTION BODY\ndefined STEP until QUESTION BODY\n\nphrase MADE each ITEM in ITEMS\ndefined MADE of each ITEM in ITEMS\n';
 const forms = indexText(inLibrary('forms.def', FORMS, INDEX), FORMS);
 const found = (line, at) => lib.findDefinitions(line, at, [forms]).map(d => d.line);
@@ -45,7 +45,7 @@ test('the words that hold a program together are those whose flags or `answers` 
   const words = indexText('/l/words.def', 'machine say VALUE\n    given value\n        SAY(VALUE);\n\nmachine both ONE and OTHER\n    answers and\n    given value, value, gives bool\n        return ONE;\n');
   const colored = line => lib.syntaxOn(line, [forms, words]).map(([a, b, steers]) => [line.slice(a, b), steers]);
   assert.deepEqual(colored('say 1 when both a and b'), [['when', true], ['both', false], ['and', false]]);
-  const choice = indexText('/l/if.def', 'machine[indented THEN ELSE, decides QUESTION] if QUESTION THEN otherwise ELSE\n    given bool\n        if (QUESTION) THEN else ELSE\n');
+  const choice = indexText('/l/if.def', 'machine[THEN is under it, ELSE is under it, QUESTION decides] if QUESTION THEN otherwise ELSE\n    given bool\n        if (QUESTION) THEN else ELSE\n');
   assert.deepEqual(lib.syntaxOn('    otherwise', [choice]), [[4, 13, true]], 'a line of its own, between its blocks');
   assert.deepEqual(lib.phrasesIn('say 1 when a', [forms, words]), [[0, 3]]);
 });
