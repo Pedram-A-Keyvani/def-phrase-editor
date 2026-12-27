@@ -2,8 +2,9 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const lib = require('../lib.js');
+const { indexText, NAMES } = require('./declared.js');
 
-const math = lib.indexText('/l/formulas.def', ['def NUMBER²', '    1', '', 'def[ⁿ is N] NUMBERⁿ', '    N', '', 'def |NUMBER|', '    1', '', 'def ⌊NUMBER⌋', '    1', '',
+const math = indexText('/l/formulas.def', ['def NUMBER²', '    1', '', 'def[ⁿ is N] NUMBERⁿ', '    N', '', 'def |NUMBER|', '    1', '', 'def ⌊NUMBER⌋', '    1', '',
   'def √NUMBER', '    1', '', 'def NUMBER!', '    1', '', 'def ITEM ∈ LIST', '    1', '', 'def A₁ ∩ A₂', '    1', ''].join('\n'));
 const found = (line, sign) => lib.findDefinitions(line, line.indexOf(sign), [math]).map(d => d.readable);
 
@@ -31,7 +32,7 @@ test('a name with a sign beside it is the name alone', () => {
 });
 
 test('a name with a sign in it is one word', () => {
-  const file = lib.indexText('/l/a.def', 'def NUMBERβ\n    1\n\nφβ is 2\nsay φβ\n');
+  const file = indexText('/l/a.def', 'def NUMBERβ\n    1\n\nφβ is 2\nsay φβ\n');
   assert.equal(lib.wordAt('say φβ', 5).text, 'φβ');
-  assert.deepEqual([...lib.variableNames([file])], ['φβ']);
+  assert.deepEqual([...lib.variableNames([file, indexText('/l/names.def', NAMES)])], ['φβ']);
 });

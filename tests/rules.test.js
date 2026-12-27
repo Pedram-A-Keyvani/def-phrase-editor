@@ -1,20 +1,22 @@
-// The lines of lib/forms and lib/things that are written otherwise than their words are defined: rules with a
-// full stop, `until it ...`, `each ... in ...`, and what `a size has width and height` makes.
+// Phrases that a line writes otherwise than their words are defined: rules with a full stop, `until it ...`,
+// `each ... in ...`, and the phrases that a line like `a size has width and height` makes.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const lib = require('../lib.js');
+const { indexText, inLibrary } = require('./declared.js');
 const grammar = require('../syntaxes/def.tmLanguage.json');
 
 const FORMS = [
-  'machine[later RULE QUESTION] RULE when QUESTION', '    given value, bool', '        RULE;', '',
+  'machine[later RULE, decides QUESTION] RULE when QUESTION', '    given value, bool', '        RULE;', '',
   'machine[later RULE, decides QUESTION, ends] RULE when QUESTION.', '    given value, bool', '        END(RULE);', '',
   'machine[later RULE, ends] otherwise RULE.', '    given value', '        END(RULE);', '',
   'machine[later STEP QUESTION, indented BODY] STEP until QUESTION BODY', '    given nothing, bool, nothing', '        STEP;', '',
   'machine[later MADE, ITEM has its name] MADE of each ITEM in ITEMS', '    given value, value, list', '        MADE;', ''].join('\n');
-const forms = lib.indexText('/l/forms.def', FORMS);
+const INDEX = 'phrase until it QUESTION BODY\ndefined STEP until QUESTION BODY\n\nphrase MADE each ITEM in ITEMS\ndefined MADE of each ITEM in ITEMS\n';
+const forms = indexText(inLibrary('forms.def', FORMS, INDEX), FORMS);
 const found = (line, at) => lib.findDefinitions(line, at, [forms]).map(d => d.line);
 
 test('a rule is found with its full stop, and without', () => {
@@ -28,10 +30,24 @@ test('`until it` and `each` are found as a line says them', () => {
   assert.deepEqual(found('say the price of each item in basket', 19), [16]);
 });
 
-test('a thing makes its phrases, where the file uses lib/things', () => {
-  const line = 'an order has unit price and size', at = use => lib.indexText('/p/a.def', `${line}\n\nresources\n    lib/${use}\n`).defs.map(d => d.readable);
-  assert.deepEqual(at('things'), ['an order with unit price UNITPRICE and size SIZE', 'the unit price of ORDER', 'the size of ORDER']);
-  assert.deepEqual(at('tables'), []);
+test('the phrases a line of the program makes are those the compiler lists, also while the file is changed', () => {
+  const text = 'a size has width\n\nsay the width of floor\n', listed = 'a size with width WIDTH\t/p/a.def\t1\nthe width of SIZE\t/p/a.def\t1\nsay VALUE\t/p/other.def\t4\n';
+  const made = new Map(), index = indexText('/p/a.def', text);
+  assert.deepEqual(index.defs, []);
+  lib.rememberMade(made, [index], lib.parseWords(listed));
+  const at = after => lib.withMade(indexText('/p/a.def', after), made).defs.map(d => [d.readable, d.line]);
+  assert.deepEqual(at(text), [['a size with width WIDTH', 0], ['the width of SIZE', 0]]);
+  assert.deepEqual(at('say 1\n' + text), [['a size with width WIDTH', 1], ['the width of SIZE', 1]]);
+  assert.deepEqual(at('a size has height\n'), []);
+});
+
+test('the words that hold a program together are those whose flags or `answers` say so', () => {
+  const words = indexText('/l/words.def', 'machine say VALUE\n    given value\n        SAY(VALUE);\n\nmachine both ONE and OTHER\n    answers and\n    given value, value, gives bool\n        return ONE;\n');
+  const colored = line => lib.syntaxOn(line, [forms, words]).map(([a, b, steers]) => [line.slice(a, b), steers]);
+  assert.deepEqual(colored('say 1 when both a and b'), [['when', true], ['both', false], ['and', false]]);
+  const choice = indexText('/l/if.def', 'machine[indented THEN ELSE, decides QUESTION] if QUESTION THEN otherwise ELSE\n    given bool\n        if (QUESTION) THEN else ELSE\n');
+  assert.deepEqual(lib.syntaxOn('    otherwise', [choice]), [[4, 13, true]], 'a line of its own, between its blocks');
+  assert.deepEqual(lib.phrasesIn('say 1 when a', [forms, words]), [[0, 3]]);
 });
 
 test('they are offered as they are written', () => {
@@ -40,7 +56,7 @@ test('they are offered as they are written', () => {
     const main = path.join(root, 'main.def'), text = '"a" wh\n\nresources\n    forms\n';
     fs.writeFileSync(path.join(root, 'forms.def'), FORMS);
     fs.writeFileSync(main, text);
-    const all = [lib.indexText(main, text), lib.indexText(path.join(root, 'forms.def'), FORMS)];
+    const all = [indexText(main, text), indexText(path.join(root, 'forms.def'), FORMS)];
     const inserts = lib.completionsAt(all[0], 0, 6, all).map(i => i.insert);
     assert.ok(inserts.includes('when ${1:A1}.') && inserts.includes('when ${1:A1}'), inserts.join(' | '));
   } finally {

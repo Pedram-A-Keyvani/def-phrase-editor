@@ -1,0 +1,35 @@
+// What a library declares for its words, for a test whose files do not: the flags in the brackets of a definition,
+// and how `not` denies a question. indexText reads a file as beside them.
+'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const lib = require('../lib.js');
+
+const flag = (name, ...facts) => `flag ${name}\n    hook define WORD\n${facts.map(fact => `        ${fact}\n`).join('')}\n`;
+const DECLARED = [
+  flag('for NAMES in ITEMS', 'WORD["one for each"] is "NAMES in ITEMS"'),
+  flag('literal NAMES', 'add "NAMES" to WORD["literal"]'),
+  flag('NAME has its name', 'WORD["has its name"] is "NAME"'),
+  flag('SAID → OTHER', 'WORD["within"] is "SAID → OTHER"'),
+  flag('indented NAMES', 'add "NAMES" to WORD["indented"]'),
+  flag('later NAMES', 'add "NAMES" to WORD["later"]'),
+  flag('decides NAME', 'WORD["decides"] is "NAME"'),
+  flag('ends', 'WORD["ends"] is true'),
+  flag('c NAME', 'WORD["c name"] is "NAME"'),
+  'machine[is → is not, are → are not, has → does not have, VERBs → does not VERB, VERBes → does not VERB, VERBies → does not VERBy] not QUESTION\n    answers not\n    given value, gives bool\n        return !dl_truth(QUESTION);\n',
+  'statement cshared\n    hook line LINE\n        LINE["shared c"] is true\n',
+].join('');
+
+// a phrase that names a value, for a test whose programs name some
+exports.NAMES = 'machine[NAME has its name] NAME is VALUE\n    given value\n        SET(NAME, VALUE);\n';
+exports.DECLARED = DECLARED;
+exports.indexText = (file, text) => lib.indexText(file, text, lib.languageNames([DECLARED, text]));
+// the file NAME of a library in a folder of its own, beside its find index INDEX
+exports.inLibrary = (name, text, index) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-library-'));
+  process.on('exit', () => fs.rmSync(folder, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(folder, 'find.index'), 'def-phrase index v1\n\n' + index);
+  fs.writeFileSync(path.join(folder, name), text);
+  return path.join(folder, name);
+};

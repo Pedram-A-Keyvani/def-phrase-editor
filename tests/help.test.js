@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const lib = require('../lib');
+const { indexText } = require('./declared.js');
 const help = require('../help');
 
 const text = `// a library
@@ -18,16 +19,16 @@ flag shout
     words shout A0
     hook define
         push(&self->word->literal, "x");`;
-const index = lib.indexText('/nowhere/a.def', text);
+const index = indexText('/nowhere/a.def', text);
 // flags as a library declares them, each with what it does above it
-const flags = lib.indexText('/nowhere/flags.def', [
+const flags = indexText('/nowhere/flags.def', [
   ['for NAMES in ITEMS', 'makes one word for each item.'],
   ['inside NAMES', 'the phrase goes inside phrases with those words.'],
   ['c NAME', 'C calls the word by NAME.'],
   ['NAMES is its name', 'the value of a place is the name written there.'],
   ['NAME has its name', 'a place is the name of a variable.'],
   ['indented NAMES', 'the lines indented under it.'],
-].map(([name, said]) => `${said}\n${'-'.repeat(said.length)}\nflag ${name}\n    hook define WORD\n        WORD is WORD\n`).join('\n'));
+].map(([name, said]) => `${said}\n${'-'.repeat(said.length)}\nflag ${name}\n    hook define WORD\n        WORD is WORD\n`).join('\n') + '\nstatement shared NAME\n\nstatement always\n    words NAME is always VALUE\n');
 const at = (line, word, from = 0) => help.explainAt(index, line, index.lines[line].indexOf(word, from), [index, flags]);
 
 test('the lines under cshared are C', () => {
@@ -55,7 +56,7 @@ test('entry lines', () => {
   assert.match(at(13, 'define').markdown, /when a word is made/);
 });
 test('a hook in def-phrase, and the facts it sets', () => {
-  const i = lib.indexText('/nowhere/e.def', 'flag for\n    words for NAMES in ITEMS\n    hook define WORD\n        WORD["one for each"] is "NAMES in ITEMS"\n        WORD["color"] is 2\nstatement cshared\n    hook line LINE\n        LINE["shared c"] is true');
+  const i = indexText('/nowhere/e.def', 'flag for\n    words for NAMES in ITEMS\n    hook define WORD\n        WORD["one for each"] is "NAMES in ITEMS"\n        WORD["color"] is 2\nstatement cshared\n    hook line LINE\n        LINE["shared c"] is true');
   const on = (line, word) => help.explainAt(i, line, i.lines[line].indexOf(word), [i]);
   assert.ok(!i.bodyLines.has(3));
   assert.match(on(2, 'hook').markdown, /hook define WORD\*\*:[\s\S]*def-phrase below sets facts/);
@@ -69,20 +70,20 @@ test('a hook in def-phrase, and the facts it sets', () => {
   assert.match(on(1, 'NAMES').markdown, /takes the words written in its place/);
 });
 test('a call is not a declaration', () => {
-  const i = lib.indexText('/nowhere/b.def', 'machine f A\n    given int gives int\n        return dl_two(A);\ncshared\n    static int dl_two(int a) { return a; }');
+  const i = indexText('/nowhere/b.def', 'machine f A\n    given int gives int\n        return dl_two(A);\ncshared\n    static int dl_two(int a) { return a; }');
   assert.match(help.explainAt(i, 2, i.lines[2].indexOf('dl_two'), [i]).markdown, /static int dl_two/);
 });
 
 test('every line that is a pattern underlines its words solid and what fills them dotted', () => {
   const shows = (line, column) => {
-    const i = lib.indexText('/nowhere/c.def', line);
+    const i = indexText('/nowhere/c.def', line);
     const found = help.shapeAt(i, i.lines.length - 1, column === undefined ? i.lines[i.lines.length - 1].search(/\S/) : column, [i, flags]);
     const texts = spans => spans.map(([a, b]) => i.lines[i.lines.length - 1].slice(a, b));
     return found && [texts(found.solid), texts(found.dotted)];
   };
   assert.deepStrictEqual(shows('resources\n    a_var as a_shared from a'), [['as', 'from'], ['a_var', 'a_shared', 'a']]);
   assert.deepStrictEqual(shows('resources\n    kernel as self'), [['kernel', 'as'], ['self']]);
-  assert.deepStrictEqual(shows('shared total is 0'), [['shared', 'is'], ['total', '0']]);
+  assert.deepStrictEqual(shows('shared total is 0'), [['shared'], ['total']]);
   assert.deepStrictEqual(shows('buy-in is always 100', 8), [['is', 'always'], ['buy-in', '100']]);
   assert.deepStrictEqual(shows('resources\n    buy-in from limits'), [['from'], ['buy-in', 'limits']]);
   assert.deepStrictEqual(shows('flag for\n    words for A0 in A1'), [['words'], ['for A0 in A1']]);
@@ -110,7 +111,7 @@ test('how the compiler reads a line is shown as it says', () => {
 });
 
 test('a definition where it is used shows the phrase found, not its header', () => {
-  const i = lib.indexText('/nowhere/d.def', 'machine[for SIGN CHECK in [+ add, - sub]] A SIGN B\n    given int, int gives int');
+  const i = indexText('/nowhere/d.def', 'machine[for SIGN CHECK in [+ add, - sub]] A SIGN B\n    given int, int gives int');
   assert.deepStrictEqual(help.cardOf(i, 0, 'A0 - A1'), { title: 'A - B' });
   assert.deepStrictEqual(help.cardOf(i, 0, 'A0 + A1'), { title: 'A + B' });
 });
@@ -121,8 +122,8 @@ test('a reading from a compiler that still wrote levels keeps its phrase', () =>
 });
 
 test('a flag the editor does not know is read from its library, words and hover', () => {
-  const own = lib.indexText('/nowhere/shouted.def', 'The flag `[NAMES is shouted]`.\n==============================\n\nthe places are said loudly.\n---------------------------\nflag NAMES is shouted\n    hook define WORD\n        WORD is WORD');
-  const i = lib.indexText('/nowhere/s.def', 'def[FIRST LAST is shouted] greet FIRST and LAST\n    FIRST');
+  const own = indexText('/nowhere/shouted.def', 'The flag `[NAMES is shouted]`.\n==============================\n\nthe places are said loudly.\n---------------------------\nflag NAMES is shouted\n    hook define WORD\n        WORD is WORD');
+  const i = indexText('/nowhere/s.def', 'def[FIRST LAST is shouted] greet FIRST and LAST\n    FIRST');
   const line = i.lines[0];
   const shape = help.shapeAt(i, 0, line.indexOf('shouted'), [i, own]);
   assert.deepStrictEqual([shape.solid, shape.dotted].map(spans => spans.map(([a, b]) => line.slice(a, b))), [['is shouted'], ['FIRST LAST']]);
@@ -133,13 +134,13 @@ test('a flag the editor does not know is read from its library, words and hover'
 });
 
 test('a flag says what the library says it does', () => {
-  const i = lib.indexText('/nowhere/t.def', 'def[inside thousand] COUNT hundred\n    COUNT * 100');
+  const i = indexText('/nowhere/t.def', 'def[inside thousand] COUNT hundred\n    COUNT * 100');
   const on = help.explainAt(i, 0, i.lines[0].indexOf('inside'), [i, flags]);
   assert.match(on.markdown, /\*\*inside NAMES\*\* \(flag\): the phrase goes inside phrases with those words\./);
 });
 
 test('a C name says how C calls this machine word, also where C calls it', () => {
-  const i = lib.indexText('/nowhere/named.def', 'machine[c dl_letters] number of letters in TEXT\n    given text, gives int\n        return 0;\n\nmachine length of TEXT\n    given text, gives int\n        return dl_letters(TEXT, where);');
+  const i = indexText('/nowhere/named.def', 'machine[c dl_letters] number of letters in TEXT\n    given text, gives int\n        return 0;\n\nmachine length of TEXT\n    given text, gives int\n        return dl_letters(TEXT, where);');
   const on = (word) => help.explainAt(i, 0, i.lines[0].indexOf(word) + (word === '[c' ? 1 : 0), [i, flags]);
   assert.match(on('[c').markdown, /\*\*c NAME\*\* \(flag\): C calls the word by NAME\./);
   assert.match(on('dl_letters').markdown, /C calls `number of letters in TEXT` as `dl_letters\(TEXT, where\)`/);
@@ -148,14 +149,8 @@ test('a C name says how C calls this machine word, also where C calls it', () =>
   assert.deepStrictEqual(called.target, { file: '/nowhere/named.def', line: 0 });
 });
 
-test('a library from before `indented` writes `[block BODY]`, read the same', () => {
-  const i = lib.indexText('/nowhere/f.def', 'loops\n---\nmachine[block BODY] repeat COUNT times BODY\n    given int\n        for (int64_t i = 0; i < COUNT; i++) BODY');
-  const [loop] = lib.findDefinitions('repeat 3 times', 2, [i]);
-  assert.strictEqual(loop.pattern, 'repeat A0 times');
-});
-
 test('an indented place is the lines below, not a word of the line', () => {
-  const i = lib.indexText('/nowhere/f.def', 'loops\n---\nmachine[indented BODY] repeat COUNT times BODY\n    given int\n        for (int64_t i = 0; i < COUNT; i++) BODY\n\nchoices\n---\nmachine[indented THEN ELSE, decides QUESTION] if QUESTION THEN otherwise ELSE\n    given bool\n        if (QUESTION) THEN else ELSE');
+  const i = indexText('/nowhere/f.def', 'loops\n---\nmachine[indented BODY] repeat COUNT times BODY\n    given int\n        for (int64_t i = 0; i < COUNT; i++) BODY\n\nchoices\n---\nmachine[indented THEN ELSE, decides QUESTION] if QUESTION THEN otherwise ELSE\n    given bool\n        if (QUESTION) THEN else ELSE');
   const [loop] = lib.findDefinitions('repeat 3 times', 2, [i]);
   assert.strictEqual(loop.line, 2);
   assert.strictEqual(loop.pattern, 'repeat A0 times');
@@ -165,7 +160,7 @@ test('an indented place is the lines below, not a word of the line', () => {
 });
 
 test('an answers line says what the compiler works out', () => {
-  const i = lib.indexText('/nowhere/g.def', 'machine[for SIGN CHECK in [+ add, - sub]] A SIGN B\n    answers SIGN\n    given int, int, gives int\n        return A SIGN B;\nmachine A plus B\n    answers +\n    given int, int, gives int\n        return A + B;\nmachine VALUE is a number\n    answers int or float\n    given value, gives bool\n        return 1;');
+  const i = indexText('/nowhere/g.def', 'machine[for SIGN CHECK in [+ add, - sub]] A SIGN B\n    answers SIGN\n    given int, int, gives int\n        return A SIGN B;\nmachine A plus B\n    answers +\n    given int, int, gives int\n        return A + B;\nmachine VALUE is a number\n    answers int or float\n    given value, gives bool\n        return 1;');
   const on = (line, column) => help.explainAt(i, line, column, [i]);
   const sign = on(1, i.lines[1].indexOf('SIGN'));
   assert.match(sign.markdown, /\*\*SIGN\*\* stands for `\+`, `-`[\s\S]*`answers \+`: for two whole numbers it is C's `\+`[\s\S]*`answers -`/);
@@ -181,7 +176,7 @@ test('a folder among the resources lists its files and their entries', () => {
     'How an entry and its hooks are written: see def-phrase\'s KERNEL.md.\n===\n\n`prefer A`: the lines after it take A\'s word. More here.\n---\nstatement prefer\n    words prefer FILES\n');
   fs.writeFileSync(path.join(top, 'statements', 'shared.def'), 'A shared name.\n---\nstatement shared\n    words shared NAME\n');
   const file = path.join(top, 'app.def');
-  const here = lib.indexText(file, 'resources\n    statements\n');
+  const here = indexText(file, 'resources\n    statements\n');
   const said = help.explainAt(here, 1, 6, [here]).markdown;
   assert.match(said, /the folder statements, 2 files/);
   assert.match(said, /prefer\.def\n {4}`statement prefer`: `prefer A`: the lines after it take A's word\./);

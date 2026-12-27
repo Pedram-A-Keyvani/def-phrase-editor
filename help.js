@@ -59,7 +59,8 @@ function cAt(index, n) {
   const header = headerAbove(index, n);
   if (header < 0) return null;
   const top = index.lines[header];
-  if (/^cshared\s*$/.test(top)) return { kind: 'shared', header };
+  const holds = index.languages.holdsC || new Set();
+  if (holds.has(top.trimEnd())) return { kind: 'shared', header };
   const indent = /^\s*/.exec(index.lines[n])[0].length;
   if (indent < 8) return null;
   let over = n - 1;
@@ -84,7 +85,7 @@ function answersHelp(index, n, line, hit) {
   const said = line.trim().replace(/^answers\s+/, '');
   let top = n;
   while (top > 0 && /^\s/.test(index.lines[top])) top--;
-  const header = headerOf(index.lines[top]) || { names: [], items: [] };
+  const header = headerOf(index.lines[top], index.languages.flags) || { names: [], items: [] };
   const meant = header.names.includes(said) ? valuesOf(header, said) : [said];
   const one = word => ANSWERS[word] ? `\`answers ${word}\`: ${ANSWERS[word]}` : KINDS_ANSWERED.test(said) ? `\`answers ${said}\`: ${ANSWERS.kinds}` : null;
   const told = [...new Set(meant.map(one).filter(Boolean))];
@@ -124,18 +125,14 @@ function factAt(index, n, line, column) {
 }
 
 // What a definition header says: its phrase, arguments, and `for NAME in [...]` families.
-function headerOf(line) {
+function headerOf(line, flags) {
   const m = HEADER.exec(line);
   if (!m) return null;
-  const flags = m[3] || '';
-  const family = /\bfor\s+([\w ]+?)\s+in\s+\[([^\]]*)\]/.exec(flags);
-  const literal = /\bliteral\s+([^,\]]+)/.exec(flags);
-  const stableCName = /\bc\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(flags);
-  const names = family ? family[1].trim().split(/\s+/) : [];
-  const items = family ? family[2].split(',').map(item => item.trim().split(/\s+/)) : [];
-  const fixed = new Set(literal ? literal[1].trim().split(/\s+/) : []);
+  const facts = lib.factsOf((m[3] || '[]').slice(1, -1), flags || []);
+  const { names, items } = lib.familyOf(facts) || { names: [], items: [] };
+  const fixed = new Set(lib.namesIn(facts, 'literal')), [stableCName] = facts.get('c name') || [null];
   const phrase = m[4];
-  return { phrase, flags, names, items, literal: fixed, stableCName: stableCName && stableCName[1], from: line.lastIndexOf(phrase),
+  return { phrase, names, items, literal: fixed, stableCName, from: line.lastIndexOf(phrase),
     arguments: (phrase.match(NAME) || []).filter(w => ARGUMENT.test(w) && !fixed.has(w) && !names.includes(w)) };
 }
 const valuesOf = (header, name) => header.items.map(item => item[header.names.indexOf(name)]).filter(Boolean);
@@ -144,7 +141,7 @@ const family = (header, name) => `**${name}** stands for ${valuesOf(header, name
 // How a definition is shown where it is used: the phrase as it is written there.
 // `pattern` says which one of a `for` family was found. null: not a definition of the C compiler.
 function cardOf(index, line, pattern) {
-  const header = headerOf(index.lines[line] || '');
+  const header = headerOf(index.lines[line] || '', index.languages.flags);
   if (!header) return null;
   const own = text => text.split(/\s+/).filter(word => !/^(A\d*|[A-Z][A-Z0-9_]*)$/.test(word)).join(' ');
   const made = header.items.map(item => header.names.reduce((text, name, i) => text.replace(new RegExp('\\b' + name + '\\b', 'g'), () => item[i] || name), header.phrase));
@@ -231,8 +228,8 @@ function summaryOf(index) {
 
 const USE_FORMS = {
   library: '`FILE` under `resources`: the lines of this file are read with the words and entries of FILE. What FILE itself uses does not come with them.',
-  name: '`NAME from FILE`: takes the name NAME of FILE, one it says is `shared` or `is always` a value. It brings no words.',
-  renamed: '`NAME as OTHER from FILE`: takes the name NAME of FILE, one it says is `shared` or `is always` a value, called OTHER here. It brings no words.',
+  name: '`NAME from FILE`: takes the name NAME of FILE, one it shares. It brings no words.',
+  renamed: '`NAME as OTHER from FILE`: takes the name NAME of FILE, one it shares, called OTHER here. It brings no words.',
   kernel: '`kernel` under `resources`: this file reaches the kernel as `kernel[...]`. It is for this file only.',
   kernelAs: '`kernel as NAME`: this file reaches the kernel as `NAME[...]`. It is for this file only.',
 };
@@ -266,11 +263,10 @@ function resourceLine(index, n, hit, all) {
   }
   const name = (renamed && renamed[1]) || (taken && taken[1]);
   if (name && other) {
-    const plain = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const declared = other.lines.findIndex((l, i) => !lib.isComment(other, i) && new RegExp(`^(?:shared\\s+${plain}\\s+is\\s|${plain}\\s+is\\s+always\\s)`).test(l));
-    const always = declared >= 0 && !/^shared\s/.test(other.lines[declared]);
+    const entries = lib.entriesIn(all), said = l => lib.statementOn(l, entries);
+    const declared = other.lines.findIndex((l, i) => !lib.isComment(other, i) && l.includes(name) && said(l)?.name === name);
     const isNew = renamed && word === renamed[2] && start > line.indexOf(' as ');
-    return { markdown: (isNew ? `**${word}**: what this file calls \`${name}\` of ${from}.` : `**${word}**: a ${always ? 'name that is always one value,' : 'shared name'} of ${from}.`) +
+    return { markdown: (isNew ? `**${word}**: what this file calls \`${name}\` of ${from}.` : `**${word}**: a name of ${from}, which other files may take.`) +
       (declared < 0 ? '' : `\n\n\`${other.lines[declared].trim()}\``), target: declared < 0 ? undefined : { file, line: declared } };
   }
   return null;
@@ -312,7 +308,7 @@ function cName(index, n, hit, c, all, headers) {
   const line = index.lines[n];
   const member = /(->|\.)$/.test(line.slice(0, hit.start));
   if (c.kind === 'word' && !member) {
-    const header = headerOf(index.lines[c.header]);
+    const header = headerOf(index.lines[c.header], index.languages.flags);
     if (header && header.names.includes(word)) return { markdown: family(header, word) };
     if (header && header.arguments.includes(word)) {
       const given = /^\s*given\s+(.*?)(?:,?\s*gives\b|$)/.exec(index.lines[c.given]);
@@ -349,14 +345,14 @@ function cName(index, n, hit, c, all, headers) {
     return null;
   }
   for (const other of [index, ...all.filter(i => i !== index)]) {
-    const at = other.lines.findIndex(l => { const h = /^machine\[/.test(l) && headerOf(l); return h && h.stableCName === word; });
-    if (at >= 0) return { markdown: cCall(headerOf(other.lines[at])), target: { file: other.file, line: at } };
+    const at = other.lines.findIndex(l => { const h = /^machine\[/.test(l) && headerOf(l, other.languages.flags); return h && h.stableCName === word; });
+    if (at >= 0) return { markdown: cCall(headerOf(other.lines[at], other.languages.flags)), target: { file: other.file, line: at } };
   }
   const places = [];
   if (c.kind === 'word') places.push({ file: index.file, lines: index.lines, from: c.given + 1, to: n + 1 });
   for (const other of [index, ...all.filter(i => i !== index)]) {
     other.lines.forEach((l, i) => {
-      if (!/^cshared\s*$/.test(l)) return;
+      if (!(other.languages.holdsC || new Set()).has(l.trimEnd())) return;
       let to = i + 1;
       while (to < other.lines.length && !/^[^\s/]/.test(other.lines[to])) to++;
       places.push({ file: other.file, lines: other.lines, from: i + 1, to });
@@ -383,8 +379,6 @@ const LINES = [
   [/^\s+(hook)\s+(define|body|line)\s*$/d, 'SS'],
   [/^\s+(hook)\s+(define|body|line)\s+([A-Z][A-Za-z0-9_]*)\s*$/d, 'SSD'],
   [/^\s+(words)\s+(.+?)\s*$/d, 'SD'],
-  [/^\s*(shared)\s+(?!is\b)(\w+)\s+(is)\s+(.+?)\s*$/d, 'SDSV'],
-  [/^([^\s"]+)\s+(is)\s+(always)\s+(.+?)\s*$/d, 'DSSV'],
   [/^(language|flag|modifier|statement|mistake)\s+(.+?)\s*$/d, 'SD'],
 ];
 
@@ -416,11 +410,13 @@ function shapeAt(index, n, column, all = [index]) {
     });
     return shape(parts, values);
   }
+  const statement = lib.statementOn(line, lib.entriesIn(all));
+  if (statement) return shape(statement);
   const words = (from, to, which) => [...line.slice(from, to).matchAll(/[^\s,\[\]()]+/g)].map(m => ({ word: m[0], span: [from + m.index, from + m.index + m[0].length], solid: which(m[0]) }));
   const split = list => ({ solid: list.filter(w => w.solid).map(w => w.span), dotted: list.filter(w => !w.solid).map(w => w.span) });
   const given = /^\s+(given|answers)\b/.exec(line);
   if (given) return shape(split(words(0, line.length, w => ['given', 'gives', 'or', 'answers'].includes(w))));
-  const header = headerOf(line);
+  const header = headerOf(line, index.languages.flags);
   if (!header) return null;
   // each flag in the brackets is the pattern of the library's `flag` entry it is written as
   const open = line.indexOf('[');
@@ -473,7 +469,7 @@ function wordsAt(index, n, column, all, headers) {
   // the kernel's tables, under the name the file's resource gives it
   const kernel = index.resources.names.map(r => /^(?:\S+\/)?kernel(?:\s+as\s+(\w+))?$/.exec(r.name)).find(Boolean);
   if (kernel && word === (kernel[1] || 'kernel') && line[hit.end] === '[') return answer({ markdown: `**${word}**: the kernel's tables, such as \`${word}["units"]["km"]\`. The name comes from this file's resource \`kernel\`.` });
-  const header = headerOf(line);
+  const header = headerOf(line, index.languages.flags);
   if (header) {
     if (start < header.from && line.slice(0, start).includes('[')) {
       const flag = flagWordAt(header, line, start, all);
@@ -503,7 +499,7 @@ function wordsAt(index, n, column, all, headers) {
   }
   if (indent) { // an argument in the body of a word
     const top = headerAbove(index, n);
-    const owner = top >= 0 && headerOf(index.lines[top]);
+    const owner = top >= 0 && headerOf(index.lines[top], index.languages.flags);
     if (owner && owner.names.includes(word)) return answer({ markdown: family(owner, word) });
     if (owner && owner.arguments.includes(word)) return answer({ markdown: `**${word}**: argument of \`${owner.phrase}\`.`, target: { file: index.file, line: top } });
   }

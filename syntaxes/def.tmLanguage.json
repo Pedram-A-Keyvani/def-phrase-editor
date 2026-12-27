@@ -847,45 +847,6 @@
               }
             }
           ]
-        },
-        {
-          "match": "^\\s*(shared)\\s+(\\w+)",
-          "captures": {
-            "1": {
-              "name": "keyword.control.def"
-            },
-            "2": {
-              "name": "variable.other.def"
-            }
-          }
-        },
-        {
-          "match": "^(an?)\\s+(\\S+)\\s+(has)\\s+((?:[a-z\\d-]+\\s+)*[a-z\\d-]+)\\s*$",
-          "captures": {
-            "1": {
-              "name": "keyword.control.def"
-            },
-            "2": {
-              "name": "entity.name.function.def"
-            },
-            "3": {
-              "name": "keyword.control.def"
-            },
-            "4": {
-              "name": "entity.name.function.def"
-            }
-          }
-        },
-        {
-          "match": "^([^\\s\"]+)\\s+(is\\s+always)(?=\\s+\\S)",
-          "captures": {
-            "1": {
-              "name": "variable.other.def"
-            },
-            "2": {
-              "name": "keyword.control.def"
-            }
-          }
         }
       ]
     },
@@ -915,44 +876,12 @@
           "match": "\\?"
         },
         {
-          "name": "keyword.control.loop.def",
-          "match": "\\b(?:repeat|times|while|until\\s+it|until|for\\s+each|each|in|if|otherwise|when)\\b"
-        },
-        {
           "name": "keyword.control.finish.def",
           "match": "\\.(?=\\s*$)"
         },
         {
-          "name": "keyword.other.operator.def",
-          "match": "\\b(?:is\\s+greater\\s+than\\s+or\\s+equal\\s+to|greater\\s+than\\s+or\\s+equal\\s+to|is\\s+less\\s+than\\s+or\\s+equal\\s+to|less\\s+than\\s+or\\s+equal\\s+to|is\\s+greater\\s+than|multiplied\\s+by|greater\\s+than|is\\s+less\\s+than|is\\s+equal\\s+to|divided\\s+by|less\\s+than|equal\\s+to|minus|plus)\\b"
-        },
-        {
-          "name": "keyword.other.logical.def",
-          "match": "\\b(?:both|and|either|or|not)\\b"
-        },
-        {
-          "name": "keyword.other.shared.def",
-          "match": "^\\s*shared(?=\\s)"
-        },
-        {
-          "name": "keyword.other.prefer.def",
-          "match": "^\\s*(?:prefer(?=\\s)|from(?=\\s.*:\\s*$))"
-        },
-        {
-          "name": "keyword.other.def",
-          "match": "\\b(?:is\\s+not|is|are)\\b"
-        },
-        {
           "name": "constant.numeric.def",
           "match": "(?<![\\w.])[+-]?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\b"
-        },
-        {
-          "name": "constant.numeric.word.def",
-          "match": "\\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion)\\b"
-        },
-        {
-          "name": "constant.language.def",
-          "match": "\\b(?:true|false|nothing)\\b"
         },
         {
           "name": "constant.numeric.raised.def",

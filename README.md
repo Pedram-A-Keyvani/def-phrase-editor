@@ -327,6 +327,13 @@ The colors work with light and dark themes. Your own
 
 ## Working on the extension
 
+The extension knows no word of a library: it reads them. The flags of a word (`later`, `indented`,
+`has its name`) say how it is written and colored and which place is a name, `not` says how a question
+is denied, statements like `NAME is always VALUE` are offered from their own declaration, and a phrase
+that a line writes another way (`until it QUESTION`) is in the chapter's `find.index`. What it does
+know is what the kernel reads (`resources`, `given`, the facts of a word) and how a definition starts,
+`def` and `machine`, because VS Code colors the C under it before any file is read.
+
 Python 3 builds the `.vsix`; Node.js runs the tests. The extension runs the compiler that
 `def-phrase.compiler` names, or the one on your PATH.
 

@@ -42,8 +42,11 @@ async function readingAt(document, position) {
 async function visibleTo(document, all) {
   const visible = lib.visibleIndexes(document.uri.fsPath, all);
   const seen = await seenWords(document);
-  return seen ? lib.keepSeen(all, visible, seen) : visible;
+  if (!seen) return visible;
+  lib.rememberMade(made, all, seen);
+  return lib.keepSeen(all.map(index => lib.withMade(index, made)), visible, seen);
 }
+const made = new Map(); // the words that lines of the program make, as the compiler told them (lib.rememberMade)
 
 // Hover marks its text with a faint background that is hard to see in dark themes,
 // so the hovered use of a def is underlined, spaces included: its fixed words in
@@ -99,7 +102,7 @@ async function indexes(document) {
   // an open .def file as it is now, saved or not
   const all = new Map(cache);
   if (open) all.set(document.uri.fsPath, lib.indexText(document.uri.fsPath, open, lib.languageNames([...texts.values(), open])));
-  return [...all.values()];
+  return [...all.values()].map(index => lib.withMade(index, made));
 }
 
 // What is under the mouse: a phrase with its defs, or a variable with its first value.
@@ -493,7 +496,7 @@ function activate(context) {
         describe(text, index, def.line);
       } else {
         const index = found.all.find(x => x.file === found.found.file);
-        text.appendMarkdown(`**${found.name}** ${/^[^\s"]+\s+is\s+always\s/.test(index.lines[found.found.line]) ? 'is always the value it gets here' : 'gets its first value here'}:\n\n`);
+        text.appendMarkdown(`**${found.name}** gets its first value here:\n\n`);
         text.appendCodeblock(index.lines[found.found.line].trim(), 'def-phrase');
         text.appendMarkdown(where(found.found.file, found.found.line));
       }
@@ -555,8 +558,9 @@ function activate(context) {
   // on top of the grammar's colors.
   // def phrases are "function" (blue), your variables "variable" (yellow), and comment
   // lines "comment" (the grammar has no comment rule: C and HTML bodies have their own)
+  // the words that decide what runs (`if`, `repeat`) are "control", and `is`, `and`, `not` are "joining",
   // and the words of a library's statements wherever they stand, `from` in `(1 + 2 from lib/math)` too: "statement"
-  const legend = new vscode.SemanticTokensLegend(['function', 'variable', 'comment', 'statement'], []);
+  const legend = new vscode.SemanticTokensLegend(['function', 'variable', 'comment', 'statement', 'control', 'joining'], []);
   context.subscriptions.push(vscode.languages.registerDocumentSemanticTokensProvider(selector, {
     onDidChangeSemanticTokens: recolor.event,
     provideDocumentSemanticTokens: logged('colors', async document => {
@@ -583,9 +587,10 @@ function activate(context) {
         if (current.bodyLines.has(n) || current.definitionLines.has(n) ||
             current.resources.own.has(n) || /^\s*def\s/.test(line) || /^\s+on\s+\w+\s+in\s+c\s*$/.test(line)) continue;
         const phrases = lib.phrasesIn(line, visible);
+        const syntax = lib.syntaxOn(line, visible);
         const said = lib.statementWordsIn(line, visible.flatMap(index => index.entries || []), files).map(w => [w.start, w.end, 3]);
         const apart = ([start, end]) => !said.some(([s, e]) => start < e && s < end); // a statement's word is not a phrase's
-        const items = [...said, ...phrases.filter(apart).map(p => [...p, 0]), ...lib.variablesIn(line, names, phrases).filter(apart).map(v => [...v, 1])];
+        const items = [...said, ...phrases.filter(apart).map(p => [...p, 0]), ...syntax.filter(apart).map(([start, end, steers]) => [start, end, steers ? 4 : 5]), ...lib.variablesIn(line, names, [...phrases, ...syntax]).filter(apart).map(v => [...v, 1])];
         for (const [start, end, type] of items.sort((a, b) => a[0] - b[0])) tokens.push(n, start, end - start, type, 0);
       }
       return tokens.build();
@@ -1823,9 +1828,9 @@ async function defineWord(args) {
         tried.push({ lines: answer, error });
         continue;
       }
-      const example = lib.exampleOf(def.comment);
-      if (!example) return { made, def };
-      const said = await runExample(compiler, file, lib.exampleProgram(made.text, made.header, example.line));
+      const example = lib.exampleOf(def.comment), saying = lib.sayingFor(file);
+      if (!example || !saying) return { made, def };
+      const said = await runExample(compiler, file, lib.exampleProgram(made.text, made.header, example.line, saying));
       if (said.error === undefined && lib.sameValue(said.output, example.gives)) return { made, def, example };
       error = said.error !== undefined ? `its example \`${example.line}\` does not run: ${said.error}` : `its example \`${example.line}\` gives ${said.output}, not ${example.gives}`;
       tried.push({ lines: answer, error });
@@ -1963,10 +1968,11 @@ async function copilotPlan(target, plan) {
 
 // What is wrong with the examples of WORDS in TEXT, the file beside FILE: '' when each gives what it says
 async function examplesWrong(compiler, file, text, words) {
-  for (const word of words) {
+  const saying = lib.sayingFor(file);
+  for (const word of saying ? words : []) {
     const example = lib.exampleOf(word.comment);
     if (!example) continue;
-    const said = await runExample(compiler, file, lib.wordsProgram(text, example.line)); // a word may use the others
+    const said = await runExample(compiler, file, lib.wordsProgram(text, example.line, saying)); // a word may use the others
     if (said.error !== undefined) return `the example \`${example.line}\` does not run: ${said.error}`;
     if (!lib.sameValue(said.output, example.gives)) return `the example \`${example.line}\` gives ${said.output}, not ${example.gives}`;
   }

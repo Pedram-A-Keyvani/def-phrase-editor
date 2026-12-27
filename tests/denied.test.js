@@ -5,11 +5,12 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const lib = require('../lib.js');
+const { indexText } = require('./declared.js');
 
 const WORDS = ['def NAME is known', '    true', '', 'def TEXT contains PART', '    true', '', 'def ONE carries OTHER', '    true', '', 'def ONE matches OTHER', '    true', '',
   'def TABLE has KEY', '    true', '', 'def the values A and B are alike', '    true', '', 'def file PATH exists', '    true', '',
   'machine[NAME has its name] NAME is VALUE', '    given value', '        SET(NAME, VALUE);', ''].join('\n');
-const words = lib.indexText('/l/words.def', WORDS);
+const words = indexText('/l/words.def', WORDS);
 const found = (line, word) => lib.findDefinitions(line, line.indexOf(word), [words]).map(d => d.readable);
 
 test('a denied question is found as the question', () => {
@@ -39,7 +40,7 @@ test('it is offered once `not` is begun', () => {
     const offered = line => {
       const text = `${line}\n\nresources\n    words\n`;
       fs.writeFileSync(main, text);
-      const all = [lib.indexText(main, text), lib.indexText(path.join(root, 'words.def'), WORDS)];
+      const all = [indexText(main, text), indexText(path.join(root, 'words.def'), WORDS)];
       return lib.completionsAt(all[0], 0, line.length, all).filter(i => / not /.test(i.insert));
     };
     const is = offered('say 1 when job is n').find(i => i.insert === 'is not known');

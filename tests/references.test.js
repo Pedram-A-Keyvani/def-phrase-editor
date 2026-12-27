@@ -6,9 +6,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const lib = require('../lib');
+const { indexText, NAMES, DECLARED } = require('./declared.js');
 
 const indexFiles = files => {
-  const languages = lib.languageNames(files.map(f => f[1]));
+  const languages = lib.languageNames([DECLARED, ...files.map(f => f[1])]);
   return files.map(([file, text]) => lib.indexText(file, text, languages));
 };
 const places = refs => refs.map(r => `${path.basename(r.file)}:${r.line + 1}:${r.start}`);
@@ -70,7 +71,7 @@ test('an HTML field: its uses and where it gets its value', () => {
     const main = path.join(root, 'main.def');
     const view = path.join(root, 'view.def');
     const language = path.join(root, 'language.def');
-    fs.writeFileSync(main, 'shared port is 8000\n');
+    fs.writeFileSync(main, 'shared port is 8000\n\nstatement shared NAME\n');
     fs.writeFileSync(view, ['html page', '    <p>{port}</p>', '    <p>{port} again</p>'].join('\n'));
     fs.writeFileSync(language, ['language html', '    hook define', '        self->word->reads = BODY_VERSIONS;'].join('\n'));
     const indexes = indexFiles([
@@ -85,12 +86,11 @@ test('an HTML field: its uses and where it gets its value', () => {
   }
 });
 
-test('the words of the C compiler have help where they start a definition', () => {
-  for (const [line, column, word] of [['machine A0 + A1', 2, 'machine'], ['machine[NAME has its name] give NAME', 3, 'machine'],
-    ['cshared', 3, 'cshared'], ['    given int, int, gives bool', 6, 'given'],
-    ['    given int, int, gives bool', 22, 'gives'], ['machine[indented BODY] repeat A0 times BODY', 2, 'machine']])
+test('the words the kernel reads have help where they are its words', () => {
+  for (const [line, column, word] of [['resources', 3, 'resources'], ['    given int, int, gives bool', 6, 'given'],
+    ['    given int, int, gives bool', 22, 'gives']])
     assert.equal((lib.compilerWordAt(line, column) || {}).word, word, line);
-  for (const [line, column] of [['say cshared', 6], ['def A0 given', 8], ['        return gives;', 11], ['cshared x', 3]])
+  for (const [line, column] of [['say cshared', 6], ['def A0 given', 8], ['        return gives;', 11], ['resources x', 3], ['machine A0 + A1', 2]])
     assert.equal(lib.compilerWordAt(line, column), null, line);
 });
 
@@ -104,15 +104,9 @@ test('hover help covers every compiler word in the library files', { skip: !fs.e
       const where = `${file}:${n + 1}: ${line}`;
       const words = [...line.matchAll(/[A-Za-z_][A-Za-z_0-9]*/g)];
       const expect = [];
-      if (/^(def|machine|use|cshared)\b/.test(line)) {
-        const tokens = line.split(/[\s\[]+/);
-        if (tokens[0] === 'use') tokens.length = 1; /* the rest of a use line is a file, or the kernel: help for them is the use line's */
-        for (const w of tokens) { if (['def', 'machine', 'cshared', 'use'].includes(w)) expect.push(w); else break; }
-      } else if (/^ {4}given\b/.test(line)) {
-        for (const m of words) if (['given', 'gives', 'or'].includes(m[0]) || kinds.has(m[0])) expect.push(m[0]);
-      } else if (/^ {4}for \w+ in\b/.test(line)) expect.push('for', 'in');
+      if (/^ {4}given\b/.test(line)) for (const m of words) if (['given', 'gives', 'or'].includes(m[0]) || kinds.has(m[0])) expect.push(m[0]);
       for (const w of expect) {
-        const at = words.find(m => m[0] === w && !(w === 'in' && false));
+        const at = words.find(m => m[0] === w);
         const found = lib.compilerWordAt(line, at.index + 1);
         assert.ok(found && found.word === w && lib.COMPILER_HELP[w], `no help for ${w} at ${where}`);
         checked++;
@@ -290,28 +284,28 @@ test('a statement is found by its words, in brackets or at any depth', () => {
     'statement from', '    words from FILES', '    hook line LINE', '        LINE["prefer below"] is "FILES"', '',
     'statement part from', '    words ( PART from FILES )', '    hook line LINE', '        LINE["prefer within"] is "FILES"',
   ].join('\n');
-  const index = lib.indexText('/x/statements/from.def', libText);
+  const index = indexText('/x/statements/from.def', libText);
   const at = (text, column) => { const hit = lib.entryWordAt(text, column, [index]); return hit && `${hit.entry.name} ${hit.start}-${hit.end}`; };
   assert.strictEqual(at('say "1 + 2 = " + (1 + 2 from lib/math)', 28), 'part from 24-28');
   assert.strictEqual(at('    from lib/math', 5), 'from 4-8');
   assert.strictEqual(at('say "from"', 6), null);
 });
 test('a statement named by its pattern is found by it', () => {
-  const index = lib.indexText('/x/statements/prefer.def', 'statement prefer FILES\n    hook line LINE\n        LINE["prefer"] is "FILES"\n\nstatement ( PART from FILES )\n    hook line LINE\n        LINE["prefer within"] is "FILES"\n');
+  const index = indexText('/x/statements/prefer.def', 'statement prefer FILES\n    hook line LINE\n        LINE["prefer"] is "FILES"\n\nstatement ( PART from FILES )\n    hook line LINE\n        LINE["prefer within"] is "FILES"\n');
   assert.deepStrictEqual(index.entries.map(e => e.name), ['prefer FILES', '( PART from FILES )']);
   const at = (text, column) => { const hit = lib.entryWordAt(text, column, [index]); return hit && `${hit.entry.name} ${hit.start}-${hit.end}`; };
   assert.strictEqual(at('prefer lib/math', 2), 'prefer FILES 0-6');
   assert.strictEqual(at('say (1 + 2 from lib/math)', 12), '( PART from FILES ) 11-15');
 });
 test('every word of a statement on a line, but none in a text', () => {
-  const index = lib.indexText('/x/statements/from.def', 'statement from FILES\n    hook line LINE\n\nstatement ( PART from FILES )\n    hook line LINE\n');
+  const index = indexText('/x/statements/from.def', 'statement from FILES\n    hook line LINE\n\nstatement ( PART from FILES )\n    hook line LINE\n');
   const words = text => lib.statementWordsIn(text, index.entries).map(w => `${w.start}-${w.end}`);
   assert.deepStrictEqual(words('say "1 + 2 = " + (1 + 2 from lib/math)'), ['24-28']);
   assert.deepStrictEqual(words('from lib/math'), ['0-4']);
   assert.deepStrictEqual(words('say "(1 from lib/math)"'), []);
 });
 test('a `from` of a phrase is no statement: its FILES are file names, and those the file uses', () => {
-  const index = lib.indexText('/x/statements/from.def', 'statement from FILES\n    hook line LINE\n\nstatement ( PART from FILES )\n    hook line LINE\n');
+  const index = indexText('/x/statements/from.def', 'statement from FILES\n    hook line LINE\n\nstatement ( PART from FILES )\n    hook line LINE\n');
   const files = lib.filesNamed('resources\n    lib/math\n    lib/vectors\n    shapes from parts/shapes\n', '/app/lib-conflict.def');
   assert.deepStrictEqual([...files].sort(), ['lib-conflict', 'lib/math', 'lib/vectors', 'parts/shapes']);
   const words = (text, named) => lib.statementWordsIn(text, index.entries, named).map(w => `${w.start}-${w.end}`);
@@ -332,7 +326,7 @@ test('a `from` of a phrase is no statement: its FILES are file names, and those 
 
 test('a variable name is one word, whatever is in it', () => {
   const indexes = indexFiles([
-    ['main.def', ['a+b is 1', 'a/b is 2', 'a!~;b is 3', 'say a+b a/b a!~;b'].join('\n')],
+    ['main.def', ['a+b is 1', 'a/b is 2', 'a!~;b is 3', 'say a+b a/b a!~;b'].join('\n')], ['names.def', NAMES],
   ]);
   assert.deepEqual([...lib.variableNames(indexes)], ['a+b', 'a/b', 'a!~;b']);
   const math = indexFiles([['math.def', ['machine[for SIGN CHECK in [+ add, - sub]] A SIGN B'].join('\n')]]);

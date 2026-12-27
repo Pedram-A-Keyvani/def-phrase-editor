@@ -80,14 +80,14 @@ LABELS = {
 
 SCOPES = [
     (["storage.type.def.def", "keyword.control.import.def"], "keyword", "bold"),
-    (["keyword.control.def", "keyword.control.loop.def", "keyword.control.question.def"], "keyword", ""),
-    (["keyword.other.def", "keyword.other.logical.def", "keyword.other.operator.def"], "word", ""),
+    (["keyword.control.def", "keyword.control.question.def"], "keyword", ""),
+    (["keyword.other.def"], "word", ""),
     (["storage.modifier.def"], "flag", "italic"),
     (["entity.name.function.def"], "phrase", ""),
     (["variable.parameter.def"], "variable", "italic"),
     (["string.quoted.double.def", "punctuation.definition.string.begin.def", "punctuation.definition.string.end.def",
       "entity.name.namespace.def"], "string", ""),
-    (["constant.numeric.def", "constant.numeric.word.def", "constant.language.def"], "number", ""),
+    (["constant.numeric.def"], "number", ""),
     (["comment.line.double-slash.def"], "comment", "italic"),
     (["keyword.operator.def", "punctuation.section.brackets.def", "punctuation.separator.def"], "operator", ""),
 ]

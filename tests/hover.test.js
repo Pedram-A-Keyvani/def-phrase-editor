@@ -24,6 +24,9 @@ class Hover {
 
 test('hovering a name with a sign does not show the phrase', async () => {
   const text = [
+    'flag NAME has its name\n    hook define WORD\n        WORD["has its name"] is "NAME"',
+    'flag for NAMES in ITEMS\n    hook define WORD\n        WORD["one for each"] is "NAMES in ITEMS"',
+    'machine[NAME has its name] NAME is VALUE\n    given value\n        SET(NAME, VALUE);', '',
     'machine[for SIGN CHECK in [+ add, - sub]] A SIGN B',
     '    given int, int, gives int',
     '        return A + B;',
@@ -72,7 +75,7 @@ test('hovering a name with a sign does not show the phrase', async () => {
   Module.prototype.require = original;
   extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
 
-  const hovers = await Promise.all(providers.map(provider => provider.provideHover(document, new Position(5, 5), {})));
+  const hovers = await Promise.all(providers.map(provider => provider.provideHover(document, new Position(text.split('\n').length - 1, 5), {})));
   const hover = hovers.filter(Boolean).at(-1);
   if (!hover) assert.fail(`no hover came back; panel said:\n${logs.join('\n')}`);
   const content = Array.isArray(hover.contents) ? hover.contents[0] : hover.contents;

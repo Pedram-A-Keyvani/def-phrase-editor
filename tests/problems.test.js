@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const lib = require('../lib');
+const { indexText } = require('./declared.js');
 
 test('a record of `def-phrase problems`: where, what, and the use lines that fix it', () => {
   const said = './hello.def\t3\tcannot read this line without the resource `lib/language`\tlib/language\n';
@@ -54,7 +55,7 @@ test('with no resources, they go in a section at the end of the file', () => {
 });
 
 test('the names of files are offered under `resources`, and only there', () => {
-  const offered = (text, n) => lib.completionsAt(lib.indexText('/nowhere/a.def', text), n, text.split('\n')[n].length, []).map(i => i.label);
+  const offered = (text, n) => lib.completionsAt(indexText('/nowhere/a.def', text), n, text.split('\n')[n].length, []).map(i => i.label);
   assert.ok(lib.underResources(['say 1', 'resources', '    lib/math', '    '], 3), 'a new line under it');
   assert.ok(!lib.underResources(['resources', '    lib/math', 'say 1', '    '], 3));
   assert.ok(!offered('resources\n    li', 1).includes('resources'));

@@ -24,21 +24,8 @@ MODIFIER = r"(?:[a-z]\w*)"  # a word in front of a definition: a modifier a file
 HOOKS = r"(?:define|body|line|read|lines|done|command)"  # hook MOMENT under an entry
 SIGNS = r"\p{Sm}⌊⌋⌈⌉"  # Unicode's signs of mathematics
 RAISED = r"[\p{No}\p{Lm}]"  # small, above the line: `x²`, `xⁿ`
-NUMBER_WORDS = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
-                "fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy "
-                "eighty ninety hundred thousand million billion").split()
-# words for the comparison and math symbols (comparison.def, math.def)
-OPERATOR_WORDS = sorted([
-    "is greater than or equal to", "greater than or equal to", "is less than or equal to",
-    "less than or equal to", "is greater than", "greater than", "is less than", "less than",
-    "is equal to", "equal to", "plus", "minus", "divided by", "multiplied by",
-], key=len, reverse=True)
-# Library phrases (say, sum of, home page, ...) are colored by the extension from the
-# real defs (semantic colors), so they aren't listed here.
-
-
-def words(items):
-    return r"\b(?:" + "|".join(r"\s+".join(map(re.escape, item.split())) for item in items) + r")\b"
+# The words of a library (say, repeat, is, two, ...) are colored by the extension from what the
+# library itself says (semantic colors), so none is listed here.
 
 
 def body_rule(name, scope):
@@ -230,19 +217,6 @@ grammar = {
                         },
                     ],
                 },
-                {
-                    "match": r"^\s*(shared)\s+(\w+)",
-                    "captures": {"1": {"name": "keyword.control.def"}, "2": {"name": "variable.other.def"}},
-                },
-                {
-                    "match": r"^(an?)\s+(\S+)\s+(has)\s+((?:[a-z\d-]+\s+)*[a-z\d-]+)\s*$",  # `a size has width and height`
-                    "captures": {"1": {"name": "keyword.control.def"}, "2": {"name": "entity.name.function.def"}, "3": {"name": "keyword.control.def"},
-                                 "4": {"name": "entity.name.function.def"}},
-                },
-                {
-                    "match": r'^([^\s"]+)\s+(is\s+always)(?=\s+\S)',  # `buy-in is always 100`
-                    "captures": {"1": {"name": "variable.other.def"}, "2": {"name": "keyword.control.def"}},
-                },
             ]
         },
 
@@ -258,16 +232,8 @@ grammar = {
                 },
                 {"name": "variable.parameter.def", "match": r"\b[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])"},
                 {"name": "keyword.control.question.def", "match": r"\?"},
-                {"name": "keyword.control.loop.def", "match": words(["repeat", "times", "while", "until it", "until", "for each", "each", "in", "if", "otherwise", "when"])},
                 {"name": "keyword.control.finish.def", "match": r"\.(?=\s*$)"},  # the full stop of a rule: the word ends there
-                {"name": "keyword.other.operator.def", "match": words(OPERATOR_WORDS)},
-                {"name": "keyword.other.logical.def", "match": words(["both", "and", "either", "or", "not"])},
-                {"name": "keyword.other.shared.def", "match": r"^\s*shared(?=\s)"},
-                {"name": "keyword.other.prefer.def", "match": r"^\s*(?:prefer(?=\s)|from(?=\s.*:\s*$))"},
-                {"name": "keyword.other.def", "match": words(["is not", "is", "are"])},
                 {"name": "constant.numeric.def", "match": r"(?<![\w.])[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b"},
-                {"name": "constant.numeric.word.def", "match": words(NUMBER_WORDS)},
-                {"name": "constant.language.def", "match": r"\b(?:true|false|nothing)\b"},
                 {"name": "constant.numeric.raised.def", "match": RAISED + "+"},
                 {"name": "keyword.operator.def", "match": rf">=|<=|[<>=+\-*/#:|{SIGNS}]"},
                 {"name": "punctuation.section.brackets.def", "match": r"[\[\],]"},

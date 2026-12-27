@@ -39,7 +39,6 @@
     [
       [
         "keyword.control.def",
-        "keyword.control.loop.def",
         "keyword.control.question.def"
       ],
       "keyword",
@@ -47,9 +46,7 @@
     ],
     [
       [
-        "keyword.other.def",
-        "keyword.other.logical.def",
-        "keyword.other.operator.def"
+        "keyword.other.def"
       ],
       "word",
       ""
@@ -87,9 +84,7 @@
     ],
     [
       [
-        "constant.numeric.def",
-        "constant.numeric.word.def",
-        "constant.language.def"
+        "constant.numeric.def"
       ],
       "number",
       ""

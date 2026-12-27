@@ -68,7 +68,7 @@ test('the def is written with its comment over it, and its example is a program 
   assert.deepEqual(made.text.split('\n'), ['The BMI.', 'Example: the bmi of 2 and 80', '         → 20', '---',
     'def the bmi of HEIGHT and WEIGHT', '    WEIGHT / HEIGHT squared', '', 'ask for height', '', 'resources', '    lib/console', '    lib/math', '']);
   assert.equal(made.header, 4);
-  assert.equal(lib.exampleProgram(made.text, made.header, 'the bmi of 2 and 80'),
+  assert.equal(lib.exampleProgram(made.text, made.header, 'the bmi of 2 and 80', { line: 'say "Hello"', uses: ['lib/console'] }),
     'def the bmi of HEIGHT and WEIGHT\n    WEIGHT / HEIGHT squared\n\nsay the bmi of 2 and 80\n\nresources\n    lib/console\n    lib/math\n');
   assert.ok(lib.sameValue('21.604938271604937', '21.6'));
   assert.ok(!lib.sameValue('21.7', '21.6'));

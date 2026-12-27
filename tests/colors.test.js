@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const lib = require('../lib');
+const { indexText } = require('./declared.js');
 
 const text = `self["colors"] is a new table
 self["colors"]["green"] is "32"
@@ -25,8 +26,8 @@ say "green" shouted
 resources
     lib/kernel as self`;
 // the flag as a library declares it: its hook says its places are given as written
-const flags = lib.indexText('/nowhere/is-its-name.def', 'flag NAMES is its name\n    hook define WORD\n        add "NAMES" to WORD["is its name"]');
-const index = lib.indexText('/nowhere/a.def', text);
+const flags = indexText('/nowhere/is-its-name.def', 'flag NAMES is its name\n    hook define WORD\n        add "NAMES" to WORD["is its name"]');
+const index = indexText('/nowhere/a.def', text);
 const order = lib.defOrder(['/nowhere/a.def'], [index]);
 const line = n => index.lines.findIndex(l => l.startsWith(n));
 
@@ -42,7 +43,7 @@ test('the arguments of a def line', () => {
     [{ name: 'TEXT', written: false }, { name: 'COLOR', written: true }, { name: 'BACKGROUND', written: false }]);
 });
 test('a place is given as written when its flag\'s hook says so, whatever the flag is called', () => {
-  const said = lib.indexText('/nowhere/said.def', 'flag NAMES are said as written\n    hook define WORD\n        add "NAMES" to WORD["is its name"]');
+  const said = indexText('/nowhere/said.def', 'flag NAMES are said as written\n    hook define WORD\n        add "NAMES" to WORD["is its name"]');
   assert.deepStrictEqual(lib.headerArguments('def[COLOR BACKGROUND are said as written] TEXT in COLOR on BACKGROUND', [said]).map(a => a.written), [false, true, true]);
   // without the flag's entry nothing says so
   assert.deepStrictEqual(lib.headerArguments('def[COLOR is its name] TEXT in COLOR').map(a => a.written), [false, false]);
@@ -64,7 +65,7 @@ test('codes', () => {
   assert.strictEqual(lib.colorOfCode(';107'), '#e5e5e5');
 });
 test('hex colors', () => {
-  const hex = lib.indexText('/nowhere/b.def', `not "#123456" in a comment
+  const hex = indexText('/nowhere/b.def', `not "#123456" in a comment
 --------------------------
 page is "<p style='color: #0dbc79'>hi</p>"
 dim is "#fff8"
@@ -73,7 +74,7 @@ text is "&#123; #include #12345 #abcdefg"`);
   assert.deepStrictEqual(found, ['2|#0dbc79|#0dbc79|1.00', '3|#fff8|#ffffff|0.53']);
 });
 test('a word is a whole argument up to the next phrase, however the line is grouped', () => {
-  const t = lib.indexText('/nowhere/c.def', `def[COLOR is its name] TEXT in COLOR
+  const t = indexText('/nowhere/c.def', `def[COLOR is its name] TEXT in COLOR
     TEXT
 
 def ACTION when QUESTION
@@ -87,7 +88,7 @@ say "hi" in light green`);
   assert.strictEqual(at(7, 'green'), null); // two words: `light green` is the argument
 });
 test('a bare word goes to the phrase that takes it as written', () => {
-  const t = lib.indexText('/nowhere/d.def', `def[COLOR BACKGROUND is its name] TEXT in COLOR on BACKGROUND
+  const t = indexText('/nowhere/d.def', `def[COLOR BACKGROUND is its name] TEXT in COLOR on BACKGROUND
     TEXT
 
 def ACTION when QUESTION
@@ -99,7 +100,7 @@ say "hi" in red on white when 1 > 0`);
 });
 test('a word right after the phrase is its argument as written, when nothing says where it ends', () => {
   // no def for `when` here: nothing ends the argument after green
-  const t = lib.indexText('/nowhere/e.def', `def[COLOR is its name] TEXT in COLOR
+  const t = indexText('/nowhere/e.def', `def[COLOR is its name] TEXT in COLOR
     TEXT
 
 say "hi" in green when 1 > 0`);

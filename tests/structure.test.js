@@ -3,10 +3,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const lib = require('../lib');
+const { indexText } = require('./declared.js');
 
 const text = ['def say VALUE', '    VALUE', 'def A - B', '    A', 'def A + B', '    A', 'def NUMBER squared', '    NUMBER',
   'def square root of NUMBER', '    NUMBER'].join('\n');
-const index = lib.indexText('/nowhere/a.def', text);
+const index = indexText('/nowhere/a.def', text);
 const order = lib.defOrder(['/nowhere/a.def'], [index]);
 const marked = (line, column) => {
   const shape = lib.structureAt(line, column, [index], order);
@@ -22,7 +23,7 @@ test('a value in brackets is the whole value of the phrase next to it, and the b
 });
 
 test('a formula as in mathematics: `²` and `√` are words of their own, and a subscript is part of a name', () => {
-  const math = lib.indexText('/nowhere/m.def', ['def A - B', '    A', 'def A + B', '    A', 'def NUMBER²', '    NUMBER', 'def √NUMBER', '    NUMBER'].join('\n'));
+  const math = indexText('/nowhere/m.def', ['def A - B', '    A', 'def A + B', '    A', 'def NUMBER²', '    NUMBER', 'def √NUMBER', '    NUMBER'].join('\n'));
   const order = lib.defOrder(['/nowhere/m.def'], [math]);
   const line = '    √((X₂ - X₁)² + (Y₂ - Y₁)²)';
   const shape = column => lib.structureAt(line, column, [math], order);
@@ -33,7 +34,7 @@ test('a formula as in mathematics: `²` and `√` are words of their own, and a 
 });
 
 test('a place named after the word that makes it: what it is, and its parts', () => {
-  const index = lib.indexText('/nowhere/p.def', ['def point at X and Y', '    point is a new table', '    point["x"] is X', '    point["y"] is Y', '    point', '',
+  const index = indexText('/nowhere/p.def', ['def point at X and Y', '    point is a new table', '    point["x"] is X', '    point["y"] is Y', '    point', '',
     'def distance from POINT1 to POINT₂', '    POINT₂["x"] - POINT1["x"]'].join('\n'));
   const made = lib.madeBy('POINT1', [index]);
   assert.equal(made.def.pattern, 'point at A0 and A1');
