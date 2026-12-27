@@ -95,8 +95,12 @@ function parseDefinitionLine(text, languages) {
 
 // The C compiler's arguments are words in capitals (`PERCENT percent of WHOLE`): number them
 // from the left, as the patterns here expect.
-// The marks of mathematics are words of their own, as the compiler reads them: `N²` is `N ²`
-const MATH_MARKS = /([√∛²³×÷≤≥≠])/gu;
+// The marks of mathematics are words of their own, as the compiler reads them: `√N` is `√ N`, `|N|` is `| N |`; and
+// so is all that is written raised together: `N¹⁰` is `N ¹⁰`. A letter raised in a def is a place: `NUMBERⁿ`.
+const RAISED = '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻᴬᴮᴰᴱᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾᴿᵀᵁⱽᵂ';
+const MATH_MARKS = new RegExp(`([×÷\\u2200-\\u22ff\\u2308-\\u230b]|\\|+|(?<=[A-Z0-9])!$|[${RAISED}]+)`, 'gu');
+const NAME_AT = new RegExp(`(?:(?![${RAISED}])[\\p{L}\\p{Nd}\\p{Nl}_\\u2080-\\u2089-])+`, 'gu'); // `x` of `xⁿ`
+const isRaisedPlace = word => [...word].every(letter => RAISED.includes(letter) && !/[⁰¹²³⁴-⁾]/u.test(letter));
 const spacedMarks = text => text.replace(MATH_MARKS, ' $1 ').replace(/\s+/g, ' ').trim();
 
 function numbered(pattern, literal = []) {
@@ -158,7 +162,7 @@ function deniedVerb(word) {
 function readableToRegex(text, argumentName, wholeLine = false) {
   const argument = new RegExp('^' + escapeRegex(argumentName) + '\\d+$');
   const tokens = []; // [isSymbol, regex, isArgument]
-  let keywords = 0;
+  let keywords = 0, raised = false;
   let pos = 0;
   while (pos < text.length) {
     if (/\s/.test(text[pos])) { pos++; continue; }
@@ -167,14 +171,16 @@ function readableToRegex(text, argumentName, wholeLine = false) {
     const word = text.slice(pos, end);
     pos = end;
     if (argument.test(word)) tokens.push([false, '[\\s\\S]+', true]);
+    else if (isRaisedPlace(word)) raised = true, tokens.push([true, '(?<k' + keywords++ + `>[${RAISED}]+)`, false]);
     else if (word === '.' && end === text.length) tokens.push([true, '(?<k' + keywords++ + '>\\.)(?=\\s*$)', false]); // of a rule: it ends the line
     // "A0": a text stands there (strings are masked as \u0001)
     else if (word.length > 2 && word[0] === '"' && word[word.length - 1] === '"' && argument.test(word.slice(1, -1))) tokens.push([true, '\u0001+', true, 'text']);
     else {
       // a fixed word only matches a whole word, like the compiler reads it: `place` not inside `places`
       const letter = /[\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]/u;
-      const before = letter.test(word[0]) ? '(?<![\\p{L}\\p{Nd}\\p{Nl}_\\u2080-\\u2089-])' : '';
-      const after = letter.test(word[word.length - 1]) ? '(?![\\p{L}\\p{Nd}\\p{Nl}_\\u2080-\\u2089-])' : '';
+      const up = RAISED.includes(word[0]); // `²` is not in `²⁰`
+      const before = up ? `(?<![${RAISED}])` : letter.test(word[0]) ? '(?<![\\p{L}\\p{Nd}\\p{Nl}_\\u2080-\\u2089-])' : '';
+      const after = up ? `(?![${RAISED}])` : letter.test(word[word.length - 1]) ? '(?![\\p{L}\\p{Nd}\\p{Nl}_\\u2080-\\u2089-])' : '';
       // `A0 is known`, but not `A0 is A1`: a name is no question; a verb comes right after a place
       const be = word === 'is' || word === 'are', next = text.slice(pos).trim().split(/\s+/)[0];
       const denied = tokens.length && (be ? next && next !== 'not' && !argument.test(next) : tokens[tokens.length - 1][2]) ? deniedVerb(word) : null;
@@ -194,7 +200,8 @@ function readableToRegex(text, argumentName, wholeLine = false) {
   if (wholeLine) source = '^\\s*' + source + '(?=\\s*\\??\\s*$)';
   // no fixed words at all (like the number-words def): the whole match counts, as whole words only,
   // so `ten` isn't found inside `written`
-  return keywords ? { source, keywords, ...edges }
+  // `NUMBERⁿ` comes after `NUMBER²`, which has the very word
+  return keywords ? { source, keywords: raised ? keywords - 0.5 : keywords, ...edges }
     : { source: '(?<![\\p{L}\\p{Nd}\\p{Nl}\\u2080-\\u2089-])(?<k0>' + source + ')(?![\\p{L}\\p{Nd}\\p{Nl}\\u2080-\\u2089-])', keywords: 0 };
 }
 
@@ -1371,7 +1378,7 @@ function sourceOf(index, line, limit = 15) {
 
 // The word under the cursor: { text, start } or null.
 function wordAt(text, column) {
-  for (const m of text.matchAll(/[\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]+/gu)) {
+  for (const m of text.matchAll(NAME_AT)) {
     if (m.index <= column && column < m.index + m[0].length) return { text: m[0], start: m.index };
   }
   return null;

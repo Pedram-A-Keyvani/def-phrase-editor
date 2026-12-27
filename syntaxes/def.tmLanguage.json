@@ -146,7 +146,7 @@
           "patterns": [
             {
               "name": "variable.parameter.def",
-              "match": "\\b[A-Z][A-Z0-9_]*\\b"
+              "match": "\\b[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])"
             },
             {
               "name": "entity.name.function.def",
@@ -689,7 +689,7 @@
                 },
                 {
                   "name": "variable.parameter.def",
-                  "match": "\\b[A-Z][A-Z0-9_]*\\b"
+                  "match": "\\b[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])"
                 }
               ]
             }
@@ -799,7 +799,11 @@
       "patterns": [
         {
           "name": "variable.parameter.def",
-          "match": "\\b[A-Z][A-Z0-9_]*\\b"
+          "match": "\\b[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])"
+        },
+        {
+          "name": "variable.parameter.raised.def",
+          "match": "(?![⁰¹²³⁴-⁾])[⁰¹²³⁴-⁾ᴬᴮᴰᴱᴳ-ᴺᴼᴾᴿᵀᵁⱽᵂᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ]+"
         },
         {
           "name": "keyword.operator.def",
@@ -904,7 +908,7 @@
         },
         {
           "name": "variable.parameter.def",
-          "match": "\\b[A-Z][A-Z0-9_]*\\b"
+          "match": "\\b[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])"
         },
         {
           "name": "keyword.control.question.def",
@@ -951,8 +955,12 @@
           "match": "\\b(?:true|false|nothing)\\b"
         },
         {
+          "name": "constant.numeric.raised.def",
+          "match": "[⁰¹²³⁴-⁾ᴬᴮᴰᴱᴳ-ᴺᴼᴾᴿᵀᵁⱽᵂᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ]+"
+        },
+        {
           "name": "keyword.operator.def",
-          "match": ">=|<=|[<>=+\\-*/#:]"
+          "match": ">=|<=|[<>=+\\-*/#:|×÷∀-⋿⌈-⌋]"
         },
         {
           "name": "punctuation.section.brackets.def",

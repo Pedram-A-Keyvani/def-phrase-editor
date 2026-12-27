@@ -22,6 +22,8 @@ LANGUAGES = {  # flag word -> (VS Code grammar scope, VS Code language id)
 }
 MODIFIER = r"(?:[a-z]\w*)"  # a word in front of a definition: a modifier a file declares
 HOOKS = r"(?:define|body|line|read|lines|done|command)"  # hook MOMENT under an entry
+RAISED = "[⁰¹²³⁴-⁾ᴬᴮᴰᴱᴳ-ᴺᴼᴾᴿᵀᵁⱽᵂᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ]"  # written small, above the line: `x²`, `xⁿ`
+MATH_SIGNS = "×÷∀-⋿⌈-⌋"  # as the compiler knows them: Unicode's block for mathematics, and a few more
 NUMBER_WORDS = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
                 "fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy "
                 "eighty ninety hundred thousand million billion").split()
@@ -87,7 +89,7 @@ WORDS_RULE = {
     "match": r"^(\s+)(words)\s+(.*)$",
     "captures": {
         "2": {"name": "storage.type.def.def"},
-        "3": {"patterns": [{"name": "variable.parameter.def", "match": r"\b[A-Z][A-Z0-9_]*\b"},
+        "3": {"patterns": [{"name": "variable.parameter.def", "match": r"\b[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])"},
                            {"name": "entity.name.function.def", "match": r"[^\sA-Z][\w.]*"}]},
     },
 }
@@ -152,7 +154,7 @@ grammar = {
                     "captures": {"2": {"name": "keyword.control.def"}, "3": {"patterns": [
                         {"include": "#kinds"},
                         {"name": "keyword.operator.def", "match": r"[+-]|\b(?:and|not)\b"},
-                        {"name": "variable.parameter.def", "match": r"\b[A-Z][A-Z0-9_]*\b"},
+                        {"name": "variable.parameter.def", "match": r"\b[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])"},
                     ]}},
                 },
             ],
@@ -206,7 +208,8 @@ grammar = {
 
         "pattern": {
             "patterns": [
-                {"name": "variable.parameter.def", "match": r"\b[A-Z][A-Z0-9_]*\b"},
+                {"name": "variable.parameter.def", "match": r"\b[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])"},
+                {"name": "variable.parameter.raised.def", "match": r"(?![⁰¹²³⁴-⁾])" + RAISED + "+"},  # `NUMBERⁿ`
                 {"name": "keyword.operator.def", "match": r"[^\w\s]+"},
                 {"name": "entity.name.function.def", "match": r"[\w.]+"},
             ]
@@ -253,7 +256,7 @@ grammar = {
                     "beginCaptures": {"0": {"name": "punctuation.definition.string.begin.def"}},
                     "endCaptures": {"0": {"name": "punctuation.definition.string.end.def"}},
                 },
-                {"name": "variable.parameter.def", "match": r"\b[A-Z][A-Z0-9_]*\b"},
+                {"name": "variable.parameter.def", "match": r"\b[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])"},
                 {"name": "keyword.control.question.def", "match": r"\?"},
                 {"name": "keyword.control.loop.def", "match": words(["repeat", "times", "while", "until it", "until", "for each", "each", "in", "if", "otherwise", "when"])},
                 {"name": "keyword.control.finish.def", "match": r"\.(?=\s*$)"},  # the full stop of a rule: the word ends there
@@ -265,7 +268,8 @@ grammar = {
                 {"name": "constant.numeric.def", "match": r"(?<![\w.])[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b"},
                 {"name": "constant.numeric.word.def", "match": words(NUMBER_WORDS)},
                 {"name": "constant.language.def", "match": r"\b(?:true|false|nothing)\b"},
-                {"name": "keyword.operator.def", "match": r">=|<=|[<>=+\-*/#:]"},
+                {"name": "constant.numeric.raised.def", "match": RAISED + "+"},
+                {"name": "keyword.operator.def", "match": rf">=|<=|[<>=+\-*/#:|{MATH_SIGNS}]"},
                 {"name": "punctuation.section.brackets.def", "match": r"[\[\],]"},
             ]
         },
