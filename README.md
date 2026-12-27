@@ -3,6 +3,13 @@
 **Code like a story** ([why](https://github.com/Pedram-A-Keyvani/def-phrase/blob/main/MANIFESTO.md)), in VS Code: for `.def` programs and libraries. It works with the compiler,
 [def-phrase](https://github.com/Pedram-A-Keyvani/def-phrase).
 
+- **Write in plain words**: say what a line, or a whole program, should do, and it is written as phrases.
+- **Read any line**: hover on a phrase for what it does, Ctrl+click to go to it.
+- **Run** a program with ▶, and see its errors where they are, with fixes.
+- **Colors, completion, formatting** and Find All References, for every word a library declares.
+
+It works alone; with GitHub Copilot signed in, it can also write new words for you.
+
 ## Install
 
 In VS Code, open Extensions, search for **def-phrase**, and choose **Install**. VS Code keeps it up to date. Or from a terminal:
@@ -17,34 +24,6 @@ Command Palette, once.
 Without the Marketplace, download the `.vsix` file from the
 [latest release](https://github.com/Pedram-A-Keyvani/def-phrase-editor/releases/latest), and in Extensions choose
 **… → Install from VSIX…**. A newer one installs over the old one the same way.
-
-Up to 0.91.0 the extension was called def-lang. 0.92.0 is a new extension, def-phrase, so remove
-the old one first (`code --uninstall-extension def-lang.def-lang`). Its settings start with
-`def-phrase.` now, and the compiler's is `def-phrase.compiler`.
-
-### Build a .vsix
-
-You need git and Python 3, nothing else: no Node.js, npm or `vsce`.
-
-```console
-git clone https://github.com/Pedram-A-Keyvani/def-phrase-editor
-```
-
-```console
-cd def-phrase-editor
-```
-
-```console
-python3 build_vsix.py
-```
-
-On a Mac, `git` and `python3` come with `xcode-select --install`. On Windows, Python from [python.org](https://www.python.org/downloads/windows/) is `py`: run `py build_vsix.py`.
-
-It writes `def-phrase-VERSION.vsix` in the same folder, with the version from `package.json`,
-and says which file it wrote. Install it as above. To build a newer one later, run `git pull`
-first, then `python3 build_vsix.py` again.
-
-To change the extension itself, see [Working on the extension](#working-on-the-extension).
 
 ## Updates
 
@@ -105,8 +84,7 @@ else on your PATH; else where the line puts it.
   place of yours. One answer is taken, with one phrase for the word. The resources the
   compiler names are added, and the lines it writes another way are taken as it writes them: a word
   whose places are in small letters (`def gap between low and high`) gets them in capitals, in its
-  line and its body. It needs def-phrase-lib
-  v0.33.0 or later. A part that still does not read is left as a comment of its own
+  line and its body. A part that still does not read is left as a comment of its own
   words, to write or to ask for again, and the message says what the compiler said of it.
 - **Make a word for the selection with Copilot**: select a part of a line (`POINT1 x`), then the
   light bulb (Ctrl+.) or the context menu. You are asked first how the part is written with a new
@@ -127,8 +105,7 @@ so you can see what it wrote and what the extension took from it.
   it, each with what it does and an example, to use instead. A step the compiler stops at says what it
   said, and the steps after it are checked without it. **Write into FILE** writes the steps that are
   ticked, with the resources they need; the lines say what they do, so the plan is kept as comments
-  only if you tick **Keep the plan as comments**. A step no phrase says stays a comment. It needs
-  def-phrase-lib v0.18.0 or later.
+  only if you tick **Keep the plan as comments**. A step no phrase says stays a comment.
 
   Or write the plan as a comment in the file (its lines, with `---` under them), with an empty line
   after it, and press **Ctrl+Space** in it
@@ -156,8 +133,6 @@ so you can see what it wrote and what the extension took from it.
   until the program is whole. With GitHub Copilot signed in, **Ctrl+Space** there also offers Copilot's
   lines. A step no phrase says and no new word is proposed for is tried as written, then, with Copilot,
   written by it from the step's words; the compiler checks each, and one it does not read stays a comment.
-  This needs def-phrase-lib v0.24.0 or later; with an earlier one, the new word is a comment, and
-  **Ctrl+Space** on its `def` line, **Define**, writes it.
 
   With GitHub Copilot signed in, **Ctrl+Space** on a plan also offers **Write this plan with Copilot…**:
   the plan panel, with what Copilot makes of the plan, said as you would say it (`take two points from
@@ -171,9 +146,7 @@ so you can see what it wrote and what the extension took from it.
   compiler said of it is under the panel), with the parts that need it; an example that gives another
   value is said there too. The panel shows each new word as a `def` to describe in its body, with the body Copilot wrote, checked, to
   take instead, and the lines that use them. Describe a word in its body, in words, and **Ctrl+Space**
-  there writes it in turn, the same way: a word that body needs goes over the def. This needs
-  def-phrase-lib v0.24.0 or later for the page on the language (v0.26.0 for its requests); with an earlier
-  one, Copilot is told only the phrases. It is meant for any Copilot model, a mini one too: the page and its
+  there writes it in turn, the same way: a word that body needs goes over the def. It is meant for any Copilot model, a mini one too: the page and its
   requests say how. **def-phrase: Choose the Copilot model…** sets the one asked
   (`def-phrase.copilotModel`); without it, the first Copilot lists. When Copilot writes no lines, it is
   asked once more.
@@ -274,8 +247,7 @@ are listed as before.
 - **Describe a def**: on the header of a `def` with no comment over it, or on the empty line over
   it, **Ctrl+Space** offers **Describe this def**: `def-phrase describe` drafts what it does, a line
   for each of its lines (`N * 2` is said `N times 2`), or the values it gives with an example, and
-  writes it over the def with `---` under it. Say why it is there, and add an `Example:` when it has none. It needs def-phrase-lib v0.21.0 or later; with an older
-  one, the item says so.
+  writes it over the def with `---` under it. Say why it is there, and add an `Example:` when it has none.
 - **Colors**, including the C of `machine` and `cshared` bodies, and bodies in another language
   (HTML, CSS, JavaScript, …).
 - **Hover and Ctrl+click** (or F12) on a phrase go to its definition and show its
@@ -322,48 +294,7 @@ are listed as before.
 The colors work with light and dark themes. Your own
 `editor.tokenColorCustomizations` replace them.
 
-## Working on the extension
-
-The extension knows no word of a library: it reads them. The flags of a word (`later`, `indented`,
-`has its name`) say how it is written and colored and which place is a name, `not` says how a question
-is denied, statements like `NAME is always VALUE` are offered from their own declaration, and a phrase
-that a line writes another way (`until it QUESTION`) is in the chapter's `find.index`. What it does
-know is what the kernel reads (`resources`, `given`, the facts of a word) and how a definition starts,
-`def` and `machine`, because VS Code colors the C under it before any file is read.
-
-Python 3 builds the `.vsix`; Node.js runs the tests. The extension runs the compiler that
-`def-phrase.compiler` names, or the one on your PATH.
-
-| File | Is |
-|---|---|
-| `extension.js` | connects everything to VS Code: commands, hover, Ctrl+click, Find All References, colors, IntelliSense, errors |
-| `lib.js` | reads `.def` files: definitions, phrases, variables, libraries, references (no VS Code in it) |
-| `help.js` | the hover help for library files: keys, facts and the names in C bodies |
-| `plan.js` | the page of the plan panel (**Write from a plan…**): it shows and edits; the extension runs the compiler |
-| `tests/` | Node tests for the reference finder, the grammar, hover help, and the commands (with a stand-in for VS Code) |
-| `make_grammar.py` | writes `syntaxes/def.tmLanguage.json`, the coloring grammar; to color another language's bodies, add it to `LANGUAGES` |
-| `make_palette.py` | checks the colors' contrast (4.5 or more; 3 for flags and comments) and writes them into `package.json` |
-| `palette.json` | the colors, for light and dark themes |
-| `syntaxes/toml.tmLanguage.json`, `toml-language-configuration.json` | coloring, comments, brackets and quotes for `.toml` files |
-| `build_vsix.py` | packs the extension into `def-phrase-VERSION.vsix`, without Node |
-
-Run these from this folder. Regenerate the grammar or the palette only after editing its source:
-
-```console
-python3 make_grammar.py
-```
-
-```console
-python3 make_palette.py
-```
-
-Run the tests:
-
-```console
-node --test tests/*.test.js
-```
-
-Then build and install the `.vsix` as above, and reload VS Code: **Developer: Reload Window**.
+To build the extension, or change it, see [WORKING.md](https://github.com/Pedram-A-Keyvani/def-phrase-editor/blob/main/WORKING.md).
 
 ## License
 

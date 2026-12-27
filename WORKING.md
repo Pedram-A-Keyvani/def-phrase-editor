@@ -1,0 +1,66 @@
+# Working on the extension
+
+## Build a .vsix
+
+You need git and Python 3, nothing else: no Node.js, npm or `vsce`.
+
+```console
+git clone https://github.com/Pedram-A-Keyvani/def-phrase-editor
+```
+
+```console
+cd def-phrase-editor
+```
+
+```console
+python3 build_vsix.py
+```
+
+On a Mac, `git` and `python3` come with `xcode-select --install`. On Windows, Python from [python.org](https://www.python.org/downloads/windows/) is `py`: run `py build_vsix.py`.
+
+It writes `def-phrase-VERSION.vsix` in the same folder, with the version from `package.json`,
+and says which file it wrote. Install it from Extensions: **… → Install from VSIX…**. To build a newer one later, run `git pull`
+first, then `python3 build_vsix.py` again.
+
+## How it is made
+
+The extension knows no word of a library: it reads them. The flags of a word (`later`, `indented`,
+`has its name`) say how it is written and colored and which place is a name, `not` says how a question
+is denied, statements like `NAME is always VALUE` are offered from their own declaration, and a phrase
+that a line writes another way (`until it QUESTION`) is in the chapter's `find.index`. What it does
+know is what the kernel reads (`resources`, `given`, the facts of a word) and how a definition starts,
+`def` and `machine`, because VS Code colors the C under it before any file is read.
+
+Python 3 builds the `.vsix`; Node.js runs the tests. The extension runs the compiler that
+`def-phrase.compiler` names, or the one on your PATH.
+
+| File | Is |
+|---|---|
+| `extension.js` | connects everything to VS Code: commands, hover, Ctrl+click, Find All References, colors, IntelliSense, errors |
+| `lib.js` | reads `.def` files: definitions, phrases, variables, libraries, references (no VS Code in it) |
+| `help.js` | the hover help for library files: keys, facts and the names in C bodies |
+| `plan.js` | the page of the plan panel (**Write from a plan…**): it shows and edits; the extension runs the compiler |
+| `tests/` | Node tests for the reference finder, the grammar, hover help, and the commands (with a stand-in for VS Code) |
+| `make_grammar.py` | writes `syntaxes/def.tmLanguage.json`, the coloring grammar; to color another language's bodies, add it to `LANGUAGES` |
+| `make_palette.py` | checks the colors' contrast (4.5 or more; 3 for flags and comments) and writes them into `package.json` |
+| `palette.json` | the colors, for light and dark themes |
+| `syntaxes/toml.tmLanguage.json`, `toml-language-configuration.json` | coloring, comments, brackets and quotes for `.toml` files |
+| `build_vsix.py` | packs the extension into `def-phrase-VERSION.vsix`, without Node |
+
+Run these from this folder. Regenerate the grammar or the palette only after editing its source:
+
+```console
+python3 make_grammar.py
+```
+
+```console
+python3 make_palette.py
+```
+
+Run the tests:
+
+```console
+node --test tests/*.test.js
+```
+
+Then build and install the `.vsix` and reload VS Code: **Developer: Reload Window**.
