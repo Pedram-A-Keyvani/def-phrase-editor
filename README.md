@@ -360,3 +360,7 @@ node --test tests/*.test.js
 ```
 
 Then build and install the `.vsix` as above, and reload VS Code: **Developer: Reload Window**.
+
+## License
+
+[MIT](LICENSE)

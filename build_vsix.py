@@ -24,6 +24,7 @@ manifest = f"""<?xml version="1.0" encoding="utf-8"?>
     <Properties>
       <Property Id="Microsoft.VisualStudio.Code.Engine" Value="{package['engines']['vscode']}" />
     </Properties>
+    <License>extension/LICENSE.txt</License>
   </Metadata>
   <Installation>
     <InstallationTarget Id="Microsoft.VisualStudio.Code" />
@@ -31,6 +32,7 @@ manifest = f"""<?xml version="1.0" encoding="utf-8"?>
   <Dependencies />
   <Assets>
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true" />
+    <Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE.txt" Addressable="true" />
   </Assets>
 </PackageManifest>
 """
@@ -39,6 +41,7 @@ content_types = """<?xml version="1.0" encoding="utf-8"?>
   <Default Extension=".js" ContentType="application/javascript" />
   <Default Extension=".json" ContentType="application/json" />
   <Default Extension=".md" ContentType="text/markdown" />
+  <Default Extension=".txt" ContentType="text/plain" />
   <Default Extension=".vsixmanifest" ContentType="text/xml" />
 </Types>
 """
@@ -48,6 +51,7 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as vsix:
     vsix.writestr("[Content_Types].xml", content_types)
     for name in FILES:
         vsix.write(HERE / name, f"extension/{name}")
+    vsix.write(HERE / "LICENSE", "extension/LICENSE.txt") # a file there needs an ending, which says its kind
 
 with zipfile.ZipFile(out) as vsix:
     names = set(vsix.namelist())
