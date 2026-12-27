@@ -95,13 +95,17 @@ function parseDefinitionLine(text, languages) {
 
 // The C compiler's arguments are words in capitals (`PERCENT percent of WHOLE`): number them
 // from the left, as the patterns here expect.
-// The marks of mathematics are words of their own, as the compiler reads them: `√N` is `√ N`, `|N|` is `| N |`; and
-// so is all that is written raised together: `N¹⁰` is `N ¹⁰`. A letter raised in a def is a place: `NUMBERⁿ`.
-const RAISED = '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻᴬᴮᴰᴱᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾᴿᵀᵁⱽᵂ';
-const MATH_MARKS = new RegExp(`([×÷\\u2200-\\u22ff\\u2308-\\u230b]|\\|+|(?<=[A-Z0-9])!$|[${RAISED}]+)`, 'gu');
-const NAME_AT = new RegExp(`(?:(?![${RAISED}])[\\p{L}\\p{Nd}\\p{Nl}_\\u2080-\\u2089-])+`, 'gu'); // `x` of `xⁿ`
-const isRaisedPlace = word => [...word].every(letter => RAISED.includes(letter) && !/[⁰¹²³⁴-⁾]/u.test(letter));
-const spacedMarks = text => text.replace(MATH_MARKS, ' $1 ').replace(/\s+/g, ' ').trim();
+// What a phrase writes right beside a place in capitals, and is no letter of English, is a sign, a word of its own,
+// as the compiler reads it: `NUMBER²` is `NUMBER ²`, `√NUMBER` is `√ NUMBER`. A subscript belongs to the place: `X₂`.
+const PLACE = '[A-Z][A-Z0-9_\\u2080-\\u2089]*', SIGN = '(?:(?![\\u2080-\\u2089])[^\\x00-\\x7f])';
+const BESIDE = new RegExp(`(?<!\\S)(${SIGN}*)(${PLACE})(${SIGN}*)(?!\\S)`, 'gu');
+// `x` of `xⁿ`: what is raised is no letter of the name beside it
+const withoutRaised = text => text.replace(/[^\x00-\x7f]/gu, letter => isRaised(letter) ? ' '.repeat(letter.length) : letter);
+const isRaised = letter => /[\p{Lm}\p{No}]/u.test(letter) && letter.normalize('NFKC') !== letter && !/[\u2080-\u2089]/.test(letter);
+const spacedMarks = text => text.replace(BESIDE, ' $1 $2 $3 ').replace(/\|+|(?<=[A-Z0-9])!$/g, ' $& ').replace(BESIDE, ' $1 $2 $3 ').replace(/\s+/g, ' ').trim();
+
+// the signs of a phrase: `²` of `NUMBER²`
+const signsOf = text => new Set([...text.matchAll(BESIDE)].flatMap(m => [m[1], m[3]]).filter(Boolean));
 
 function numbered(pattern, literal = []) {
   const plain = spacedMarks(pattern).replace(/\.$/, ' .'); // `RULE when QUESTION.`: its full stop is a word of its own
@@ -159,10 +163,10 @@ function deniedVerb(word) {
 
 // A pattern as a regular expression: its words in capitals (A0, A1, ...) take anything. Fixed words become
 // named groups k0, k1, ... so we know where each one matched.
-function readableToRegex(text, argumentName, wholeLine = false) {
+function readableToRegex(text, argumentName, wholeLine = false, signs = new Set()) {
   const argument = new RegExp('^' + escapeRegex(argumentName) + '\\d+$');
   const tokens = []; // [isSymbol, regex, isArgument]
-  let keywords = 0, raised = false;
+  let keywords = 0;
   let pos = 0;
   while (pos < text.length) {
     if (/\s/.test(text[pos])) { pos++; continue; }
@@ -171,21 +175,21 @@ function readableToRegex(text, argumentName, wholeLine = false) {
     const word = text.slice(pos, end);
     pos = end;
     if (argument.test(word)) tokens.push([false, '[\\s\\S]+', true]);
-    else if (isRaisedPlace(word)) raised = true, tokens.push([true, '(?<k' + keywords++ + `>[${RAISED}]+)`, false]);
     else if (word === '.' && end === text.length) tokens.push([true, '(?<k' + keywords++ + '>\\.)(?=\\s*$)', false]); // of a rule: it ends the line
     // "A0": a text stands there (strings are masked as \u0001)
     else if (word.length > 2 && word[0] === '"' && word[word.length - 1] === '"' && argument.test(word.slice(1, -1))) tokens.push([true, '\u0001+', true, 'text']);
     else {
       // a fixed word only matches a whole word, like the compiler reads it: `place` not inside `places`
       const letter = /[\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]/u;
-      const up = RAISED.includes(word[0]); // `²` is not in `²⁰`
-      const before = up ? `(?<![${RAISED}])` : letter.test(word[0]) ? '(?<![\\p{L}\\p{Nd}\\p{Nl}_\\u2080-\\u2089-])' : '';
-      const after = up ? `(?![${RAISED}])` : letter.test(word[word.length - 1]) ? '(?![\\p{L}\\p{Nd}\\p{Nl}_\\u2080-\\u2089-])' : '';
+      // a sign stands beside a place: `²` after `x`; other words are whole: `place` is not inside `places`
+      const sign = /^[^\x00-\x7f]+$/.test(word) && signs.has(word), edge = letter.test(word[0]) && !sign, tail = letter.test(word[word.length - 1]) && !sign;
+      const before = edge ? '(?<![\\p{L}\\p{Nd}\\p{Nl}_\\u2080-\\u2089-])' : sign && isRaised(word[0]) ? '(?<![\\p{Lm}\\p{No}])' : '';
+      const after = tail ? '(?![\\p{L}\\p{Nd}\\p{Nl}_\\u2080-\\u2089-])' : sign ? '(?![\\p{Lm}\\p{No}])' : '';
       // `A0 is known`, but not `A0 is A1`: a name is no question; a verb comes right after a place
       const be = word === 'is' || word === 'are', next = text.slice(pos).trim().split(/\s+/)[0];
       const denied = tokens.length && (be ? next && next !== 'not' && !argument.test(next) : tokens[tokens.length - 1][2]) ? deniedVerb(word) : null;
       const said = denied ? `(?:${denied.split(' ').map(escapeRegex).join('\\s+')}|${escapeRegex(word)})` : escapeRegex(word);
-      tokens.push([!letter.test(word), before + '(?<k' + keywords++ + '>' + said + ')' + after, false]);
+      tokens.push([sign || !letter.test(word), before + '(?<k' + keywords++ + '>' + said + ')' + after, false]);
     }
   }
   let source = '';
@@ -200,8 +204,7 @@ function readableToRegex(text, argumentName, wholeLine = false) {
   if (wholeLine) source = '^\\s*' + source + '(?=\\s*\\??\\s*$)';
   // no fixed words at all (like the number-words def): the whole match counts, as whole words only,
   // so `ten` isn't found inside `written`
-  // `NUMBERⁿ` comes after `NUMBER²`, which has the very word
-  return keywords ? { source, keywords: raised ? keywords - 0.5 : keywords, ...edges }
+  return keywords ? { source, keywords, ...edges }
     : { source: '(?<![\\p{L}\\p{Nd}\\p{Nl}\\u2080-\\u2089-])(?<k0>' + source + ')(?![\\p{L}\\p{Nd}\\p{Nl}\\u2080-\\u2089-])', keywords: 0 };
 }
 
@@ -360,7 +363,7 @@ function indexText(file, text, languages = languageNames([text])) {
       for (const t of texts) {
         const before = asksBefore(lines, number, t.pattern, argumentName, flags);
         if (before) t.pattern = before, t.readable = before + '?';
-        const pattern = compile(readableToRegex(t.pattern, argumentName, !!before));
+        const pattern = compile(readableToRegex(t.pattern, argumentName, !!before, signsOf(t.readable)));
         if (pattern) defs.push({ file, line: number, text: line.trim(), pattern: t.pattern, readable: t.readable, argumentName, group, flags, language, ...(before && { asksBefore: true }), ...pattern });
       }
       return;
@@ -1378,7 +1381,7 @@ function sourceOf(index, line, limit = 15) {
 
 // The word under the cursor: { text, start } or null.
 function wordAt(text, column) {
-  for (const m of text.matchAll(NAME_AT)) {
+  for (const m of withoutRaised(text).matchAll(/[\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]+/gu)) {
     if (m.index <= column && column < m.index + m[0].length) return { text: m[0], start: m.index };
   }
   return null;

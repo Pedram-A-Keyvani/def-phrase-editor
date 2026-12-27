@@ -803,7 +803,7 @@
         },
         {
           "name": "variable.parameter.raised.def",
-          "match": "(?![⁰¹²³⁴-⁾])[⁰¹²³⁴-⁾ᴬᴮᴰᴱᴳ-ᴺᴼᴾᴿᵀᵁⱽᵂᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ]+"
+          "match": "\\p{Lm}+"
         },
         {
           "name": "keyword.operator.def",
@@ -956,11 +956,11 @@
         },
         {
           "name": "constant.numeric.raised.def",
-          "match": "[⁰¹²³⁴-⁾ᴬᴮᴰᴱᴳ-ᴺᴼᴾᴿᵀᵁⱽᵂᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ]+"
+          "match": "[\\p{No}\\p{Lm}]+"
         },
         {
           "name": "keyword.operator.def",
-          "match": ">=|<=|[<>=+\\-*/#:|×÷∀-⋿⌈-⌋]"
+          "match": ">=|<=|[<>=+\\-*/#:|\\p{Sm}⌊⌋⌈⌉]"
         },
         {
           "name": "punctuation.section.brackets.def",

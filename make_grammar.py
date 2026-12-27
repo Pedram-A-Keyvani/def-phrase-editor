@@ -22,8 +22,8 @@ LANGUAGES = {  # flag word -> (VS Code grammar scope, VS Code language id)
 }
 MODIFIER = r"(?:[a-z]\w*)"  # a word in front of a definition: a modifier a file declares
 HOOKS = r"(?:define|body|line|read|lines|done|command)"  # hook MOMENT under an entry
-RAISED = "[⁰¹²³⁴-⁾ᴬᴮᴰᴱᴳ-ᴺᴼᴾᴿᵀᵁⱽᵂᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ]"  # written small, above the line: `x²`, `xⁿ`
-MATH_SIGNS = "×÷∀-⋿⌈-⌋"  # as the compiler knows them: Unicode's block for mathematics, and a few more
+SIGNS = r"\p{Sm}⌊⌋⌈⌉"  # Unicode's signs of mathematics
+RAISED = r"[\p{No}\p{Lm}]"  # small, above the line: `x²`, `xⁿ`
 NUMBER_WORDS = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
                 "fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy "
                 "eighty ninety hundred thousand million billion").split()
@@ -209,7 +209,7 @@ grammar = {
         "pattern": {
             "patterns": [
                 {"name": "variable.parameter.def", "match": r"\b[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])"},
-                {"name": "variable.parameter.raised.def", "match": r"(?![⁰¹²³⁴-⁾])" + RAISED + "+"},  # `NUMBERⁿ`
+                {"name": "variable.parameter.raised.def", "match": r"\p{Lm}+"},  # `NUMBERⁿ`
                 {"name": "keyword.operator.def", "match": r"[^\w\s]+"},
                 {"name": "entity.name.function.def", "match": r"[\w.]+"},
             ]
@@ -269,7 +269,7 @@ grammar = {
                 {"name": "constant.numeric.word.def", "match": words(NUMBER_WORDS)},
                 {"name": "constant.language.def", "match": r"\b(?:true|false|nothing)\b"},
                 {"name": "constant.numeric.raised.def", "match": RAISED + "+"},
-                {"name": "keyword.operator.def", "match": rf">=|<=|[<>=+\-*/#:|{MATH_SIGNS}]"},
+                {"name": "keyword.operator.def", "match": rf">=|<=|[<>=+\-*/#:|{SIGNS}]"},
                 {"name": "punctuation.section.brackets.def", "match": r"[\[\],]"},
             ]
         },
@@ -283,7 +283,7 @@ def check(node):
             if key in node:
                 # an `end` can use its rule's `begin` indent through \1: give Python's
                 # standalone compile a capture to refer to
-                re.compile((r"(.*)" if key == "end" else "") + node[key])
+                re.compile(re.sub(r"\\p\{\w+\}", "x", (r"(.*)" if key == "end" else "") + node[key]))  # Python knows no \p{Sm}
         for value in node.values():
             check(value)
     elif isinstance(node, list):
