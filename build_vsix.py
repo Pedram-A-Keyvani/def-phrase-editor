@@ -13,7 +13,7 @@ FILES = ["package.json", "language-configuration.json", "toml-language-configura
          "walkthrough/app.md", "walkthrough/plan.md", "walkthrough/panel.md", "walkthrough/run.md",
          "skills/write-def-phrase/SKILL.md", "skills/new-word/SKILL.md", "skills/fix-problems/SKILL.md"]
 
-package = json.loads((HERE / "package.json").read_text())
+package = json.loads((HERE / "package.json").read_text(encoding="utf-8"))
 manifest = f"""<?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>

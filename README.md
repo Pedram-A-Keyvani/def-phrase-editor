@@ -5,16 +5,13 @@
 
 ## Install
 
-Download the latest `.vsix` from
-[Releases](https://github.com/Pedram-A-Keyvani/def-phrase-editor/releases), or build one
-([below](#build-a-vsix)). Install it from a terminal:
+Build the `.vsix` file ([below](#build-a-vsix)): there is none to download yet. Then, on Linux, a Mac or
+Windows, open Extensions in VS Code, choose **… → Install from VSIX…**, select the file, and reload the
+window with **Developer: Reload Window** from the Command Palette. Or install it from a terminal:
 
 ```console
 code --install-extension def-phrase-VERSION.vsix
 ```
-
-Or use VS Code: open Extensions, choose **… → Install from VSIX…**, select the file,
-then reload the window with **Developer: Reload Window** from the Command Palette.
 
 A newer `.vsix` installs over the old one the same way.
 
@@ -37,6 +34,8 @@ cd def-phrase-editor
 ```console
 python3 build_vsix.py
 ```
+
+On Windows, Python from [python.org](https://www.python.org/downloads/windows/) is `py`: run `py build_vsix.py`.
 
 It writes `def-phrase-VERSION.vsix` in the same folder, with the version from `package.json`,
 and says which file it wrote. Install it as above. To build a newer one later, run `git pull`
@@ -67,8 +66,8 @@ The extension needs the compiler. Install it with `make -C def-phrase install`, 
 **Not now**, **Don't ask again**, which lasts until the next version). It never downloads
 anything. To use another compiler, set `def-phrase.compiler` to its full path.
 
-On Windows, the compiler is `def-phrase.exe`, and it needs MSYS2's C compiler. Put both on your PATH, as the
-end of its [install steps](https://github.com/Pedram-A-Keyvani/def-phrase#install) says, then start VS Code again.
+On Windows, follow the compiler's [steps for Windows](https://github.com/Pedram-A-Keyvani/def-phrase#on-windows), which put
+it and its C compiler on your PATH, then start VS Code again.
 
 ## With the compiler
 
