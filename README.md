@@ -13,6 +13,9 @@ window with **Developer: Reload Window** from the Command Palette. Or install it
 code --install-extension def-phrase-VERSION.vsix
 ```
 
+On a Mac, `code` is a command only after you run **Shell Command: Install 'code' command in PATH** from the
+Command Palette, once.
+
 A newer `.vsix` installs over the old one the same way.
 
 Up to 0.91.0 the extension was called def-lang. 0.92.0 is a new extension, def-phrase, so remove
@@ -35,7 +38,7 @@ cd def-phrase-editor
 python3 build_vsix.py
 ```
 
-On Windows, Python from [python.org](https://www.python.org/downloads/windows/) is `py`: run `py build_vsix.py`.
+On a Mac, `git` and `python3` come with `xcode-select --install`. On Windows, Python from [python.org](https://www.python.org/downloads/windows/) is `py`: run `py build_vsix.py`.
 
 It writes `def-phrase-VERSION.vsix` in the same folder, with the version from `package.json`,
 and says which file it wrote. Install it as above. To build a newer one later, run `git pull`
@@ -66,8 +69,8 @@ The extension needs the compiler. Install it with `make -C def-phrase install`, 
 **Not now**, **Don't ask again**, which lasts until the next version). It never downloads
 anything. To use another compiler, set `def-phrase.compiler` to its full path.
 
-On Windows, follow the compiler's [steps for Windows](https://github.com/Pedram-A-Keyvani/def-phrase#on-windows), which put
-it and its C compiler on your PATH, then start VS Code again.
+The compiler has steps of its own for [a Mac](https://github.com/Pedram-A-Keyvani/def-phrase#on-a-mac) and for
+[Windows](https://github.com/Pedram-A-Keyvani/def-phrase#on-windows), which put it on your PATH. Start VS Code again after them.
 
 ## With the compiler
 
