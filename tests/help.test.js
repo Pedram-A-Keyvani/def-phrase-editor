@@ -23,7 +23,7 @@ const index = indexText('/nowhere/a.def', text);
 // flags as a library declares them, each with what it does above it
 const flags = indexText('/nowhere/flags.def', [
   ['for each NAMES in ITEMS', 'makes one word for each item.'],
-  ['goes inside NAMES', 'the phrase goes inside phrases with those words.'],
+  ['NAME is VALUE when left out', 'a line may leave the place out.'],
   ['c calls it NAME', 'C calls the word by NAME.'],
   ['NAMES is taken as written', 'the value of a place is the name written there.'],
   ['NAME is set', 'a place is the name of a variable.'],
@@ -91,9 +91,9 @@ test('every line that is a pattern underlines its words solid and what fills the
     assert.deepStrictEqual(shows('flag for\n    words for A0 in A1', '    words for A0 in A1'.indexOf(part)), [['for', 'in'], ['A0', 'A1']]);
   }
   assert.deepStrictEqual(shows('machine f A\n    given int, text gives int or float'), [['given', 'gives', 'or'], ['int', 'text', 'int', 'float']]);
-  const header = 'machine[goes inside thousand, for each SIGN in [+, -]] A SIGN B';
+  const header = 'machine[B is 0 when left out, for each SIGN in [+, -]] A SIGN B';
   assert.deepStrictEqual(shows(header, header.indexOf('for')), [['for each', 'in'], ['SIGN', '[+, -]']]);
-  assert.deepStrictEqual(shows(header, header.indexOf('inside')), [['goes inside'], ['thousand']]);
+  assert.deepStrictEqual(shows(header, header.indexOf('when')), [['is', 'when left out'], ['B', '0']]);
   assert.deepStrictEqual(shows(header, header.indexOf('A SIGN')), [[], ['A', 'SIGN', 'B']]);
   const callable = 'machine[c calls it dl_letters] number of letters in TEXT';
   assert.deepStrictEqual(shows(callable, callable.indexOf('[c') + 1), [['c calls it'], ['dl_letters']]);
@@ -134,9 +134,9 @@ test('a flag the editor does not know is read from its library, words and hover'
 });
 
 test('a flag says what the library says it does', () => {
-  const i = indexText('/nowhere/t.def', 'def[goes inside thousand] COUNT hundred\n    COUNT * 100');
-  const on = help.explainAt(i, 0, i.lines[0].indexOf('inside'), [i, flags]);
-  assert.match(on.markdown, /\*\*goes inside NAMES\*\* \(flag\): the phrase goes inside phrases with those words\./);
+  const i = indexText('/nowhere/t.def', 'def[REST is 0 when left out] COUNT hundred REST\n    COUNT * 100 + REST');
+  const on = help.explainAt(i, 0, i.lines[0].indexOf('when'), [i, flags]);
+  assert.match(on.markdown, /\*\*NAME is VALUE when left out\*\* \(flag\): a line may leave the place out\./);
 });
 
 test('a C name says how C calls this machine word, also where C calls it', () => {
@@ -182,4 +182,12 @@ test('a folder among the resources lists its files and their entries', () => {
   assert.match(said, /prefer\.def\n {4}`statement prefer`: `prefer A`: the lines after it take A's word\./);
   assert.doesNotMatch(said, /KERNEL\.md|More here/);
   assert.match(said, /shared\.def\n {4}`statement shared`: A shared name\./);
+});
+
+test('a phrase whose place may be left out is found with it and without', () => {
+  const own = indexText('/nowhere/left.def', 'flag NAME is VALUE when left out\n    hook define WORD\n        WORD["left out"] is "NAME is VALUE"\n\ndef[REST is 0 when left out] AMOUNT pounds REST\n    AMOUNT * 100 + REST');
+  const names = lib.languageNames([own.lines.join('\n')]);
+  const i = lib.indexText('/nowhere/left.def', own.lines.join('\n'), names);
+  assert.deepStrictEqual(i.defs.map(d => d.pattern), ['A0 pounds A1', 'A0 pounds']);
+  assert.strictEqual(lib.findDefinitions('say 2 pounds', 7, [i])[0].line, 4);
 });

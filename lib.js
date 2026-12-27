@@ -132,7 +132,10 @@ function familyOf(facts) {
   return made && { names: made[1].split(/\s+/), items: made[2].split(',').map(item => item.trim().split(/\s+/)) };
 }
 
-// `def say A0`, `machine[goes inside of] A0 squared`, `html greeting`: a definition line starts with
+// the places a line may leave out: `REST` of `[REST is 0 when left out]`
+const leftOut = facts => (facts.get('left out') || []).map(said => said.replace(/\s+is\s.*$/, ''));
+
+// `def say A0`, `machine[ends the word] give A0`, `html greeting`: a definition line starts with
 // its language, then flags in brackets, then the pattern; modifiers may stand in front.
 function parseDefinitionLine(text, languages) {
   const modifiers = languages.modifiers ? new RegExp('^(?:(?:' + [...languages.modifiers].map(escapeRegex).join('|') + ')\\s+)*') : MODIFIERS;
@@ -421,6 +424,8 @@ function indexText(file, text, languages = languageNames([text])) {
       const made = family ? family.items.map(item => family.names.reduce((text, name, n) =>
         text.replace(new RegExp('(?<![\\w])' + name + '(?![\\w])', 'g'), () => item[n] || name), rest))
         : [rest];
+      for (const name of leftOut(facts)) // `[REST is 0 when left out]`: the phrase without REST too
+        made.push(...made.map(text => text.split(/\s+/).filter(word => word !== name).join(' ')));
       const texts = made.map(text => ({ readable: text.trim(), pattern: numbered(text, parsed.literal).trim() }));
       for (const t of texts) {
         // `it did not work?`: a line of its own, which asks about the line before it
@@ -1606,7 +1611,7 @@ function variableAt(line, column, indexes) {
 // The words of an entry, not library phrases: hover shows what they do.
 const KEY_HELP = {
   'language': '**language**: a way to start a word, like `def` or `machine`. Its hooks say who reads the body of a word written with it.',
-  'flag': '**flag**: something written in `[...]` after a language, like `def[goes inside boxes]`. Its hooks act on the word as it is made.',
+  'flag': '**flag**: something written in `[...]` after a language, like `def[ITEM is changed]`. Its hooks act on the word as it is made.',
   'modifier': '**modifier**: a word written before a language, like `changes` in `changes def`. Its hooks act on the word that follows it.',
   'statement': '**statement**: a line of its own kind, which is not a call of a word, like `shared c`. Its `hook line` runs when the line is read.',
   'mistake': '**mistake**: how a library\'s words are often written wrong. When a line written as its `words` cannot be read, the compiler reads its `write` instead, with what the names took, and if that reads says `because`: what is meant, and why.',

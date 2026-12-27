@@ -175,7 +175,7 @@ grammar = {
             },
         },
 
-        # the flags in brackets: [inside boxes], [indented BODY, later QUESTION]
+        # the flags in brackets: [ITEM is changed], [BODY is under it, QUESTION is worked out later]
         "bracket-flags": {
             "patterns": [
                 {"name": "punctuation.section.brackets.def", "match": r"[\[\],]"},
