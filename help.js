@@ -26,6 +26,7 @@ const FACTS = {
   ends: 'true: the word\'s C may end the word it is in with `END(PLACE)`, which then gives that place\'s value.',
   reads: 'who reads the lines below the header: a language with `hook read`, like `def`; `c` (`given` lines, each with its C, which the kernel reads); or `nothing`.',
   literal: 'words that are part of the phrase as written, not places (a word in capitals is otherwise a place): `add "NAMES" to WORD["literal"]`.',
+  'less than': 'def-phrase\'s: a limit of a place, which says how a line is read when its number is known while compiling: `WORD["less than"] is "REST 100"`, as `[REST is less than 100]` says.',
   'left out': 'a place a line may leave out, and what it is then: `WORD["left out"] is "REST is 0"`, as `[REST is 0 when left out]` says.',
   'one for each': 'the line once for each item, with NAMES written as that item: `"NAMES in [a b, c d]"`, as `[for each ...]` says.',
   'shared c': 'true: the lines below the statement are C that every word of the library shares.',
@@ -97,7 +98,7 @@ const KINDS_ANSWERED = /^(nothing|bool|int|float|text|list|table)(\s+or\s+(nothi
 // The name of a def-phrase hook: the word it makes, or the statement's line.
 const hookName = (moment, name) => moment === 'line'
   ? `**${name}**: the line of this statement. \`${name}["shared c"] is true\` or \`${name}["hook c"] is true\` says what the compiler does with it, and \`${name}["runs first"] is "SELF"\` or \`${name}["runs last"] is "SELF"\` that the lines under it start or end what runs while compiling; any other fact is for the language that reads the line.`
-  : `**${name}**: the word being made. \`${name}["FACT"] is VALUE\` sets one of its facts: ${Object.keys(FACTS).filter(f => !['shared c', 'hook c', 'runs first', 'runs last', 'prefer', 'prefer below', 'prefer within', 'part'].includes(f)).map(f => '`' + f + '`').join(', ')}.`;
+  : `**${name}**: the word being made. \`${name}["FACT"] is VALUE\` sets one of its facts: ${Object.keys(FACTS).filter(f => !['shared c', 'hook c', 'runs first', 'runs last', 'prefer', 'prefer below', 'prefer within', 'part', 'less than'].includes(f)).map(f => '`' + f + '`').join(', ')}.`;
 
 // A fact a def-phrase hook sets: `WORD["reads"] is "def"`, `add "NAMES" to WORD["literal"]`; null elsewhere.
 function factAt(index, n, line, column) {
