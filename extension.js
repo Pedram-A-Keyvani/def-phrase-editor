@@ -2244,6 +2244,9 @@ module.exports = { activate, deactivate };
 const RELEASES = 'https://api.github.com/repos/Pedram-A-Keyvani/def-phrase-editor/releases/latest';
 const DAY = 24 * 60 * 60 * 1000;
 
+// The one on the Marketplace says so in its package.json (build_vsix.py --marketplace): VS Code updates it.
+const updatedByVSCode = context => context.extension.packageJSON.updates === 'marketplace';
+
 // GET a URL, following redirects (a release's file is served from another host): a Buffer.
 function download(url, redirects = 5) {
   const https = require('https');
@@ -2287,6 +2290,7 @@ async function startChecks(context) {
 }
 
 async function checkForUpdates(context, asked) {
+  if (updatedByVSCode(context)) return asked ? vscode.commands.executeCommand('workbench.extensions.action.checkForUpdates') : undefined;
   const settings = vscode.workspace.getConfiguration('def-phrase');
   context.globalState.update('def-phrase.lastUpdateCheck', Date.now());
   const mine = context.extension.packageJSON.version;

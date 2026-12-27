@@ -5,18 +5,18 @@
 
 ## Install
 
-Download the `.vsix` file from the
-[latest release](https://github.com/Pedram-A-Keyvani/def-phrase-editor/releases/latest). Then, on Linux, a Mac or Windows, open Extensions in VS Code, choose **… → Install from VSIX…**, select the file, and reload the
-window with **Developer: Reload Window** from the Command Palette. Or install it from a terminal:
+In VS Code, open Extensions, search for **def-phrase**, and choose **Install**. VS Code keeps it up to date. Or from a terminal:
 
 ```console
-code --install-extension def-phrase-VERSION.vsix
+code --install-extension def-phrase.def-phrase
 ```
 
 On a Mac, `code` is a command only after you run **Shell Command: Install 'code' command in PATH** from the
 Command Palette, once.
 
-A newer `.vsix` installs over the old one the same way.
+Without the Marketplace, download the `.vsix` file from the
+[latest release](https://github.com/Pedram-A-Keyvani/def-phrase-editor/releases/latest), and in Extensions choose
+**… → Install from VSIX…**. A newer one installs over the old one the same way.
 
 Up to 0.91.0 the extension was called def-lang. 0.92.0 is a new extension, def-phrase, so remove
 the old one first (`code --uninstall-extension def-lang.def-lang`). Its settings start with
@@ -48,10 +48,10 @@ To change the extension itself, see [Working on the extension](#working-on-the-e
 
 ## Updates
 
-VS Code updates only extensions from the Marketplace, so def-phrase looks for a newer release of
-itself on GitHub, once a day and at once after it is installed or updated. It offers to install
-it (**Update**, **Not now**, **Don't ask again**). Only GitHub sees the request. Check now with
-**def-phrase: Check for updates**; turn the daily check off with `def-phrase.checkForUpdates`.
+VS Code updates the extension when it comes from the Marketplace. One installed from a `.vsix` file looks for a newer release
+of itself on GitHub, once a day and at once after it is installed or updated, and offers to install it (**Update**, **Not now**,
+**Don't ask again**). Only GitHub sees the request. Check now with **def-phrase: Check for updates**; turn the daily check off with
+`def-phrase.checkForUpdates`. To go from the file to the Marketplace, uninstall it, and install it as above.
 
 ## Uninstall
 
@@ -363,4 +363,4 @@ Then build and install the `.vsix` as above, and reload VS Code: **Developer: Re
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/Pedram-A-Keyvani/def-phrase-editor/blob/main/LICENSE)
