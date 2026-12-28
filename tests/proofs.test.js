@@ -10,9 +10,10 @@ const lib = require('../lib.js');
 test('what `def-phrase proofs` says of each line, in a few words', () => {
   const told = lib.parseProofs(['line 7: share AMOUNT among PEOPLE', '    line 12: `the result is at least 0` is proven', '    line 13: `the result > 1` is not proven: it can give `0`',
     '    line 8: `A / B` needs `not (B = 0)`, and nothing before it shows that', '    line 8: `C / B` needs `not (B = 0)`, and nothing before it shows that', '    with `A = B`',
+    'line 20: half of A', '    line 24: `the result > 0` is proven', 'line 20: half of', '    line 24: `the result > 0` is proven',
     '/l/b.def, line 7: half of B', '    line 9: `the result > 0` is proven', "the program's lines", '    line 20: `share 1 among n` needs `n > 0`, and nothing before it shows that', 'not proven: 4', ''].join('\n'));
   assert.deepEqual([...told], [[11, 'proven'], [12, 'not proven: it can give 0'],
-    [7, 'needs not (B = 0), and nothing before it shows that; needs not (B = 0), and nothing before it shows that'], [19, 'needs n > 0, and nothing before it shows that']]);
+    [7, 'needs not (B = 0), and nothing before it shows that'], [23, 'proven'], [19, 'needs n > 0, and nothing before it shows that']]);
 });
 
 const compiler = path.join(__dirname, '..', '..', 'def-phrase', lib.COMPILER);

@@ -1087,7 +1087,8 @@ function parseProofs(output) {
     if (said && here) told.set(Number(said[1]) - 1, [...told.get(Number(said[1]) - 1) || [], (said[2] || said[3]).replace(/`/g, '')]);
     else if (row && !/^ /.test(row)) here = /^line \d+: |^the program's lines$/.test(row);
   }
-  return new Map([...told].map(([n, all]) => [n, all.join('; ')]));
+  // a def with a place that may be left out is told of once with it and once without: each thing is said once
+  return new Map([...told].map(([n, all]) => [n, [...new Set(all.some(said => said !== 'proven') ? all.filter(said => said !== 'proven') : all)].join('; ')]));
 }
 
 // What `def-phrase problems FILE` says, as records or with --json: the error that stops the program, or
