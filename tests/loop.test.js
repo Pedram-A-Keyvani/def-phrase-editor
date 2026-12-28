@@ -24,7 +24,7 @@ const answer = ['```def', 'The distance between two points.', '=================
   'def distance from X1 Y1 to X2 Y2', '    the square root of (difference squared of X1 and X2 + difference squared of Y1 and Y2)', '',
   'ask for x1', 'ask for y1', 'ask for x2', 'ask for y2',
   'distance is distance from x1 y1 to x2 y2', 'say "The distance is: " distance', '',
-  'resources', '    lib/language', '    lib/console', '    lib/math', '    lib/forms', '    lib/joined', '```'].join('\n');
+  'resources', '    lib/grammar', '    lib/console', '    lib/math', '    lib/forms', '    lib/joined', '```'].join('\n');
 // what GPT-4o mini answered first: a word whose places are not in capitals, and C, JavaScript and Python in it
 const first = ['```def',
   '# distance between two points', '# Example: distance between (1, 2) and (4, 6)', '#          → 5.0', '-----------------------------------',
@@ -32,7 +32,7 @@ const first = ['```def',
   '# point structure', '-----------------------------------', 'def point with x and y', '    {x: x, y: y}', '',
   'ask for x1', 'ask for y1', 'ask for x2', 'ask for y2', 'Point1 is point with x1 and y1', 'Point2 is point with x2 and y2',
   'distance is distance between Point1 and Point2', 'say "The distance between the points is: " distance', '',
-  'resources', '    lib/language', '    lib/console', '    lib/math', '```'].join('\n');
+  'resources', '    lib/grammar', '    lib/console', '    lib/math', '```'].join('\n');
 
 test('a model\'s answer to a request: each new word, to describe in its def, with its body to take; then the program', () => {
   const read = lib.requestFromReply(answer);
@@ -57,9 +57,9 @@ test('the model asked is the one named, else the first Copilot lists', () => {
 
 test('in a def\'s body, a new word it needs goes over the def', () => {
   const steps = lib.requestSteps(lib.requestFromReply('```def\nGives N doubled.\n---\ndef twice N\n    N * 2\n\ntwice WEIGHT\n```'), 'the body of def heavy WEIGHT', true);
-  const text = 'def heavy WEIGHT\n    twice the weight\n    ---\n\nsay heavy 2\n\nresources\n    lib/language\n';
+  const text = 'def heavy WEIGHT\n    twice the weight\n    ---\n\nsay heavy 2\n\nresources\n    lib/grammar\n';
   const made = lib.withSteps(text, 1, 3, lib.asChecked(steps), '    ');
-  assert.equal(made.text, 'Gives N doubled.\n----------------\ndef twice N\n    N * 2\n\ndef heavy WEIGHT\n    twice WEIGHT\n\nsay heavy 2\n\nresources\n    lib/language\n');
+  assert.equal(made.text, 'Gives N doubled.\n----------------\ndef twice N\n    N * 2\n\ndef heavy WEIGHT\n    twice WEIGHT\n\nsay heavy 2\n\nresources\n    lib/grammar\n');
 });
 // what GPT-4o mini answered later: comments written with `#`, words of other languages, and the compiler's
 // advice for names taken as words to set
@@ -74,14 +74,14 @@ const later = ['```def', 'Calculates the distance between two points.', '=======
   'def distance between point1 and point2', '    sqrt((point2.x - point1.x) squared + (point2.y - point1.y) squared)', '',
   'ask for X1', 'ask for Y1', 'ask for X2', 'ask for Y2', 'point1 is point with X1 and Y1', 'point2 is point with X2 and Y2',
   'distance is distance between point1 and point2', 'say "The distance between the points is " distance', '',
-  'resources', '    lib/language', '    lib/console', '    lib/math', '```'].join('\n');
+  'resources', '    lib/grammar', '    lib/console', '    lib/math', '```'].join('\n');
 
 // The plan panel of a.def, with REPLIES as what the model answers in turn: what was sent, posted and written
 async function asked(replies) {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-request-'));
   fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
   const file = path.join(app, 'a.def');
-  let text = `${request}\n${'-'.repeat(request.length)}\n\nresources\n    lib/language\n    lib/console\n`;
+  let text = `${request}\n${'-'.repeat(request.length)}\n\nresources\n    lib/grammar\n    lib/console\n`;
   fs.writeFileSync(file, text);
   const lines = () => text.split('\n');
   const uri = { fsPath: file, toString: () => file, scheme: 'file' };
@@ -167,7 +167,7 @@ test('Write this plan with Copilot: one answer, after the language page; the com
     ...steps[0].whole.split('\n'), '',
     'def distance from X1 Y1 to X2 Y2', '    describe how you want to work out the distance from X1 Y1 to X2 Y2', '    ------------------------------------------------------------------', '',
     'ask for x1', 'ask for y1', 'ask for x2', 'ask for y2', 'distance is distance from x1 y1 to x2 y2', 'say "The distance is: " distance', '',
-    'resources', '    lib/language', '    lib/console', '    lib/math', '    lib/forms', '    lib/joined', ''].join('\n'));
+    'resources', '    lib/grammar', '    lib/console', '    lib/math', '    lib/forms', '    lib/joined', ''].join('\n'));
   fs.writeFileSync(file, text);
   assert.throws(() => execFileSync(compiler, ['problems', file], { stdio: 'pipe' }), error => /has only a comment under it/.test(`${error.stdout}${error.stderr}`), 'until its body is described, the compiler says so');
   fs.writeFileSync(file, text.replace(/ {4}describe how.*\n {4}-+\n/, '    the square root of ((X2 - X1) squared + (Y2 - Y1) squared)\n'));
@@ -201,7 +201,7 @@ test('a new word whose places are in small letters is written with them in capit
 
 // The program the steps write in a.def, as checked: the words with the bodies the model wrote
 function program(steps) {
-  return lib.withSteps(`${request}\n${'-'.repeat(request.length)}\n\nresources\n    lib/language\n    lib/console\n`, 0, 2, lib.asChecked(steps), '').text;
+  return lib.withSteps(`${request}\n${'-'.repeat(request.length)}\n\nresources\n    lib/grammar\n    lib/console\n`, 0, 2, lib.asChecked(steps), '').text;
 }
 
 for (const [name, reply] of [['first', first], ['later', later]]) {
@@ -273,7 +273,7 @@ async function wordMade(text, line, reply, part = {}) {
 }
 
 test('Make a new word for this line: what Copilot writes goes into the file at once, a part that does not read as a comment of its own words', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
-  const start = 'say the area of 3 by 4\n\nresources\n    lib/language\n    lib/console\n';
+  const start = 'say the area of 3 by 4\n\nresources\n    lib/grammar\n    lib/console\n';
   const good = '```def\nThe area of W by H.\nExample: area of 3 by 4\n         → 12\n-----------------------\ndef area of W by H\n    W * H\n\nsay area of 3 by 4\n```';
   const made = await wordMade(start, 0, good);
   assert.match(made.text, /def area of W by H\n    W \* H\n/, 'the word, over the program');
@@ -299,7 +299,7 @@ test('Make a new word for this line: what Copilot writes goes into the file at o
 });
 
 test('Make a new word keeps the other ways to say it stacked over one body', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
-  const start = 'say area of 3 by 4\n\nresources\n    lib/language\n    lib/console\n';
+  const start = 'say area of 3 by 4\n\nresources\n    lib/grammar\n    lib/console\n';
   const reply = '```def\nThe area of W by H.\nExample: area of 3 by 4\n         → 12\n-----------------------\ndef area of W by H\ndef the area of W and H\n    W * H\n\nsay area of 3 by 4\n```';
   const made = await wordMade(start, 0, reply);
   assert.match(made.text, /def area of W by H\ndef the area of W and H\n    W \* H\n/, 'both ways over one body');
@@ -314,7 +314,7 @@ test('Make a word for the selection: you say how the part is written and the wor
   const body = '    the square root of ((POINT1 x - POINT2 x) squared + (POINT1 y - POINT2 y) squared)';
   const start = [
     'def distance between POINT1 and POINT2', body, '-'.repeat(body.length), '',
-    'ask for x1', '----------', '', 'resources', '    lib/language', '    lib/console', '    lib/math', ''].join('\n');
+    'ask for x1', '----------', '', 'resources', '    lib/grammar', '    lib/console', '    lib/math', ''].join('\n');
   const at = body.indexOf('POINT1 x'), part = { start: at, end: at + 'POINT1 x'.length, typed: ['x of POINT1'] };
   const reply = '```def\nThe x of the point POINT1.\n--------------------------\ndef x of POINT1\n    POINT1["x"]\n\nresources\n    lib/tables\n```';
   const made = await wordMade(start, 1, reply, { ...part, typed: ['x of POINT1'] });

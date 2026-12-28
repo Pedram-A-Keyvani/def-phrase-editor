@@ -21,7 +21,7 @@ FILE is the .def file. It prints three pages, in this order:
 - `KERNEL.md`, beside the compiler: what every language of def-phrase shares. It covers its four
   words (`resources`, `language`, `statement` and `mistake`), comments with `---` and `===` under them, a word's facts, and how a
   word is turned into C.
-- `MODELS.md`, of the language `def` in the library (`language/def/MODELS.md`): how a program and a
+- `MODELS.md`, of the language `def` in the library (`grammar/def/MODELS.md`): how a program and a
   new word are written in it, how a line is grouped, where a comment goes, and the requests it
   answers, with what is written for each.
 - Every phrase of every library the app uses, each under the resource it needs.
@@ -66,7 +66,7 @@ the new-word skill rather than inventing a phrase or a word.
   word goes in the chapter of its subject, a folder with a file of its name (`cards/cards.def`), and the story names it
   under `resources` (`cards`). Only a file on its own, with no `package.txt` that starts it, has its words over its lines.
 - `resources` is at the end of each file, with what that file
-  uses indented under it, one name a line: `lib/language` first. When the
+  uses indented under it, one name a line: `lib/grammar` first. When the
   compiler says a chapter is not listed in `package.txt`, run the `def-phrase add` line it gives.
 - Every file has a comment at its top, and every `def` one over it, with an `Example:`.
 - A word says what it needs, over its body, and what always holds of what it gives, under `Proofs:`. Look for such a line in

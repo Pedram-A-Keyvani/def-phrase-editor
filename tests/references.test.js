@@ -95,7 +95,7 @@ test('the words the kernel reads have help where they are its words', () => {
 });
 
 // every compiler word of every library file has help, and the C bodies have none
-test('hover help covers every compiler word in the library files', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/language/def.def')) }, () => {
+test('hover help covers every compiler word in the library files', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/grammar/def.def')) }, () => {
   const folder = path.join(__dirname, '../../def-phrase-lib');
   const kinds = new Set(['value', 'int', 'float', 'text', 'list', 'table', 'bool', 'range', 'nothing']);
   let checked = 0;
@@ -117,7 +117,7 @@ test('hover help covers every compiler word in the library files', { skip: !fs.e
   assert.ok(checked > 300, `only ${checked} words checked`);
 });
 
-test('every operator of the compiler library has a definition to jump to', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/language/def.def')) }, () => {
+test('every operator of the compiler library has a definition to jump to', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/grammar/def.def')) }, () => {
   const dir = path.join(__dirname, '../../def-phrase-lib');
   const files = lib.libraryFiles(dir).map(f => [f, fs.readFileSync(f, 'utf8')]);
   const indexes = indexFiles(files);
@@ -128,7 +128,7 @@ test('every operator of the compiler library has a definition to jump to', { ski
   }
 });
 
-test('the words a library declares are found from where they are written', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/language/def.def')) }, () => {
+test('the words a library declares are found from where they are written', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/grammar/def.def')) }, () => {
   const dir = path.join(__dirname, '../../def-phrase-lib');
   const files = lib.libraryFiles(dir).map(f => [f, fs.readFileSync(f, 'utf8')]);
   const indexes = indexFiles(files);
@@ -138,7 +138,7 @@ test('the words a library declares are found from where they are written', { ski
   assert.equal(at('shared c', 'shared c').entry.kind, 'statement');
   assert.equal(at('    for each OP in > <', 'for').entry.kind, 'flag');
   assert.equal(at('say A0', 'say'), null);
-  assert.match(lib.entryDescription(indexes.find(i => i.file.endsWith(path.join('language', 'statements.def'))), at('shared c', 'shared c').entry.line), /every word of the library shares/);
+  assert.match(lib.entryDescription(indexes.find(i => i.file.endsWith(path.join('grammar', 'statements.def'))), at('shared c', 'shared c').entry.line), /every word of the library shares/);
 });
 
 test('the C of an entry hook is not read as def-phrase, and a named hook is', () => {
@@ -153,9 +153,9 @@ test('the C of an entry hook is not read as def-phrase, and a named hook is', ()
   assert.ok(!index.bodyLines.has(9), 'hook line LINE: def-phrase');
 });
 
-test('the hooks of def-phrase-lib with a NAME are def-phrase', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/language/def.def')) }, () => {
+test('the hooks of def-phrase-lib with a NAME are def-phrase', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/grammar/def.def')) }, () => {
   let checked = 0;
-  const folders = ['language'].map(name => path.join(__dirname, '../../def-phrase-lib', name));
+  const folders = ['grammar'].map(name => path.join(__dirname, '../../def-phrase-lib', name));
   for (const file of lib.libraryFiles(path.join(__dirname, '../../def-phrase-lib')).filter(f => folders.includes(path.dirname(f)))) {
     const text = fs.readFileSync(file, 'utf8');
     const index = lib.indexText(file, text, lib.languageNames([text]));
@@ -225,7 +225,7 @@ test('a {name} in a block of html leads to what fills it in', () => {
   assert.ok(lib.languageNames(['kernel["languages"]["css"] is "html"\n']).has('css'));
 });
 
-test('capital arguments and a family in brackets lead to their definition', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/language/def.def')) }, () => {
+test('capital arguments and a family in brackets lead to their definition', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/grammar/def.def')) }, () => {
   const file = path.join(__dirname, 'x.def');
   const indexes = indexFiles([[file, 'machine A SIGN B\n        for each SIGN in [>=, <]\n    given int, int, gives bool\n        return A SIGN B;\ndef PERCENT percent of WHOLE\n    PERCENT\n']]);
   for (const [line, needle, at] of [['x is a >= b', '>=', 0], ['x is a < b', '<', 0], ['say 5 percent of 80', 'percent', 4]]) {

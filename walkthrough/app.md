@@ -7,6 +7,6 @@ with `resources`, the names of what it uses: the compiler has no words of its ow
 say "Hello world!"
 
 resources
-    lib/language
+    lib/grammar
     lib/console
 ```

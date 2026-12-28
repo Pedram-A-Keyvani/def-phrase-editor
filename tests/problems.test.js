@@ -6,9 +6,9 @@ const lib = require('../lib');
 const { indexText } = require('./declared.js');
 
 test('a record of `def-phrase problems`: where, what, and the use lines that fix it', () => {
-  const said = './hello.def\t3\tcannot read this line without the resource `lib/language`\tlib/language\n';
+  const said = './hello.def\t3\tcannot read this line without the resource `lib/grammar`\tlib/grammar\n';
   assert.deepEqual(lib.parseProblems(said), {
-    file: './hello.def', line: 2, message: 'cannot read this line without the resource `lib/language`', fixes: ['lib/language'], rewrites: [],
+    file: './hello.def', line: 2, message: 'cannot read this line without the resource `lib/grammar`', fixes: ['lib/grammar'], rewrites: [],
   });
 });
 
