@@ -23,6 +23,7 @@ const FACTS = {
   indented: 'places that take the lines indented under the line, which the word\'s C puts where they run: `add "NAMES" to WORD["indented"]`, as `BODY is under it` says.',
   later: 'places worked out where the word\'s C uses them, not before it runs: a question (`given bool`), a step (`given nothing`), a value it gives with `GIVE(PLACE)`, or a line it runs with `TRY(PLACE)`, which is true when nothing went wrong.',
   decides: 'the question that picks the first later place (true) or the second (false). When its answer is known while compiling, only that place is written.',
+  'is the result': 'true: under the `Proofs:` of a def, the word is what that def gives, as `is what a def gives` says.',
   ends: 'true: the word\'s C may end the word it is in with `END(PLACE)`, which then gives that place\'s value.',
   reads: 'who reads the lines below the header: a language with `hook read`, like `def`; `c` (`given` lines, each with its C, which the kernel reads); or `nothing`.',
   literal: 'words that are part of the phrase as written, not places (a word in capitals is otherwise a place): `add "NAMES" to WORD["literal"]`.',

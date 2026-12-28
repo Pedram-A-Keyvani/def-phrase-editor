@@ -35,6 +35,8 @@ function askCompiler(document, args, parse) {
 // which words the file sees (else: follow `resources`), and how each of its lines is read
 const seenWords = document => askCompiler(document, ['words', '--tabs'], lib.parseWords);
 const readLines = document => askCompiler(document, ['read'], lib.parseReading);
+// whether the lines under `Proofs:` are proved, or checked while running
+const seenProofs = document => askCompiler(document, ['proofs'], lib.parseProofs);
 async function readingAt(document, position) {
   return lib.readingAt(await readLines(document), position.line, document.lineAt(position.line).text, position.character);
 }
@@ -561,6 +563,19 @@ function activate(context) {
   // the words that decide what runs (`if`, `repeat`) are "control", and `is`, `and`, `not` are "joining",
   // and the words of a library's statements wherever they stand, `from` in `(1 + 2 from lib/math)` too: "statement"
   const legend = new vscode.SemanticTokensLegend(['function', 'variable', 'comment', 'statement', 'control', 'joining'], []);
+  // after each line under `Proofs:`, what the compiler knows of it: it works the whole program out, so only a file with one asks
+  if (vscode.languages.registerInlayHintsProvider) context.subscriptions.push(vscode.languages.registerInlayHintsProvider(selector, { // VS Code 1.67
+    onDidChangeInlayHints: recolor.event,
+    async provideInlayHints(document, range) {
+      if (!/^\s+Proofs:\s*$/m.test(textOf(document))) return [];
+      const told = await seenProofs(document);
+      return [...told || []].filter(([n]) => n >= range.start.line && n <= range.end.line && n < document.lineCount).map(([n, text]) => {
+        const hint = new vscode.InlayHint(new vscode.Position(n, document.lineAt(n).text.trimEnd().length), text);
+        hint.paddingLeft = true;
+        return hint;
+      });
+    },
+  }));
   context.subscriptions.push(vscode.languages.registerDocumentSemanticTokensProvider(selector, {
     onDidChangeSemanticTokens: recolor.event,
     provideDocumentSemanticTokens: logged('colors', async document => {

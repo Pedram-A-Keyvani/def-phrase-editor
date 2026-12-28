@@ -101,6 +101,7 @@ say the bmi rounded to 1 place
   resources, `package.txt`, and the C of a `machine` word.
 - **Ctrl+click** goes there, and **Shift+F12** finds every use.
 - **Underlines** show a phrase: solid under its own words, dotted under what fills it.
+- **Under `Proofs:`**, each line says at its end whether the compiler proved it, or *checked while running* and where.
 - **A color** in a line has a box before it. Click the box of a hex color to change it.
 - **HTML, CSS and JavaScript** in a word's body are colored, completed and formatted as in their own files. In HTML, `{name}` leads to
   what fills it in.
@@ -112,7 +113,7 @@ say the bmi rounded to 1 place
 - **Errors** show on their line when a file is opened or saved, one at a time. **Ctrl+.** adds a missing resource, chapter or package.
 - **New app…**, **Add package…** and **Install packages** do what `def-phrase new`, `add` and `install` do.
 
-Errors, grouping and what a file can see need a saved file in a trusted workspace, as asking the compiler runs the hooks of the
+Errors, grouping, proofs and what a file can see need a saved file in a trusted workspace, as asking the compiler runs the hooks of the
 file's libraries.
 
 ## Settings

@@ -1073,6 +1073,22 @@ function parseReading(output) {
   return lines;
 }
 
+// What `def-phrase proofs FILE` says of the lines under `Proofs:` in the file: line (from 0) -> what to show after it
+function parseProofs(output) {
+  const told = new Map();
+  let at = null;
+  for (const row of output.split('\n')) {
+    const proof = /^line (\d+): /.exec(row), use = /^ {4}(?:line (\d+): )?(proved|checked while running|not used)$/.exec(row);
+    if (use && at) (use[2] === 'proved' ? at.proved : use[2] === 'not used' ? [] : at.checked).push(use[1]);
+    else if (proof) told.set(Number(proof[1]) - 1, at = { proved: [], checked: [] });
+    else if (row.trim()) at = null; // a line of another file
+  }
+  return new Map([...told].map(([n, { proved, checked }]) => {
+    const lines = checked.filter(Boolean);
+    return [n, checked.length ? 'checked while running' + (lines.length && proved.length ? ` at line${lines.length > 1 ? 's' : ''} ${lines.join(', ')}` : '') : proved.length ? 'proved' : 'not used yet'];
+  }));
+}
+
 // What `def-phrase problems FILE` says, as records or with --json: the error that stops the program, or
 // null when it reads. { file, line (from 0; -1 when the error is not in a line), message, fixes: [resource
 // lines that would fix it], rewrites: [{ line (from 0), text }]: lines written another way that fix it }
@@ -1996,7 +2012,7 @@ function render(parts, formatted) {
 const COMPILER_HELP = {
   'Phrase:': '**Phrase:** what is said of the phrase over it, a flag on each line. `Body:` goes over the lines of the body then.',
   'Body:': '**Body:** the lines of this word. The title is needed only after `Phrase:`.',
-  'Proofs:': '**Proofs:** what always holds, a question of the places on each line, like `REST is less than 100`. A line that does not hold stops the program where this word was used; one that the compiler can prove costs nothing.',
+  'Proofs:': '**Proofs:** what always holds, a question on each line: of the places, like `REST is less than 100`, or of what the word gives, like `the result is at least 0`. A line that does not hold stops the program; one that the compiler can prove costs nothing.',
   resources: 'What this file uses, a name on each line under it: the lines of this file are read with the words and entries of those files, not with what they use in turn.',
   given: 'The kinds of value this version of the word takes, one for each argument, in order. The first version whose kinds fit runs.',
   gives: 'The kind this version of the word gives back; `int or float` means it is one of those.',
@@ -3369,7 +3385,7 @@ module.exports = {
   missingPackages, parseFind, parseFindJson, phraseDefinition, findSnippet, findCandidates, useNameFor, phrasePickPrompt, phrasesFromReply, usableFindLines, phrasePlacement, lineWithPhrase, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, phraseOfCall, partBodyPrompt, wordLineProblem, withPart, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription, headerFlags,
-  asOpened, typedLine, COMPILER, INSTALL, installedCompiler, compilerLibraryFolders, parseWords, keepSeen, rememberMade, withMade, statementOn, entriesIn, syntaxOn, factsOf, familyOf, namesIn, sayingFor, compilerFor, parseReading, readingAt, parseProblems, withRewrites, useInsertion, withUses, withResources, resourcesIn, resourceNames, underResources, apartFromResources,
+  asOpened, typedLine, COMPILER, INSTALL, installedCompiler, compilerLibraryFolders, parseWords, keepSeen, rememberMade, withMade, statementOn, entriesIn, syntaxOn, factsOf, familyOf, namesIn, sayingFor, compilerFor, parseReading, parseProofs, readingAt, parseProblems, withRewrites, useInsertion, withUses, withResources, resourcesIn, resourceNames, underResources, apartFromResources,
   COMPILER_HELP, compilerWordAt,
   KEY_HELP, keyAt, wrapsOnLine,
   indexText, findDefinitions, findEntry, findVariable, findLinks, sourceOf, headerOf, descriptionOf, splitDescription, readableToRegex,

@@ -22,7 +22,7 @@ test('what is under a title is explained', () => {
   assert.match(on(2, 'Phrase').markdown, /what is said of the phrase/);
   assert.match(on(3, 'when').markdown, /flag\): A line may leave NAME out\./);
   assert.match(on(3, 'REST').markdown, /argument of `AMOUNT pounds REST`/);
-  assert.match(on(8, 'Proofs').markdown, /a question of the places/);
+  assert.match(on(8, 'Proofs').markdown, /a question on each line/);
 });
 test('a line under `Proofs:` is a line like any: its places are explained, and its phrase as `def-phrase read` has it', () => {
   const on = word => help.explainAt(index, 9, lines[9].indexOf(word), [index, flags]);
