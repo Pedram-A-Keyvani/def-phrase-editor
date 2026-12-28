@@ -56,7 +56,7 @@ const made = new Map(); // the words that lines of the program make, as the comp
 // "def-phrase.colors.dark.underlineWord" and "def-phrase.colors.dark.underlineArgument", and the light ones).
 let underline = null;
 let dotted = null; // the argument line
-let proofs = null; // the box behind the lines under `Proofs:`
+let card = null; // the card around the lines under `Proofs:`: how its top, middle, bottom, or only line is drawn
 let underlined = null; // the editor that has the underline now
 
 function showUnderline(document, solidRanges, dottedRanges = []) {
@@ -342,11 +342,25 @@ function activate(context) {
     if (!same(before, t)) await editor.update('tokenColorCustomizations', Object.keys(t).length ? t : undefined, vscode.ConfigurationTarget.Global);
     if (!same(beforeSemantic, m)) await editor.update('semanticTokenColorCustomizations', Object.keys(m).length ? m : undefined, vscode.ConfigurationTarget.Global);
   };
-  // the lines under `Proofs:` have a box behind them, as wide as the editor
-  const showProofs = logged('proof boxes', async editor => {
+  // the lines under `Proofs:` are in a card, as wide as the editor: each line draws its part of the border
+  const cardOf = mode => {
+    const part = (top, bottom) => ({ backgroundColor: css(colorOf(mode, 'proofs')), borderStyle: `${top ? 'solid' : 'none'} solid ${bottom ? 'solid' : 'none'} solid`,
+      borderWidth: '1px', borderColor: css(colorOf(mode, 'proofsBorder')), borderRadius: `${top ? '6px 6px' : '0 0'} ${bottom ? '6px 6px' : '0 0'}` });
+    return { top: part(true, false), middle: part(false, false), bottom: part(false, true), only: part(true, true) };
+  };
+  // and a line that uses a word with what it needs not shown has a quiet mark under it: the hover says what it needs
+  const needed = vscode.languages.createDiagnosticCollection('def-phrase proofs');
+  context.subscriptions.push(needed);
+  const showProofs = logged('proofs', async editor => {
     if (!editor || editor.document.languageId !== 'def-phrase') return;
     const current = (await indexes(editor.document)).find(index => index.file === editor.document.uri.fsPath);
-    if (current && proofs) editor.setDecorations(proofs, lib.proofsIn(current).map(([from, to]) => new vscode.Range(from, 0, to, current.lines[to].length)));
+    if (current && card) for (const [part, lines] of Object.entries(lib.cardLines(lib.proofsIn(current)))) editor.setDecorations(card[part], lines.map(n => new vscode.Range(n, 0, n, 0)));
+    const { document } = editor, told = await seenProofs(document);
+    needed.set(document.uri, [...told || []].filter(([n, line]) => !line.proof && n < document.lineCount).map(([n, line]) => {
+      const text = document.lineAt(n).text, mark = new vscode.Diagnostic(new vscode.Range(n, text.length - text.trimStart().length, n, text.trimEnd().length), line.why.join('\n'), vscode.DiagnosticSeverity.Hint);
+      mark.source = 'def-phrase';
+      return mark;
+    }));
   });
   const makeLines = () => {
     clearUnderline();
@@ -354,9 +368,9 @@ function activate(context) {
     if (dotted) dotted.dispose();
     underline = line('word');
     dotted = line('argument');
-    if (proofs) proofs.dispose();
-    proofs = vscode.window.createTextEditorDecorationType({ isWholeLine: true,
-      light: { backgroundColor: css(colorOf('light', 'proofs')) }, dark: { backgroundColor: css(colorOf('dark', 'proofs')) } });
+    if (card) Object.values(card).forEach(part => part.dispose());
+    const [light, dark] = [cardOf('light'), cardOf('dark')];
+    card = Object.fromEntries(Object.keys(dark).map(part => [part, vscode.window.createTextEditorDecorationType({ isWholeLine: true, light: light[part], dark: dark[part] })]));
     vscode.window.visibleTextEditors.forEach(showProofs);
   };
   makeLines();
@@ -364,7 +378,7 @@ function activate(context) {
     if (event.affectsConfiguration('def-phrase.colors')) { makeLines(); applyColors().catch(error => log.appendLine(`colors: ${error.message}`)); }
   }));
   applyColors().catch(error => log.appendLine(`colors: ${error.message}`));
-  context.subscriptions.push({ dispose: () => { underline.dispose(); dotted.dispose(); proofs.dispose(); } });
+  context.subscriptions.push({ dispose: () => { underline.dispose(); dotted.dispose(); Object.values(card).forEach(part => part.dispose()); } });
   context.subscriptions.push(
     vscode.window.onDidChangeTextEditorSelection(clearUnderline),
     vscode.window.onDidChangeActiveTextEditor(clearUnderline),
@@ -574,13 +588,14 @@ function activate(context) {
   // the words that decide what runs (`if`, `repeat`) are "control", and `is`, `and`, `not` are "joining",
   // and the words of a library's statements wherever they stand, `from` in `(1 + 2 from lib/math)` too: "statement"
   const legend = new vscode.SemanticTokensLegend(['function', 'variable', 'comment', 'statement', 'control', 'joining'], []);
-  // after each line under `Proofs:`, whether it is proven, and after a line that uses a word, what the word needs that nothing shows
+  // after each line under `Proofs:`, whether it is proven: the hover on that says why not
   if (vscode.languages.registerInlayHintsProvider) context.subscriptions.push(vscode.languages.registerInlayHintsProvider(selector, { // VS Code 1.67
     onDidChangeInlayHints: recolor.event,
     async provideInlayHints(document, range) {
       const told = await seenProofs(document);
-      return [...told || []].filter(([n]) => n >= range.start.line && n <= range.end.line && n < document.lineCount).map(([n, text]) => {
-        const hint = new vscode.InlayHint(new vscode.Position(n, document.lineAt(n).text.trimEnd().length), text);
+      return [...told || []].filter(([n, line]) => line.proof && n >= range.start.line && n <= range.end.line && n < document.lineCount).map(([n, line]) => {
+        const hint = new vscode.InlayHint(new vscode.Position(n, document.lineAt(n).text.trimEnd().length), line.shown ? 'proven' : 'not proven');
+        if (!line.shown) hint.tooltip = line.why.join('\n');
         hint.paddingLeft = true;
         return hint;
       });

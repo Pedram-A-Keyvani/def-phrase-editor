@@ -500,7 +500,7 @@ function indexText(file, text, languages = languageNames([text])) {
     }
   return { file, defs, entries, lines, bodyLines, definitionLines, htmlLines, languageLines, commentLines, sequence, entryBodies, resources, languages, titled, flagged };
 }
-// The lines under each `Proofs:` of INDEX, with their title: [first, last] of each
+// The lines under each `Proofs:` of INDEX, with their title: [first, last] of each, a card in the editor
 function proofsIn(index) {
   const boxes = [];
   for (const [n, at] of index.titled) if (at.part === 'proofs') {
@@ -508,6 +508,13 @@ function proofsIn(index) {
     else boxes.at(-1)[1] = n;
   }
   return boxes;
+}
+// CARDS ([first, last] of each) as the lines that draw them: { top, middle, bottom, only }, `only` for a card of one line
+function cardLines(cards) {
+  const lines = { top: [], middle: [], bottom: [], only: [] };
+  for (const [first, last] of cards)
+    for (let n = first; n <= last; n++) lines[first === last ? 'only' : n === first ? 'top' : n === last ? 'bottom' : 'middle'].push(n);
+  return lines;
 }
 // whether line N of INDEX is a flag or a title, and no line of phrases
 const notRead = (index, n) => { const at = index.titled.get(n); return !!at && (at.title || at.part === 'flags'); };
@@ -1104,18 +1111,23 @@ function parseReading(output) {
   return lines;
 }
 
-// What `def-phrase proofs FILE` says of the lines of the file: line (from 0) -> what to show after it. A row
+// What `def-phrase proofs FILE` says of the lines of the file: line (from 0) -> { proof, shown, why }: whether it is
+// a proof (else a line that uses a word), whether all of it is shown, and what is not, a sentence each. A row
 // `line 7: share AMOUNT among PEOPLE` starts what is said of a def, one with a file before `line` a def of another file
 function parseProofs(output) {
   const told = new Map();
   let here = false;
   for (const row of output.split('\n')) {
-    const said = /^ {4}line (\d+): (?:`.*` is (proven|not proven: .*)|`.*?` (needs .*))$/.exec(row);
-    if (said && here) told.set(Number(said[1]) - 1, [...told.get(Number(said[1]) - 1) || [], (said[2] || said[3]).replace(/`/g, '')]);
+    const said = /^ {4}line (\d+): (?:`.*` is (proven|not proven: (.*))|`.*?` (needs .*))$/.exec(row);
+    if (said && here) {
+      const n = Number(said[1]) - 1, line = told.get(n) || { proof: !!said[2], shown: true, why: [] }, why = (said[3] || said[4] || '').replace(/`/g, '');
+      told.set(n, line);
+      if (why) line.shown = false;
+      if (why && !line.why.includes(why)) line.why.push(why); // a def with a place that may be left out is told of with it and without
+    }
     else if (row && !/^ /.test(row)) here = /^line \d+: |^the program's lines$/.test(row);
   }
-  // a def with a place that may be left out is told of once with it and once without: each thing is said once
-  return new Map([...told].map(([n, all]) => [n, [...new Set(all.some(said => said !== 'proven') ? all.filter(said => said !== 'proven') : all)].join('; ')]));
+  return told;
 }
 
 // What `def-phrase problems FILE` says, as records or with --json: the error that stops the program, or
@@ -3400,7 +3412,7 @@ function joinedSpans(spans, line) {
 
 module.exports = {
   skillsIn, addSkills, joinedSpans, tidyComment,
-  headerArguments, headerLine, titledIn, proofsIn, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
+  headerArguments, headerLine, titledIn, proofsIn, cardLines, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
   missingPackages, parseFind, parseFindJson, phraseDefinition, findSnippet, findCandidates, useNameFor, phrasePickPrompt, phrasesFromReply, usableFindLines, phrasePlacement, lineWithPhrase, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, phraseOfCall, partBodyPrompt, wordLineProblem, withPart, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription, headerFlags,

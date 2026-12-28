@@ -12,7 +12,8 @@
       "comment": "#6E7787",
       "underlineWord": "#88A9D8",
       "underlineArgument": "#E8C27A",
-      "proofs": "#2A2D33"
+      "proofs": "#25282E",
+      "proofsBorder": "#4A5160"
     },
     "light": {
       "keyword": "#2E5A9C",
@@ -26,7 +27,8 @@
       "comment": "#6A7380",
       "underlineWord": "#2E5A9C",
       "underlineArgument": "#8A6210",
-      "proofs": "#F0F2F6"
+      "proofs": "#F5F7FA",
+      "proofsBorder": "#C3CAD6"
     }
   },
   "scopes": [
@@ -120,6 +122,7 @@
     "comment": "comments",
     "underlineWord": "the hover underline under a def's fixed words",
     "underlineArgument": "the hover underline (dashes) under the parts that fill a def's arguments",
-    "proofs": "the box behind the lines under Proofs:"
+    "proofs": "the card around the lines under Proofs:",
+    "proofsBorder": "the border of the card around the lines under Proofs:"
   }
 }
