@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const lib = require('../lib');
+const { formatText } = require('../format.js');
 
 const L = '-', F = '=';
 
@@ -28,9 +29,9 @@ test('Ctrl+/ puts --- under the lines, with an empty line over them when one wou
 
 test('formatting leaves a comment as it is written, with its marks as wide as its widest line', () => {
   const text = ['say 0', '', 'Says  it,   twice.', L.repeat(3), 'def   shout   X', '    say  X', ''].join('\n');
-  assert.match(lib.formatText(text), new RegExp(`Says {2}it, {3}twice\\.\\n${L.repeat(18)}\\n`));
+  assert.match(formatText(text), new RegExp(`Says {2}it, {3}twice\\.\\n${L.repeat(18)}\\n`));
   const file = ['What the file is,', 'in two lines.', F.repeat(40), '', 'say 0', '', 'say 1', '', '    a note under it', '    ' + L.repeat(3), '    deeper still', '', 'ok', L, ''].join('\n');
-  assert.deepEqual(lib.formatText(file).split('\n'), ['What the file is,', 'in two lines.', F.repeat(17), '', 'say 0', '', 'say 1', '',
-    '    a note under it', '    ' + L.repeat(15), '    deeper still', '', 'ok', L, ''], 'too long or too short, the marks fit; a line of fewer than three marks is no comment');
-  assert.equal(lib.formatText(['é', L.repeat(9), ''].join('\n')), ['é', L.repeat(3), ''].join('\n'), 'three marks at least, a letter counted once');
+  assert.deepEqual(formatText(file).split('\n'), ['What the file is,', 'in two lines.', F.repeat(17), '', 'Say 0', '', 'Say 1', '',
+    '    a note under it', '    ' + L.repeat(15), '    Deeper still', '', 'Ok', L, ''], 'too long or too short, the marks fit; a line of fewer than three marks is no comment');
+  assert.equal(formatText(['é', L.repeat(9), ''].join('\n')), ['é', L.repeat(3), ''].join('\n'), 'three marks at least, a letter counted once');
 });

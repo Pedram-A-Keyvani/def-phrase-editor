@@ -2014,133 +2014,6 @@ function completionsAt(index, n, column, indexes) {
   return items;
 }
 
-// ---- formatting (Format Document): layout only, never what a line means
-
-// Spaces between words collapse to one, outside quoted text.
-function collapseSpaces(content) {
-  let out = '', inText = false, space = false;
-  for (const ch of content) {
-    if (ch === '"') inText = !inText;
-    if (!inText && (ch === ' ' || ch === '\t')) { space = true; continue; }
-    if (space && out) out += ' ';
-    space = false;
-    out += ch;
-  }
-  return out;
-}
-
-// The formatted text of a .def file. What it changes, and why it is safe:
-// - tabs at the start of a line become `indent` spaces (a tab is one level, as in the compiler);
-// - in a def-phrase line, runs of spaces between words become one, outside "text"
-//   (patterns read words split by spaces; def lines keep their spaces);
-// - a body in another language (HTML, CSS, ...) moves as a whole to one level under
-//   its def, keeping its own layout (the compiler strips a body's common indentation),
-//   or formatted by that language's formatter (formatTextWith);
-// - trailing spaces go, empty lines collapse to one, and the file ends with one newline.
-// A line whose width isn't a whole number of levels is left as it is (the compiler says why).
-function formatText(text, languages = new Set()) {
-  return render(formatParts(text, languages), new Map());
-}
-
-// The same, with each body in another language given to formatBody(language, text, indent),
-// which returns its formatted text (from column 0), or null to keep it as it is.
-async function formatTextWith(text, languages, formatBody) {
-  const parts = formatParts(text, languages);
-  const formatted = new Map();
-  for (const [i, part] of parts.entries()) {
-    if (!part.body) continue;
-    try {
-      const done = await formatBody(part.language, bodyText(part), part.indent);
-      if (typeof done === 'string' && done.trim()) formatted.set(i, done);
-    } catch {} // a formatter that fails leaves its body as it was
-  }
-  return render(parts, formatted);
-}
-
-// A file as parts: { line } (already formatted), or { body, language, indent } (a body in
-// another language, its lines as they are).
-function formatParts(text, languages) {
-  const lines = text.split(/\r?\n/);
-  const parts = [];
-  const indent = 4; // spaces in a level; a tab is one level
-  const comments = commentsOf(lines);
-  let body = null;
-  let bodyLanguage = null; // after a word in another language (html, css, ...): that language, or null
-  const { titled } = titledIn(lines, comments, languages);
-  let entry = false; // under an entry: its lines (hooks in C or def-phrase) stay as they are
-  const lead = line => line.slice(0, line.length - line.trimStart().length);
-  const width = line => [...lead(line)].reduce((n, c) => n + (c === '\t' ? indent : 1), 0);
-  for (const [n, raw] of lines.entries()) {
-    const line = raw.replace(/\s+$/, '');
-    const indented = /^\s/.test(line);
-    if (body) {
-      if ((!line || indented) && !titled.has(n)) { body.body.push(line); continue; }
-      parts.push(body);
-      body = null;
-    }
-    if (!line) { parts.push({ line: '' }); continue; }
-    if (comments.has(n)) { // a comment is as it is written, its marks as wide as its widest line
-      parts.push({ line: comments.get(n) === n && MARKS.test(line) ? fittedMarks(lines, comments, n, lead(line)) : line });
-      if (!indented) bodyLanguage = null, entry = false;
-      continue;
-    }
-    const content = line.trim();
-    if (indented && bodyLanguage && !titled.has(n)) { body = { body: [line], language: bodyLanguage, indent }; continue; }
-    if (indented && entry) { parts.push({ line }); continue; }
-    if (!indented) {
-      const parsed = parseDefinitionLine(content, languages);
-      bodyLanguage = parsed && !['def', 'machine'].includes(parsed.language) ? parsed.language : null;
-      entry = ENTRY_LINE.test(content);
-      if (parsed || entry) { parts.push({ line: content }); continue; }
-    }
-    if (width(line) % indent) { parts.push({ line }); continue; } // not a whole level: as it is
-    parts.push({ line: ' '.repeat(width(line)) + collapseSpaces(content) });
-  }
-  if (body) parts.push(body);
-  return parts;
-}
-
-// The line of marks at line MARKS of LINES, at its indent LEAD, as wide as the widest line of its comment
-// over it, and three marks at least.
-function fittedMarks(lines, comments, marks, lead) {
-  let widest = 3;
-  for (let n = marks - 1; n >= 0 && comments.get(n) === marks; n--) widest = Math.max(widest, [...lines[n].slice(lead.length).trimEnd()].length);
-  return lead + lines[marks].trim()[0].repeat(widest);
-}
-
-// A body's own text: its lines without their common indentation (tabs as spaces).
-function bodyText(part) {
-  const expand = line => line.replace(/^\s+/, lead => lead.replace(/\t/g, ' '.repeat(part.indent)));
-  const lines = part.body.map(expand);
-  const filled = lines.filter(l => l.trim());
-  const least = Math.min(...filled.map(l => l.length - l.trimStart().length));
-  return lines.map(l => (l.trim() ? l.slice(least) : '')).join('\n').replace(/\n+$/, '') + '\n';
-}
-
-function render(parts, formatted) {
-  const out = [];
-  for (const [i, part] of parts.entries()) {
-    if (!part.body) {
-      if (part.line === '' && (!out.length || out[out.length - 1] === '')) continue;
-      out.push(part.line);
-      continue;
-    }
-    const text = formatted.has(i) ? formatted.get(i) : bodyText(part);
-    let empty = false;
-    for (const line of text.replace(/\s+$/, '').split('\n')) {
-      if (!line.trim()) { empty = true; continue; }
-      if (empty && out[out.length - 1] !== '') out.push('');
-      empty = false;
-      out.push(' '.repeat(part.indent) + line.replace(/\s+$/, ''));
-    }
-    // the empty lines after a body, before the next line
-    if (part.body.length && !part.body[part.body.length - 1].trim()) out.push('');
-  }
-  while (out.length && out[out.length - 1] === '') out.pop();
-  while (out.length && out[0] === '') out.shift();
-  return out.join('\n') + '\n';
-}
-
 // The words the kernel reads itself in a file: `resources`, and the `given` lines of a word whose body is C. What a
 // library declares (`def`, `machine`, the flags) says what it means in the comment over it.
 const COMPILER_HELP = {
@@ -3526,7 +3399,7 @@ module.exports = {
   KEY_HELP, keyAt, wrapsOnLine,
   indexText, findDefinitions, findEntry, findVariable, findLinks, sourceOf, headerOf, descriptionOf, splitDescription, readableToRegex,
   appFolder, startOf, filesIn, packageWordAt, bookOver, packageTarget, PACKAGE_HELP, packageWords, packageFolder, programFolder, resolveImport, resolveImports, libraryFiles, packagesFor, packageOf, visibleIndexes, wordAt, phrasesIn, defOrder, orderStarts, structureAt,
-  completionsAt, defSnippet, patternParts, importNames, formatText, formatTextWith, bodyLanguageAt,
+  completionsAt, defSnippet, patternParts, importNames, allPhrases, parseDefinitionLine, ENTRY_LINE, MARKS, NO_SENTENCE, bodyLanguageAt,
   variableNames, variablesIn, variableAt, languageNames, findLanguage, isComment, MARKS, commentsOf, commentOver, toggleComment, htmlReferenceAt, resolveHtmlReference,
   referencesForPhrase, referencesForVariable, referencesForWord, referencesForHtml,
 };

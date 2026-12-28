@@ -13,7 +13,7 @@ HERE = Path(__file__).parent
 FILES = ["package.json", "language-configuration.json", "toml-language-configuration.json",
          "syntaxes/def.tmLanguage.json", "syntaxes/toml.tmLanguage.json", "syntaxes/def-package.tmLanguage.json", "package-language-configuration.json", "README.md",
          "icon.png",
-         "extension.js", "lib.js", "help.js", "plan.js", "palette.json",
+         "extension.js", "lib.js", "format.js", "help.js", "plan.js", "palette.json",
          *(page.relative_to(HERE).as_posix() for page in sorted((HERE / "walkthrough").glob("*.md"))),
          "skills/write-def-phrase/SKILL.md", "skills/new-word/SKILL.md", "skills/fix-problems/SKILL.md"]
 

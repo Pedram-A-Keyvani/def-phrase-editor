@@ -4,6 +4,7 @@
 'use strict';
 const vscode = require('vscode');
 const lib = require('./lib');
+const format = require('./format');
 const help = require('./help');
 
 let cache = null; // file path -> index of every .def file in the workspace
@@ -919,17 +920,17 @@ function activate(context) {
     }),
   }, ' '));
 
-  // Format Document (Shift+Alt+F, or on save with editor.formatOnSave): layout only
-  // (lib.formatText), and each body in another language by VS Code's formatter for that
+  // Format Document (Shift+Alt+F, or on save with editor.formatOnSave): how it looks
+  // (format.js), and each body in another language by VS Code's formatter for that
   // language (def-phrase.formatBodies). The languages come from every file, like the colors.
   context.subscriptions.push(vscode.languages.registerDocumentFormattingEditProvider(selector, {
     provideDocumentFormattingEdits: logged('format', async document => {
       const all = await indexes(document);
       const languages = lib.languageNames(all.map(i => i.lines.join('\n')));
-      const text = textOf(document);
+      const text = textOf(document), library = format.libraryOf(await visibleTo(document, all));
       const formatted = vscode.workspace.getConfiguration('def-phrase').get('formatBodies', true)
-        ? await lib.formatTextWith(text, languages, formatBody)
-        : lib.formatText(text, languages);
+        ? await format.formatTextWith(text, languages, library, formatBody)
+        : format.formatText(text, languages, library);
       if (formatted === text) return [];
       const whole = new vscode.Range(0, 0, document.lineCount, 0);
       return [vscode.TextEdit.replace(whole, formatted)];

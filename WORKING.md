@@ -39,6 +39,7 @@ Python 3 builds the `.vsix`; Node.js runs the tests. The extension runs the comp
 | `extension.js` | connects everything to VS Code: commands, hover, Ctrl+click, Find All References, colors, IntelliSense, errors |
 | `lib.js` | reads `.def` files: definitions, phrases, variables, libraries, references (no VS Code in it) |
 | `help.js` | the hover help for library files: keys, facts and the names in C bodies |
+| `format.js` | Format Document: how a file reads best |
 | `plan.js` | the page of the plan panel (**Write from a plan…**): it shows and edits; the extension runs the compiler |
 | `tests/` | Node tests for the reference finder, the grammar, hover help, and the commands (with a stand-in for VS Code) |
 | `make_grammar.py` | writes `syntaxes/def.tmLanguage.json`, the coloring grammar; to color another language's bodies, add it to `LANGUAGES` |

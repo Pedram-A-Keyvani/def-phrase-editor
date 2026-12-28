@@ -106,7 +106,8 @@ say the bmi rounded to 1 place
 - **A color** in a line has a box before it. Click the box of a hex color to change it.
 - **HTML, CSS and JavaScript** in a word's body are colored, completed and formatted as in their own files. In HTML, `{name}` leads to
   what fills it in.
-- **Format Document** tidies the layout, never what a sentence means.
+- **Format Document** gives a file its best look, never another meaning: capitals, spaces, indentation and empty lines, and a line
+  wider than 100 letters breaks after a sentence, or before a word like `when`.
 
 ## Run and check
 

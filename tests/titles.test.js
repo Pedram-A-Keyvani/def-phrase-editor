@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const lib = require('../lib.js');
+const { formatText } = require('../format.js');
 const help = require('../help.js');
 const { DECLARED, indexText } = require('./declared.js');
 
@@ -50,7 +51,7 @@ test('the flags are offered over the body, and `Proofs:` in it', () => {
 });
 test('formatting keeps what is said of a word where it is', () => {
   const text = 'html a page of N\n        N is under it\n    <p>x</p>\n\ndef twice N\n        N is at least 0\n    N * 2\n';
-  assert.equal(lib.formatText(text, lib.languageNames([DECLARED, 'language html\n', flags.lines.join('\n')])), text);
+  assert.equal(formatText(text, lib.languageNames([DECLARED, 'language html\n', flags.lines.join('\n')])), text);
 });
 test('a name that a def of another file sets is not offered', () => {
   const { NAMES } = require('./declared.js'), languages = lib.languageNames([DECLARED, NAMES]);
