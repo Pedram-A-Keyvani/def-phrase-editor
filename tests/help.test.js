@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const lib = require('../lib');
-const { indexText } = require('./declared.js');
+const { DECLARED, indexText } = require('./declared.js');
 const help = require('../help');
 
 const text = `// a library
@@ -186,7 +186,7 @@ test('a folder among the resources lists its files and their entries', () => {
 
 test('a phrase whose place may be left out is found with it and without', () => {
   const own = indexText('/nowhere/left.def', 'flag NAME is VALUE when left out\n    hook define WORD\n        WORD["left out"] is "NAME is VALUE"\n\ndef AMOUNT pounds REST\n    Phrase:\n    REST is 0 when left out\n    Body:\n    AMOUNT * 100 + REST');
-  const names = lib.languageNames([own.lines.join('\n')]);
+  const names = lib.languageNames([DECLARED, own.lines.join('\n')]);
   const i = lib.indexText('/nowhere/left.def', own.lines.join('\n'), names);
   assert.deepStrictEqual(i.defs.map(d => d.pattern), ['A0 pounds A1', 'A0 pounds']);
   assert.strictEqual(lib.findDefinitions('say 2 pounds', 7, [i])[0].line, 4);

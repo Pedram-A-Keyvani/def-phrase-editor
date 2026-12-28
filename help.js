@@ -81,7 +81,7 @@ const ANSWERS = {
   not: 'it turns such a question: true when it is false.',
   '+': "for two whole numbers it is C's `+` with a check for overflow. Where both are sure to be small (a number written in the line, or a count that only steps by one), the compiler writes C's own `+` with no check, and GCC can run a loop several bytes at a time.",
   '-': "for two whole numbers it is C's `-` with a check for overflow. Where both are sure to be small (a number written in the line, or a count that only steps by one), the compiler writes C's own `-` with no check, and GCC can run a loop several bytes at a time.",
-  ...Object.fromEntries(['*', '%', '<', '<=', '>', '>='].map(sign => [sign, `for two numbers it is C's \`${sign}\`, which the compiler can work out: so it tells that a line under \`Proofs:\` holds.`])),
+  ...Object.fromEntries(['*', '/', '%', '<', '<=', '>', '>='].map(sign => [sign, `for two numbers it is C's \`${sign}\`, which the compiler can work out: so it tells that a line under \`Proofs:\` holds.`])),
 };
 function answersHelp(index, n, line, hit) {
   const said = line.trim().replace(/^answers\s+/, '');
@@ -390,7 +390,7 @@ function titledAt(index, n, all) {
   const line = index.lines[n], text = line.trim(), indent = line.length - line.trimStart().length;
   if (at.title) return { title: text, start: indent, end: indent + text.length };
   const spans = found => ({ solid: found.solid.map(([a, b]) => [a - 4 + indent, b - 4 + indent]), dotted: found.dotted.map(([a, b]) => [a - 4 + indent, b - 4 + indent]) });
-  if (at.part === 'Phrase') {
+  if (at.part === 'flags') {
     const flag = lib.headerFlags(`def[${text}]`, all.flatMap(i => i.entries || []))[0];
     return { header: at.header, flag: flag && { ...flag, ...spans(flag) } };
   }
@@ -470,13 +470,17 @@ function wordsAt(index, n, column, all, headers) {
     return { ...found, start, end, solid: dotted ? [] : [[start, end]], dotted: dotted ? [[start, end]] : [] };
   };
   if (c) return hit && !quoted && !(comment >= 0 && column >= comment) && answer(cName(index, n, hit, c, all, headers)) || { c: true };
-  const sign = /^(\s+answers\s+)([-+*%]|[<>]=?)\s*$/.exec(line);
+  const sign = /^(\s+answers\s+)([-+*/%]|[<>]=?)\s*$/.exec(line);
   if (sign && column >= sign[1].length && column <= sign[1].length + sign[2].length)
     return answer({ ...answersHelp(index, n, line, { word: sign[2] }), start: sign[1].length, end: sign[1].length + sign[2].length }, { start: sign[1].length, end: sign[1].length + sign[2].length });
   if (!hit || comment >= 0 && column >= comment) return null;
   const titled = titledAt(index, n, all);
   if (titled) {
-    if (titled.title) return answer({ markdown: lib.COMPILER_HELP[titled.title], start: titled.start, end: titled.end });
+    if (titled.title) { // a statement of a library: the comment over it says what it is
+      const owner = all.find(i => (i.entries || []).some(e => e.kind === 'statement' && e.name === titled.title));
+      const entry = owner && owner.entries.find(e => e.kind === 'statement' && e.name === titled.title);
+      return entry ? answer({ markdown: `**${titled.title}** ${lib.entryDescription(owner, entry.line)}`, target: { file: owner.file, line: entry.line }, start: titled.start, end: titled.end }) : null;
+    }
     const header = headerOf(lib.headerLine(index, titled.header), index.languages.flags);
     if (header && header.arguments.includes(hit.word)) return answer({ markdown: `**${hit.word}**: argument of \`${header.phrase}\`.`, target: { file: index.file, line: titled.header } }, hit, true);
     if (header && header.names.includes(hit.word)) return answer({ markdown: family(header, hit.word) }, hit, true);

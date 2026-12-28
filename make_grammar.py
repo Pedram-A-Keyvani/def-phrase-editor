@@ -183,8 +183,8 @@ grammar = {
             ]
         },
 
-        # the title over a part of a def
-        "title": {"match": r"^\s+((?:Phrase|Body|Proofs):)\s*$", "captures": {"1": {"name": "storage.type.def.def"}}},
+        # the title over a part of a def: which there are, a library declares
+        "title": {"match": r"^\s+([A-Z][a-z]+:)\s*$", "captures": {"1": {"name": "storage.type.def.def"}}},
 
         "language-fields": {
             "patterns": [{

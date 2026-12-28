@@ -26,7 +26,7 @@ const output = JSON.stringify({
 test('the steps of `def-phrase plan --json`: the lines of a step it says, a guess of one it does not', () => {
   const steps = lib.parsePlan(output);
   assert.equal(steps.length, 3);
-  assert.deepEqual(steps[0], { step: 'ask for a number', depth: 0, found: true, text: 'ask for number', uses: [], guess: '', left: [], phrases: [], use: true, said: '', define: '', lineFor: '', lineUses: [], literal: '', describe: '' });
+  assert.deepEqual(steps[0], { step: 'ask for a number', depth: 0, found: true, text: 'ask for number', uses: [], guess: '', left: [], phrases: [], use: true, said: '', define: '', lineFor: '', lineUses: [], overBody: [], describe: '' });
   assert.equal(steps[1].text, '', 'a step no phrase says has no lines to write');
   assert.equal(steps[1].guess, 'number');
   assert.equal(steps[2].text, 'number > 10?\n    say number');
@@ -414,7 +414,7 @@ test('a new word a plan proposes is a def over the program, its body what to des
     plan: 'ask for the height and the weight, and calculate the BMI', draft: '', uses: [],
     steps: [
       { step: 'ask for the height and the weight', depth: 0, found: true, lines: [{ line: 'ask for height', uses: [] }, { line: 'ask for weight', uses: [] }], left: [], phrases: [] },
-      { step: 'calculate the BMI', depth: 0, found: false, lines: [], left: ['BMI'], phrases: [], define: 'BMI of HEIGHT and WEIGHT', line_for: 'bmi is BMI of height and weight', line_uses: ['lib/language'], literal: 'BMI', describe: 'describe how you want to calculate BMI' },
+      { step: 'calculate the BMI', depth: 0, found: false, lines: [], left: ['BMI'], phrases: [], define: 'BMI of HEIGHT and WEIGHT', line_for: 'bmi is BMI of height and weight', line_uses: ['lib/language'], over_body: ['Phrase:', 'BMI is a word', 'Body:'], describe: 'describe how you want to calculate BMI' },
       { step: 'say the BMI', depth: 0, found: true, lines: [{ line: 'say "The BMI is: " bmi', uses: ['lib/joined'] }], left: [], phrases: [] },
     ],
   });

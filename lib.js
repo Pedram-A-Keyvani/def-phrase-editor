@@ -96,6 +96,8 @@ function languageNames(files) {
   names.denials = [];
   // and the statements whose lines below are C (`shared c`): a fact of the kernel, `shared c` or `hook c`
   names.holdsC = new Set();
+  // and the titles over the parts of a word: `Body:` -> what its lines are, `flags`, `body` or `promises`
+  names.titles = new Map();
   for (const text of texts) {
     for (const m of text.matchAll(/^language[ \t]+(\w+(?:[ \t]+\w+)*)[ \t]*$/gm)) names.add(m[1]);
     for (const m of text.matchAll(/^modifier[ \t]+(\w+)[ \t]*$/gm)) names.modifiers.add(m[1]);
@@ -104,6 +106,7 @@ function languageNames(files) {
     for (const m of text.matchAll(/^\w+\["languages"\]\["(\w+)"\][ \t]+is[ \t]+"\w+"[ \t]*$/gm)) names.add(m[1]);
   }
   for (const text of texts) for (const m of text.matchAll(/^statement[ \t]+(\S.*?)[ \t]*\r?\n(?:[ \t].*\r?\n)*?[ \t]+\w+\["(shared|hook) c"\][ \t]+is[ \t]+true/gm)) names.holdsC.add(m[1]);
+  for (const text of texts) for (const m of text.matchAll(/^statement[ \t]+([A-Z][a-z]+:)[ \t]*\r?\n(?:[ \t].*\r?\n)*?[ \t]+\w+\["title of"\][ \t]+is[ \t]+"(\w+)"/gm)) names.titles.set(m[1], m[2]);
   for (const text of texts) names.denials.push(...denialsIn(text, names.flags));
   return names;
 }
@@ -285,8 +288,8 @@ function compile(made) {
 // A comment is plain lines with --- under them, or === under what the file is; three marks or more.
 // Its lines are the ones just above the marks, back to an empty line, a title or a line less indented than them.
 const MARKS = /^\s*(?:={3,}|-{3,})\s*$/;
-// the title over a part of a def: `Phrase:` its flags, `Body:` its lines, `Proofs:` what always holds
-const TITLE = /^\s+(Phrase|Body|Proofs):\s*$/;
+// the title over a part of a def, one word and a colon: which there are, and what is under each, the library declares (languages.titles)
+const TITLE = /^\s+([A-Z][a-z]+:)\s*$/;
 
 // The comments of LINES: each line of one, and each line of marks, to the number of its line of marks.
 function commentsOf(lines) {
@@ -363,9 +366,9 @@ function toggleComment(lines, from, to) {
   return edits;
 }
 
-// The titles of the defs in LINES, and the lines under `Phrase:` (those under the others are lines like any): line -> { part, title, header: the
-// first of the def lines it is under }, and the flags of each: header -> the text under `Phrase:`, a line each.
-function titledIn(lines, comments) {
+// The titles of the defs in LINES, and the flags under one (the lines under the others are lines like any): line -> { part, title, header: the
+// first of the def lines it is under }, and the flags of each: header -> their text, a line each. TITLES: languages.titles.
+function titledIn(lines, comments, titles) {
   const titled = new Map(), flags = new Map();
   let header = -1, over = -1, part = null;
   lines.forEach((line, n) => {
@@ -378,10 +381,10 @@ function titledIn(lines, comments) {
     }
     over = -1;
     if (header < 0) return;
-    const title = TITLE.exec(line);
-    if (title) part = title[1];
-    if (title || part === 'Phrase') titled.set(n, { part: part, title: !!title, header });
-    if (!title && part === 'Phrase') flags.set(header, [...(flags.get(header) || []), line.trim()]);
+    const title = titles.has(line.trim());
+    if (title) part = titles.get(line.trim());
+    if (title || part === 'flags') titled.set(n, { part, title, header });
+    if (!title && part === 'flags') flags.set(header, [...(flags.get(header) || []), line.trim()]);
   });
   return { titled, flags };
 }
@@ -395,7 +398,7 @@ function indexText(file, text, languages = languageNames([text])) {
   const lines = text.split(/\r?\n/);
   const argumentName = 'A'; // a word's places, numbered: A0, A1, ...
   const commentLines = commentsOf(lines); // a line of a comment, or its line of marks -> the line of marks
-  const { titled, flags } = titledIn(lines, commentLines);
+  const { titled, flags } = titledIn(lines, commentLines, languages.titles);
   const flagged = new Map(); // a def line -> it with its flags in brackets
   let inBody = false;
   let inHtml = null;           // the def or field line of the HTML body being read
@@ -1813,8 +1816,8 @@ function completionsAt(index, n, column, indexes) {
 
   const text = before.trimStart();
   if (/^def\s/.test(text)) return []; // a new phrase is being written
-  const under = titledIn([...index.lines.slice(0, n), line.trim() ? line : '    x', ...index.lines.slice(n + 1)], index.commentLines).titled.get(n);
-  if (under && under.part === 'Phrase' && !under.title) { // the flags, a line each
+  const under = titledIn([...index.lines.slice(0, n), line.trim() ? line : '    x', ...index.lines.slice(n + 1)], index.commentLines, index.languages.titles).titled.get(n);
+  if (under && under.part === 'flags' && !under.title) { // the flags, a line each
     const offered = new Set();
     for (const other of visibleIndexes(index.file, indexes)) for (const entry of other.entries) {
       if (entry.kind !== 'flag' || offered.has(entry.name) || C_FLAGS.test(entry.name)) continue;
@@ -1825,7 +1828,8 @@ function completionsAt(index, n, column, indexes) {
     return items;
   }
   if (/^\s+[A-Z]?[a-z]*$/.test(before) && DEF_LINE.test(index.lines[headerOver(index.lines, n)] || ''))
-    for (const title of ['Phrase:', 'Body:', 'Proofs:']) add('statement', title, title, COMPILER_HELP[title], { sort: '6' });
+    for (const other of visibleIndexes(index.file, indexes)) for (const entry of other.entries)
+      if (entry.kind === 'statement' && index.languages.titles.has(entry.name)) add('statement', entry.name, entry.name, entryDescription(other, entry.line), { sort: '6' });
   if (underResources(index.lines, n)) {
     if (/^\S*$/.test(text) || /\sfrom\s+\S*$/.test(text)) for (const name of importNames(index.file)) add('import', name, name, '', { detail: 'resource' });
     return items;
@@ -2010,9 +2014,6 @@ function render(parts, formatted) {
 // The words the kernel reads itself in a file: `resources`, and the `given` lines of a word whose body is C. What a
 // library declares (`def`, `machine`, the flags) says what it means in the comment over it.
 const COMPILER_HELP = {
-  'Phrase:': '**Phrase:** what is said of the phrase over it, a flag on each line. `Body:` goes over the lines of the body then.',
-  'Body:': '**Body:** the lines of this word. The title is needed only after `Phrase:`.',
-  'Proofs:': '**Proofs:** what always holds, a question on each line: of the places, like `REST is less than 100`, or of what the word gives, like `the result is at least 0`. A line that does not hold stops the program; one that the compiler can prove costs nothing.',
   resources: 'What this file uses, a name on each line under it: the lines of this file are read with the words and entries of those files, not with what they use in turn.',
   given: 'The kinds of value this version of the word takes, one for each argument, in order. The first version whose kinds fit runs.',
   gives: 'The kind this version of the word gives back; `int or float` means it is one of those.',
@@ -2626,7 +2627,7 @@ function parsePlan(output) {
       uses: step.found ? uses : [],
       guess: step.found ? '' : lines.map(l => l.line).join('\n'),
       left: step.left || [], phrases: step.phrases || [], use: true,
-      said: step.said || '', define: step.define || '', lineFor: step.line_for || '', lineUses: step.line_uses || [], literal: step.literal || '', describe: step.describe || '',
+      said: step.said || '', define: step.define || '', lineFor: step.line_for || '', lineUses: step.line_uses || [], overBody: step.over_body || [], describe: step.describe || '',
     };
   });
 }
@@ -2708,7 +2709,7 @@ function describedLines(output) {
 function withPhrase(step, phrase) {
   const uses = Array.isArray(phrase.uses) ? phrase.uses : phrase.use ? [phrase.use] : [];
   const out = { ...step, text: phrase.line || phrase.phrase, uses, found: true, use: true };
-  if (phrase.line) Object.assign(out, { guess: '', left: [], said: '', define: '', describe: '', literal: '', lineFor: '', lineUses: [] });
+  if (phrase.line) Object.assign(out, { guess: '', left: [], said: '', define: '', describe: '', overBody: [], lineFor: '', lineUses: [] });
   return out;
 }
 
@@ -2728,7 +2729,7 @@ function planDraft(steps, { comments = false } = {}) {
   steps.forEach((step, i) => { // the new words first: a def whose body says what to describe there
     if (!step.use || !step.define || !step.describe || (step.text || '').trim()) return;
     put(`def ${step.define}`, i);
-    if (step.literal) for (const line of ['Phrase:', ...step.literal.split(' ').map(word => `${word} is a word`), 'Body:']) put('    ' + line, i);
+    for (const line of step.overBody || []) put('    ' + line, i);
     put(`    ${step.describe}`, i);
     put('    ' + '-'.repeat(Math.max(3, [...step.describe].length)), i);
     put('', i);
@@ -3295,7 +3296,7 @@ function wordToDescribe(word) {
 // (\`whole\` is as the model wrote it, comment and body), then one of the other lines, labeled LABEL. A step
 // that is a new word is \`over\` when the lines go in a def's body: it goes over that def.
 function requestSteps(answer, label, inDef = false) {
-  const step = (fields) => ({ depth: 0, found: true, text: '', uses: [], guess: '', left: [], phrases: [], use: true, said: '', define: '', lineFor: '', lineUses: [], literal: '', describe: '', apart: true, ...fields });
+  const step = (fields) => ({ depth: 0, found: true, text: '', uses: [], guess: '', left: [], phrases: [], use: true, said: '', define: '', lineFor: '', lineUses: [], overBody: [], describe: '', apart: true, ...fields });
   const steps = answer.words.map(word => {
     const skeleton = wordToDescribe(word);
     return step({ step: `a new word: ${word.phrase}`, text: skeleton, skeleton, whole: [...word.comment, word.header, ...word.body].join('\n'), word: true, over: inDef });

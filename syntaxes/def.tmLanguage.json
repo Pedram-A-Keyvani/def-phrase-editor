@@ -773,7 +773,7 @@
       ]
     },
     "title": {
-      "match": "^\\s+((?:Phrase|Body|Proofs):)\\s*$",
+      "match": "^\\s+([A-Z][a-z]+:)\\s*$",
       "captures": {
         "1": {
           "name": "storage.type.def.def"

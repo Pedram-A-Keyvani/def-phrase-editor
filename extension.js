@@ -567,7 +567,8 @@ function activate(context) {
   if (vscode.languages.registerInlayHintsProvider) context.subscriptions.push(vscode.languages.registerInlayHintsProvider(selector, { // VS Code 1.67
     onDidChangeInlayHints: recolor.event,
     async provideInlayHints(document, range) {
-      if (!/^\s+Proofs:\s*$/m.test(textOf(document))) return [];
+      const current = (await indexes(document)).find(i => i.file === document.uri.fsPath);
+      if (!current || ![...current.titled.values()].some(t => t.title && t.part === 'promises')) return [];
       const told = await seenProofs(document);
       return [...told || []].filter(([n]) => n >= range.start.line && n <= range.end.line && n < document.lineCount).map(([n, text]) => {
         const hint = new vscode.InlayHint(new vscode.Position(n, document.lineAt(n).text.trimEnd().length), text);
