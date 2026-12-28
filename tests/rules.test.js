@@ -64,8 +64,9 @@ test('they are offered as they are written', () => {
   }
 });
 
-test('the full stop of a rule is colored, and one in a number is not', () => {
-  const stop = new RegExp(grammar.repository.expression.patterns.find(p => p.name === 'keyword.control.finish.def').match);
+test('the sign that ends a sentence is colored, and one in a number is not', () => {
+  const stop = new RegExp(grammar.repository.expression.patterns.find(p => p.name === 'punctuation.terminator.def').match);
   assert.ok(stop.test('"child" when AGE < 13.'));
+  assert.ok(stop.test('Say 1. Say 2') && stop.test('"child" when AGE < 13; otherwise') && stop.test('Otherwise:'));
   assert.ok(!stop.test('x is 1.5'));
 });

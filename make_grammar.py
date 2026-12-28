@@ -21,7 +21,7 @@ LANGUAGES = {  # flag word -> (VS Code grammar scope, VS Code language id)
     "toml": ("source.toml", "toml"),
 }
 MODIFIER = r"(?:[a-z]\w*)"  # a word in front of a definition: one of a def that speaks of `self`
-HOOKS = r"(?:define|body|line|read|lines|done|command)"  # hook MOMENT under an entry
+HOOKS = r"(?:define|body|line|page|read|lines|done|command)"  # hook MOMENT under an entry
 SIGNS = r"\p{Sm}⌊⌋⌈⌉"  # Unicode's signs of mathematics
 RAISED = r"[\p{No}\p{Lm}]"  # small, above the line: `x²`, `xⁿ`
 # The words of a library (say, repeat, is, two, ...) are colored by the extension from what the
@@ -95,7 +95,6 @@ grammar = {
         {"include": "#machine-def"},
         {"include": "#shared-c-block"},
         {"include": "#def"},
-        {"include": "#title"},
         {"include": "#statement"},
         {"include": "#expression"},
     ],
@@ -145,7 +144,6 @@ grammar = {
                         {"name": "variable.parameter.def", "match": r"\b[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])"},
                     ]}},
                 },
-                {"include": "#title"},
                 {"include": "#expression"},  # what is said of the word, and its proofs
             ],
         },
@@ -176,9 +174,6 @@ grammar = {
                 "3": {"patterns": [{"include": "#pattern"}]},
             },
         },
-
-        # the title over a part of a word, `Proofs:`: a library declares it
-        "title": {"match": r"^\s+([A-Z][a-z]+:)\s*$", "captures": {"1": {"name": "storage.type.def.def"}}},
 
         "language-fields": {
             "patterns": [{
@@ -229,7 +224,7 @@ grammar = {
                 },
                 {"name": "variable.parameter.def", "match": r"\b[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])"},
                 {"name": "keyword.control.question.def", "match": r"\?"},
-                {"name": "keyword.control.finish.def", "match": r"\.(?=\s*$)"},  # the full stop of a rule: the word ends there
+                {"name": "punctuation.terminator.def", "match": r"[.:;](?=\s|$)"},  # where a sentence ends, or opens what belongs to it
                 {"name": "constant.numeric.def", "match": r"(?<![\w.])[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b"},
                 {"name": "constant.numeric.raised.def", "match": RAISED + "+"},
                 {"name": "keyword.operator.def", "match": rf">=|<=|[<>=+\-*/#:|{SIGNS}]"},

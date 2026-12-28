@@ -266,8 +266,8 @@ function resourceLine(index, n, hit, all) {
   }
   const name = (renamed && renamed[1]) || (taken && taken[1]);
   if (name && other) {
-    const entries = lib.entriesIn(all), said = l => lib.statementOn(l, entries);
-    const declared = other.lines.findIndex((l, i) => !lib.isComment(other, i) && l.includes(name) && said(l)?.name === name);
+    const entries = lib.entriesIn(all), said = l => lib.statementsOn(l, entries).some(s => s.name === name);
+    const declared = other.lines.findIndex((l, i) => !lib.isComment(other, i) && l.toLowerCase().includes(name.toLowerCase()) && said(l));
     const isNew = renamed && word === renamed[2] && start > line.indexOf(' as ');
     return { markdown: (isNew ? `**${word}**: what this file calls \`${name}\` of ${from}.` : `**${word}**: a name of ${from}, which other files may take.`) +
       (declared < 0 ? '' : `\n\n\`${other.lines[declared].trim()}\``), target: declared < 0 ? undefined : { file, line: declared } };
@@ -376,16 +376,19 @@ const LINES = [
   [/^(language|statement|mistake)\s+(.+?)\s*$/d, 'SD'],
 ];
 
-// A line under a word that is a flag: { header, flag }; or a title: { title }
+// A line under a word that is flags, a sentence each: { header, flags }; or a title: { title }
 function titledAt(index, n, all) {
   const at = index.titled.get(n);
   if (!at) return null;
   const line = index.lines[n], text = line.trim(), indent = line.length - line.trimStart().length;
   if (at.title) return { title: text, start: indent, end: indent + text.length };
-  const spans = found => ({ solid: found.solid.map(([a, b]) => [a - 4 + indent, b - 4 + indent]), dotted: found.dotted.map(([a, b]) => [a - 4 + indent, b - 4 + indent]) });
   if (at.part === 'flags') {
-    const flag = lib.headerFlags(`def[${text}]`, all.flatMap(i => i.entries || []))[0];
-    return { header: at.header, flag: flag && { ...flag, ...spans(flag) } };
+    const entries = all.flatMap(i => i.entries || []);
+    const flags = lib.sentencesIn(line).flatMap(({ from, text, end }) => {
+      const spans = list => list.map(([a, b]) => [a - 4 + from, b - 4 + from]); // without `def[`
+      return lib.headerFlags(`def[${text.slice(0, end)}]`, entries).slice(0, 1).map(flag => ({ ...flag, solid: spans(flag.solid), dotted: spans(flag.dotted) }));
+    });
+    return { header: at.header, flags };
   }
   return null;
 }
@@ -397,7 +400,7 @@ function shapeAt(index, n, column, all = [index]) {
   const on = ([start, end]) => start <= column && column < end;
   const shape = (parts, values = []) => parts.solid.some(on) || parts.dotted.some(span => !values.includes(span) && on(span)) ? parts : null;
   const titled = titledAt(index, n, all);
-  if (titled) return titled.flag ? shape(titled.flag) : null;
+  if (titled) return (titled.flags || []).map(flag => shape(flag)).find(Boolean) || null;
   // what follows `words` is a pattern inside the pattern: `for NAMES in ITEMS`, filled by NAMES and ITEMS
   const taken = /^(\s+words\s+)(.+?)\s*$/.exec(line);
   if (taken && column >= taken[1].length) {
@@ -420,8 +423,8 @@ function shapeAt(index, n, column, all = [index]) {
     });
     return shape(parts, values);
   }
-  const statement = lib.statementOn(line, lib.entriesIn(all));
-  if (statement) return shape(statement);
+  const statements = lib.statementsOn(line, lib.entriesIn(all));
+  if (statements.length) return statements.map(said => shape(said)).find(Boolean) || null;
   const words = (from, to, which) => [...line.slice(from, to).matchAll(/[^\s,\[\]()]+/g)].map(m => ({ word: m[0], span: [from + m.index, from + m.index + m[0].length], solid: which(m[0]) }));
   const split = list => ({ solid: list.filter(w => w.solid).map(w => w.span), dotted: list.filter(w => !w.solid).map(w => w.span) });
   const given = /^\s+(given|answers)\b/.exec(line);
@@ -472,7 +475,7 @@ function wordsAt(index, n, column, all, headers) {
     if (header && header.arguments.includes(hit.word)) return answer({ markdown: `**${hit.word}**: argument of \`${header.phrase}\`.`, target: { file: index.file, line: titled.header } }, hit, true);
     if (header && header.names.includes(hit.word)) return answer({ markdown: family(header, hit.word) }, hit, true);
     if (header && header.stableCName === hit.word) return answer({ markdown: cCall(header) }, hit, true);
-    return titled.flag && header ? answer(flagWordAt(header, index.lines[n], hit.start, all, [titled.flag])) : null;
+    return titled.flags && header ? answer(flagWordAt(header, index.lines[n], hit.start, all, titled.flags)) : null;
   }
   const fact = /^\s/.test(line) && factAt(index, n, line, column);
   if (fact) return answer(fact, hit);

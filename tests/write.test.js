@@ -70,7 +70,7 @@ test('Write a line from words offers the lines that read, the model\'s first, an
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-write-'));
   fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
   const file = path.join(app, 'a.def');
-  fs.writeFileSync(file, 'numbers is [1, 2, 3]\nsay the sum of the numbers\n\nresources\n    lib/grammar\n    lib/console\n    lib/forms\n');
+  fs.writeFileSync(file, 'Numbers is [1, 2, 3].\nsay the sum of the numbers\n\nresources\n    lib/grammar\n    lib/console\n    lib/forms\n');
   const lines = fs.readFileSync(file, 'utf8').split('\n');
   const document = {
     uri: { fsPath: file, toString: () => file }, languageId: 'def-phrase', isDirty: false, lineCount: lines.length,
@@ -78,7 +78,7 @@ test('Write a line from words offers the lines that read, the model\'s first, an
     lineAt: n => ({ text: lines[n] }),
   };
   const asked = [], guides = [], offered = [], edits = [];
-  const answers = ['```def\nsay summ of numbers\n```', '```def\nsay the sum of numbers\n\nresources\n    lib/lists\n```'];
+  const answers = ['```def\nSay summ of numbers.\n```', '```def\nSay the sum of numbers.\n\nresources\n    lib/lists\n```'];
   const model = {
     name: 'Stand-in',
     sendRequest: async messages => {
@@ -134,7 +134,7 @@ test('Write a line from words offers the lines that read, the model\'s first, an
   assert.equal(offered[0].detail, 'reads');
   assert.equal(offered[1].description, 'phrase finder · adds lib/lists');
   assert.equal(offered[1].detail, 'reads');
-  assert.equal(edits[0].applied(document.getText()), 'numbers is [1, 2, 3]\nsay the sum of numbers\n\nresources\n    lib/grammar\n    lib/console\n    lib/forms\n    lib/lists\n');
+  assert.equal(edits[0].applied(document.getText()), 'Numbers is [1, 2, 3].\nSay the sum of numbers.\n\nresources\n    lib/grammar\n    lib/console\n    lib/forms\n    lib/lists\n');
   assert.deepEqual(fs.readdirSync(app).sort(), ['a.def', 'package.txt'], 'the tried files are gone');
 });
 
@@ -142,7 +142,7 @@ test('Write a line from words offers a picked installed phrase when the finder h
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-write-meaning-'));
   fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
   const file = path.join(app, 'a.def');
-  fs.writeFileSync(file, 'beta is 1\nbeta is an empty widget\n\nresources\n    lib/grammar\n    lib/console\n    lib/forms\n');
+  fs.writeFileSync(file, 'beta is 1.\nbeta is an empty widget\n\nresources\n    lib/grammar\n    lib/console\n    lib/forms\n');
   const lines = fs.readFileSync(file, 'utf8').split('\n');
   const document = {
     uri: { fsPath: file, toString: () => file, scheme: 'file' }, languageId: 'def-phrase', isDirty: false, lineCount: lines.length,
@@ -202,7 +202,7 @@ test('Write a line from words offers a picked installed phrase when the finder h
   assert.match(offered[0].label, /beta is a new table/);
   assert.equal(offered[0].description, 'phrase meaning · adds lib/tables');
   assert.equal(offered[0].detail, 'reads');
-  assert.equal(edits[0].applied(document.getText()), 'beta is 1\nbeta is a new table\n\nresources\n    lib/grammar\n    lib/console\n    lib/forms\n    lib/tables\n');
+  assert.equal(edits[0].applied(document.getText()), 'beta is 1.\nbeta is a new table.\n\nresources\n    lib/grammar\n    lib/console\n    lib/forms\n    lib/tables\n');
 });
 
 test('Write a line from words replaces a finder line that does not read with a picked phrase that does', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
@@ -268,7 +268,7 @@ test('Write a line from words replaces a finder line that does not read with a p
   assert.match(offered[0].label, /delta is a new table/);
   assert.equal(offered[0].description, 'phrase meaning · adds lib/tables, lib/forms');
   assert.equal(offered[0].detail, 'reads');
-  assert.equal(edits[0].applied(document.getText()), 'delta is a new table\n\nresources\n    lib/grammar\n    lib/console\n    lib/tables\n    lib/forms\n');
+  assert.equal(edits[0].applied(document.getText()), 'delta is a new table.\n\nresources\n    lib/grammar\n    lib/console\n    lib/tables\n    lib/forms\n');
 });
 
 test('while typing: the steps together first, then each; a question keeps its lines; the line as typed is left out', () => {
@@ -289,7 +289,7 @@ test('while typing, the line is listed as the phrases write it, with the resourc
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-typing-'));
   fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
   const file = path.join(app, 'a.def');
-  const text = 'numbers is [1, 2, 3]\n    say the sum of the numbers\n\nresources\n    lib/grammar\n    lib/console\n    lib/forms\n';
+  const text = 'Numbers is [1, 2, 3]. Repeat 2 times:\n    say the sum of the numbers\n\nresources\n    lib/grammar\n    lib/console\n    lib/forms\n';
   fs.writeFileSync(file, text);
   const lines = text.split('\n');
   const document = {
@@ -328,8 +328,8 @@ test('while typing, the line is listed as the phrases write it, with the resourc
   assert.ok(typing, 'a provider asks on a space');
   const token = { isCancellationRequested: false };
   const items = await typing.provider.provideCompletionItems(document, new Position(1, lines[1].length), token, {});
-  assert.equal(items[0].label, 'say the sum of numbers');
-  assert.equal(items[0].insertText, 'say the sum of numbers');
+  assert.equal(items[0].label, 'Say the sum of numbers.');
+  assert.equal(items[0].insertText, 'Say the sum of numbers.');
   assert.equal(items[0].filterText, 'say the sum of the numbers');
   assert.deepEqual([items[0].range.start.character, items[0].range.end.character], [4, lines[1].length]);
   assert.equal(items[0].detail, 'def-phrase: as the phrases write it · adds lib/lists');
@@ -368,7 +368,7 @@ test('Ctrl+Space on a code line lists the phrases the find index ranks for what 
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-ctrl-space-'));
   fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
   const file = path.join(app, 'a.def');
-  const text = 'numbers is [1, 2, 3]\nopen a file\nsay the sum of the numbers\n\nopen a file\n-----------\n\nsay "Hello"\n\nresources\n    lib/grammar\n    lib/console\n    lib/forms\n';
+  const text = 'Numbers is [1, 2, 3].\nopen a file\nsay the sum of the numbers\n\nopen a file\n-----------\n\nSay "Hello".\n\nresources\n    lib/grammar\n    lib/console\n    lib/forms\n';
   fs.writeFileSync(file, text);
   const lines = text.split('\n');
   const document = {
@@ -426,7 +426,7 @@ test('Ctrl+Space on a code line lists the phrases the find index ranks for what 
   assert.deepEqual(fileItem.additionalTextEdits, [{ at: new Position(13, 0), inserted: '    lib/files\n' }]);
   // the line that `find` can write is offered too, from the line suggestions provider
   const written = await typing.provider.provideCompletionItems(document, new Position(2, lines[2].length), token, ctrlSpace);
-  assert.equal(written[0].label, 'say the sum of numbers');
+  assert.equal(written[0].label, 'Say the sum of numbers.');
   assert.equal(written[0].detail, 'def-phrase: as the phrases write it · adds lib/lists');
   const ranked = await general.provider.provideCompletionItems(document, new Position(2, lines[2].length), token, ctrlSpace);
   assert.deepEqual(ranked.filter(i => i.kind === stand.CompletionItemKind.Function).map(i => i.label), ['say VALUE']);
@@ -499,7 +499,7 @@ function openMeaningEditor({ text, suggestByMeaning = true, available = true, re
 
 test('meaning fallback picks only installed phrases, replaces the typed part, and is cached per query', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
   const text = [
-    'beta is {}',
+    'beta is {}.',
     'beta is an empty widget',
     '',
     'a new table',
@@ -543,7 +543,7 @@ test('meaning fallback picks only installed phrases, replaces the typed part, an
   assert.match(prompt, /Never invent a phrase/);
 
   const written = await editor.typing.provider.provideCompletionItems(editor.document, position, token, ctrlSpace);
-  assert.equal(written[0].label, 'beta is a new table');
+  assert.equal(written[0].label, 'beta is a new table.');
   assert.match(written[0].detail, /adds lib\/tables/);
   assert.equal(editor.calls.length, 1, 'the same query is answered from the cache');
   const again = await editor.general.provider.provideCompletionItems(editor.document, position, token, ctrlSpace);
@@ -580,7 +580,7 @@ test('a finder line that does not read (delta is widget) is no match: the meanin
   const accepted = editor.lines[line].slice(0, item.range.start.character) + item.insertText.value + editor.lines[line].slice(item.range.end.character);
   assert.equal(accepted, 'delta is a new table');
   const written = await editor.typing.provider.provideCompletionItems(editor.document, position, token, ctrlSpace);
-  assert.equal(written[0].label, 'delta is a new table');
+  assert.equal(written[0].label, 'delta is a new table.');
   assert.match(written[0].detail, /adds lib\/tables, lib\/forms/);
   assert.ok(!written.some(i => i.label === 'delta is widget'), 'the finder line that does not read is not offered over the phrase');
   assert.equal(editor.calls.length, 1);
@@ -612,7 +612,7 @@ test('meaning fallback keeps the typed prefix for another wording: an empty gadg
 });
 
 test('model picks are checked: invented and misleading phrases never show, and missing/failing models leave find use', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
-  const text = 'beta is {}\nbeta is an empty widget\n\nopen a file\n\nresources\n    lib/grammar\n    lib/console\n';
+  const text = 'beta is {}.\nbeta is an empty widget\n\nopen a file\n\nresources\n    lib/grammar\n    lib/console\n';
   const invalid = openMeaningEditor({ text, reply: async () => '```text\nVALUE is empty\na made up phrase\n```' });
   const line = invalid.lines.indexOf('beta is an empty widget');
   const token = { isCancellationRequested: false };
@@ -656,7 +656,7 @@ test('model picks are checked: invented and misleading phrases never show, and m
 });
 
 test('a newer query cancels the stale model request and its stale pick is ignored', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder', timeout: 20000 }, async () => {
-  const text = 'beta is {}\nbeta is an empty widget\nalpha is an empty widget\n\nresources\n    lib/grammar\n    lib/console\n';
+  const text = 'beta is {}.\nbeta is an empty widget\nalpha is an empty widget\n\nresources\n    lib/grammar\n    lib/console\n';
   let firstStarted, firstToken, cancelled = false;
   const started = new Promise(resolve => { firstStarted = resolve; });
   const editor = openMeaningEditor({

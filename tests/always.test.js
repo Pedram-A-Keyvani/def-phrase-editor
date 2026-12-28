@@ -39,8 +39,8 @@ test('it is offered on a new line and after a name, where the library has it', (
     return said;
   };
   const has = { 'always.def': STATEMENT };
-  assert.deepEqual(offered(has, 'resources\n    always\nalw'), [['${1:name} is always ${2:value}', 0]]);
-  assert.deepEqual(offered(has, 'resources\n    always\nbuy-in is al'), [['is always ${1:value}', 7]]);
+  assert.deepEqual(offered(has, 'resources\n    always\nalw'), [['${1:name} is always ${2:value}.', 0]]);
+  assert.deepEqual(offered(has, 'resources\n    always\nbuy-in is al'), [['is always ${1:value}.', 7]]);
   assert.deepEqual(offered(has, 'resources\n    always\nbuy-in is 1'), []);
   assert.deepEqual(offered(has, 'resources\n    always\nif x\n    y is al'), []); // it is a line of the program's own level
   assert.deepEqual(offered({}, 'buy-in is al'), []);

@@ -16,7 +16,7 @@ test('the JSON of `def-phrase problems --json`: the lines written another way th
   const said = JSON.stringify([{ file: 'a.def', line: 6, text: 'x * 2', message: 'x is a word of the phrase', uses: [], column: 5, letters: 1, note: null,
     rewrites: [{ line: 5, text: 'def twice X' }, { line: 6, text: 'X * 2' }] }]);
   assert.deepEqual(lib.parseProblems(said), {
-    file: 'a.def', line: 5, message: 'x is a word of the phrase', fixes: [], rewrites: [{ line: 4, text: 'def twice X' }, { line: 5, text: 'X * 2' }],
+    file: 'a.def', line: 5, message: 'x is a word of the phrase', from: 4, to: 5, fixes: [], rewrites: [{ line: 4, text: 'def twice X' }, { line: 5, text: 'X * 2' }],
   });
   assert.equal(lib.parseProblems('[]\n'), null);
   assert.deepEqual(lib.parseProblems(JSON.stringify([{ file: 'a.def', line: 1, message: 'm', uses: ['lib/a'] }])).rewrites, [], 'an older compiler says none');

@@ -4,7 +4,7 @@
 with `resources`, the names of what it uses: the compiler has no words of its own, and each brings some.
 
 ```def-phrase
-say "Hello world!"
+Say "Hello world!".
 
 resources
     lib/grammar

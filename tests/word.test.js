@@ -10,31 +10,31 @@ const lib = require('../lib');
 const reply = [
   'Here is a word:', '```def',
   'The verdict on a BMI of WEIGHT over HEIGHT: "good" above 25, else "bad".', '---',
-  'def the verdict of WEIGHT and HEIGHT', '    "good" if WEIGHT / HEIGHT > 25 otherwise "bad"', '',
-  'BMI is the verdict of weight and hight', '', 'resources', '    lib/forms', '    lib/math', '    lib/comparison', '```',
+  'def the verdict of WEIGHT and HEIGHT', '    "good" if WEIGHT / HEIGHT > 25 otherwise "bad".', '',
+  'BMI is the verdict of weight and hight.', '', 'resources', '    lib/forms', '    lib/math', '    lib/comparison', '```',
 ].join('\n');
 
 test('a model\'s new word is read as its uses, comment, def and the lines that use it', () => {
   assert.deepEqual(lib.wordFromReply(reply), {
     uses: ['lib/forms', 'lib/math', 'lib/comparison'],
     comment: ['The verdict on a BMI of WEIGHT over HEIGHT: "good" above 25, else "bad".', '-'.repeat(72)],
-    def: ['def the verdict of WEIGHT and HEIGHT', '    "good" if WEIGHT / HEIGHT > 25 otherwise "bad"'],
-    lines: ['BMI is the verdict of weight and hight'],
+    def: ['def the verdict of WEIGHT and HEIGHT', '    "good" if WEIGHT / HEIGHT > 25 otherwise "bad".'],
+    lines: ['BMI is the verdict of weight and hight.'],
   });
   assert.equal(lib.wordFromReply('```def\nsay 1\n```'), null, 'no def');
   assert.equal(lib.wordFromReply('```def\ndef twice N\n    N * 2\n```'), null, 'no line that uses it');
 });
 
 test('the word goes over the program, with its uses, and the line takes its place', () => {
-  const file = 'ask for weight\nask for hight\nBMI is "good" if weight / hight is bigger than 25 otherwise is "bad"\nsay BMI\n\nresources\n    lib/grammar\n    lib/console\n';
+  const file = 'Ask for weight.\nAsk for hight.\nBMI is "good" if weight / hight is bigger than 25 otherwise is "bad".\nSay BMI.\n\nresources\n    lib/grammar\n    lib/console\n';
   const made = lib.withWord(file, 2, 3, lib.wordFromReply(reply));
   assert.equal(made.phrase, 'the verdict of WEIGHT and HEIGHT');
   assert.deepEqual(made.text.split('\n'), [
     'The verdict on a BMI of WEIGHT over HEIGHT: "good" above 25, else "bad".', '-'.repeat(72),
-    'def the verdict of WEIGHT and HEIGHT', '    "good" if WEIGHT / HEIGHT > 25 otherwise "bad"', '',
-    'ask for weight', 'ask for hight', 'BMI is the verdict of weight and hight', 'say BMI', '', 'resources', '    lib/grammar', '    lib/console', '    lib/forms', '    lib/math', '    lib/comparison', '']);
+    'def the verdict of WEIGHT and HEIGHT', '    "good" if WEIGHT / HEIGHT > 25 otherwise "bad".', '',
+    'Ask for weight.', 'Ask for hight.', 'BMI is the verdict of weight and hight.', 'Say BMI.', '', 'resources', '    lib/grammar', '    lib/console', '    lib/forms', '    lib/math', '    lib/comparison', '']);
   const prompt = lib.wordPrompt({ written: 'BMI is "good" if x', problem: 'if is not set', file: 'a.def', text: 'say 1\n', line: 1, index: '' });
-  assert.match(prompt, /A new word for what these lines say/);
+  assert.match(prompt, /A new word for what this says/);
   assert.match(prompt, /The compiler said of them: if is not set/);
   assert.match(prompt, /Answer as said under # Write/);
   assert.doesNotMatch(prompt, /Answer with only the lines/);
@@ -47,7 +47,7 @@ const ready = fs.existsSync(compiler) && fs.existsSync(library);
 test('the word it makes reads and runs', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-word-'));
   fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
-  const file = 'ask for weight\nask for hight\nBMI is "good" if weight / hight is bigger than 25 otherwise is "bad"\nsay BMI\n\nresources\n    lib/grammar\n    lib/console\n';
+  const file = 'Ask for weight.\nAsk for hight.\nBMI is "good" if weight / hight is bigger than 25 otherwise is "bad".\nSay BMI.\n\nresources\n    lib/grammar\n    lib/console\n';
   fs.writeFileSync(path.join(app, 'a.def'), lib.withWord(file, 2, 3, lib.wordFromReply(reply)).text);
   assert.match(execFileSync(compiler, ['run', path.join(app, 'a.def')], { input: '80\n2\n' }).toString(), /good/);
 });

@@ -49,7 +49,7 @@ test('a proof says at its end whether it is proven, and a line that uses a word 
   extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
   for (let wait = 0; wait < 100 && !(marks.length && badges.size === 2); wait++) await new Promise(done => setTimeout(done, 50));
   const drawn = [...badges.values()].flat();
-  const at = (text, nth = 0) => drawn.filter(badge => lines[badge.line].trim() === text).sort((a, b) => a.line - b.line)[nth];
+  const at = (text, nth = 0) => drawn.filter(badge => lines[badge.line].trim().toLowerCase() === text + '.').sort((a, b) => a.line - b.line)[nth];
   assert.equal(at('the result is at most 100').label, 'proven');
   assert.equal(at('the result is at least 0', 3).label, 'not proven');
   assert.match(at('the result is at least 0', 3).why, /^it can give A - B/);

@@ -192,7 +192,7 @@ async function lookup(document, position) {
   const wordRange = range(word.start, word.start + word.text.length);
   // a statement in use (`shared port is 8000`), or an entry's own name:
   // point at the `statement shared NAME` that declares it
-  const atStart = !text.slice(0, word.start).trim();
+  const atStart = !text.slice(lib.writtenAt(text, column).from, word.start).trim();
   const declaration = /^(language|statement)\s+\w+$/.test(text);
   if (document.languageId === 'def-phrase' && (atStart || declaration)) {
     const entries = lib.findEntry(word.text, document.uri.fsPath, visible);
@@ -620,9 +620,10 @@ function activate(context) {
         if (current.bodyLines.has(n) || current.definitionLines.has(n) ||
             current.resources.own.has(n) || /^\s*def\s/.test(line) || /^\s+on\s+\w+\s+in\s+c\s*$/.test(line)) continue;
         const titled = help.titledAt(current, n, visible);
-        if (titled) { // a flag: its own words, and what fills them; the grammar has the titles
-          const { solid = [], dotted = [] } = titled.flag || {};
-          for (const [start, end, type] of [...solid.map(s => [...s, 3]), ...dotted.map(s => [...s, 1])].sort((a, b) => a[0] - b[0])) tokens.push(n, start, end - start, type, 0);
+        if (titled) { // a flag: its own words, and what fills them; or a title
+          if (titled.title) tokens.push(n, titled.start, titled.end - titled.start, 3, 0);
+          const flags = titled.flags || [];
+          for (const [start, end, type] of [...flags.flatMap(flag => flag.solid.map(s => [...s, 3])), ...flags.flatMap(flag => flag.dotted.map(s => [...s, 1]))].sort((a, b) => a[0] - b[0])) tokens.push(n, start, end - start, type, 0);
           continue;
         }
         const phrases = lib.phrasesIn(line, visible);
@@ -733,12 +734,12 @@ function activate(context) {
   // One phrase as a completion snippet that brings the resources it needs (EXTRA_USES, for the
   // rest of the line, besides the phrase's own). The range is the phrase's place in the line.
   function phraseItem(document, position, text, hit, all, partial, extraUses, order) {
-    const indent = /^\s*/.exec(text)[0].length;
+    const { from, to } = lib.writtenAt(text, position.character), said = text.slice(from, to).replace(/\s*[.?:;]$/, '');
     const def = lib.phraseDefinition(hit, all);
     const snippet = lib.findSnippet(hit.phrase, def);
-    const place = partial ? lib.phrasePlacement(text, position.character, hit.phrase, def) : null;
-    const start = place ? place.start : indent;
-    const end = place ? place.end : text.length;
+    const place = partial ? lib.phrasePlacement(said, position.character - from, hit.phrase, def) : null;
+    const start = place ? from + place.start : from;
+    const end = place ? from + place.end : from + said.length;
     const item = new vscode.CompletionItem(snippet.label, vscode.CompletionItemKind.Function);
     item.insertText = new vscode.SnippetString(snippet.insert);
     item.filterText = text.slice(start, position.character); // the finder matched it: let it stay listed
@@ -773,6 +774,7 @@ function activate(context) {
   // Phrases picked by meaning as completions only when the rewritten line reads: any resources the
   // whole line needs besides the phrase's own are found by the compiler and added with it.
   async function meaningPhraseItems(document, position, text, hits, all, token) {
+    const { from, to } = lib.writtenAt(text, position.character);
     const file = document.uri.fsPath;
     const compiler = compilerOf(file);
     const indent = /^\s*/.exec(text)[0];
@@ -780,10 +782,10 @@ function activate(context) {
     for (const hit of hits) {
       if (token && token.isCancellationRequested) return [];
       const def = lib.phraseDefinition(hit, all);
-      const line = lib.lineWithPhrase(text, hit.phrase, def);
+      const line = lib.lineWithPhrase(text.slice(from, to), hit.phrase, def);
       let extraUses = [];
       if (compiler) {
-        const read = await withNeededUses(compiler, document, position.line, position.line + 1, [line.slice(indent.length)], indent, hit.use ? [hit.use] : [], token);
+        const read = await withNeededUses(compiler, document, position.line, position.line + 1, lib.inLine(text, from, to, [line]), indent, hit.use ? [hit.use] : [], token);
         if (!read || read.error) continue; // it does not read in this file: not a fit
         extraUses = read.uses.filter(use => use !== hit.use);
       }
@@ -803,8 +805,8 @@ function activate(context) {
       if (language) return embeddedCompletions(document, position, language, completion.triggerCharacter);
       const invoked = completion && completion.triggerKind === vscode.CompletionTriggerKind.Invoke;
       let found = lib.completionsAt(current, position.line, position.character, all);
-      const text = document.lineAt(position.line).text;
-      const typed = text.slice(0, position.character).trim();
+      const text = document.lineAt(position.line).text, place = lib.writtenAt(text, position.character);
+      const typed = text.slice(place.from, position.character).trim(); // of the sentence being written
       const header = /^(\/\/|def\b|machine\b|statement\b|language\b|mistake\b)/;
       // Ctrl+Space on a line of code: the find index ranks the phrases that fit what was typed,
       // instead of listing the whole library. An empty line has nothing to rank yet.
@@ -822,7 +824,7 @@ function activate(context) {
         else {
           const indent = /^\s*/.exec(text)[0];
           const read = await withNeededUses(compiler, document, position.line, position.line + 1,
-            foundLines.map(f => f.text), indent, foundLines.flatMap(f => f.uses || []), token);
+            lib.inLine(text, place.from, place.to, foundLines.map(f => f.text)), indent, foundLines.flatMap(f => f.uses || []), token);
           if (read && !read.error) foundLine = foundLines.map(f => ({ ...f, uses: read.uses }));
         }
       }
@@ -860,8 +862,8 @@ function activate(context) {
         const items = [...defineCompletions(document, position), ...wordCompletions(document, position), ...(await describeCompletions(document, position, token) || []), ...(await planCompletions(document, position, token) || [])];
         if (items.length) return items;
       }
-      const text = document.lineAt(position.line).text;
-      const typed = text.slice(0, position.character).trim();
+      const text = document.lineAt(position.line).text, place = lib.writtenAt(text, position.character);
+      const typed = text.slice(place.from, position.character).trim(); // of the sentence being written
       // two words at least, and not a comment, a header, a resource or a body in another language
       if (typed.split(/\s+/).length < 2 || /^(\/\/|def\b|machine\b|statement\b|language\b|mistake\b)/.test(typed)) return [];
       const all = await indexes(document);
@@ -880,7 +882,7 @@ function activate(context) {
       let foundReads = false;
       if (found.length) {
         const read = await withNeededUses(compiler, document, position.line, position.line + 1,
-          found.map(f => f.text), indent, found.flatMap(f => f.uses || []), token);
+          lib.inLine(text, place.from, place.to, found.map(f => f.text)), indent, found.flatMap(f => f.uses || []), token);
         if (read && !read.error) {
           foundReads = true;
           lines = found.map(f => ({ ...f, uses: [...new Set([...(f.uses || []), ...read.uses])] }));
@@ -894,18 +896,18 @@ function activate(context) {
         for (const hit of hits) {
           const def = lib.phraseDefinition(hit, all);
           const line = lib.lineWithPhrase(typed, hit.phrase, def);
-          const read = await withNeededUses(compiler, document, position.line, position.line + 1, [line], indent, hit.use ? [hit.use] : [], token);
+          const read = await withNeededUses(compiler, document, position.line, position.line + 1, lib.inLine(text, place.from, place.to, [line]), indent, hit.use ? [hit.use] : [], token);
           if (!read || read.error) continue;
           picked.push({ text: line, uses: read.uses });
         }
         lines = picked; // only phrases that read replace the finder's line
       }
-      const start = indent.length;
+      const start = place.from;
       return lib.lineCompletions(lines, typed).map((suggestion, n) => {
         const item = new vscode.CompletionItem(suggestion.label, vscode.CompletionItemKind.Snippet);
         item.insertText = suggestion.lines.map((l, i) => (i ? indent : '') + l).join('\n');
         item.filterText = text.slice(start, position.character); // the finder matched it: let it stay listed
-        item.range = new vscode.Range(position.line, start, position.line, text.length);
+        item.range = new vscode.Range(position.line, start, position.line, place.to);
         item.sortText = '\u0000' + String(n).padStart(3, '0');
         item.preselect = n === 0;
         const adds = suggestion.uses.filter(use => !lib.resourceNames(textOf(document)).includes(use));
@@ -969,7 +971,8 @@ function watchProblems(context) {
     const here = !problem.file || lib.asOpened(pathNode.resolve(pathNode.dirname(file), problem.file)) === lib.asOpened(file);
     const line = here && problem.line >= 0 ? Math.min(problem.line, document.lineCount - 1) : 0;
     const message = here ? problem.message : `${problem.file}, line ${problem.line + 1}: ${problem.message}`;
-    const range = new vscode.Range(line, 0, line, document.lineAt(line).text.length);
+    const text = document.lineAt(line).text, indent = text.length - text.trimStart().length;
+    const range = here && problem.to && indent + problem.to <= text.length ? new vscode.Range(line, indent + problem.from, line, indent + problem.to) : new vscode.Range(line, 0, line, text.length);
     const error = new vscode.Diagnostic(range, message, vscode.DiagnosticSeverity.Error);
     error.source = 'def-phrase';
     diagnostics.set(document.uri, [error]);
@@ -1747,7 +1750,7 @@ async function makeWord(args) {
   const name = models[0].name || 'Copilot';
   const from = args.line, to = args.line + 1;
   const written = document.lineAt(from).text, indent = /^\s*/.exec(written)[0];
-  const part = args.end > args.start ? written.slice(args.start, args.end).trim() : ''; // a part of the line: only it is written with the word
+  const part = args.end > args.start ? written.slice(args.start, args.end).trim().replace(/\s*[.?:;]$/, '') : ''; // a part of the line: only it is written with the word
   if (args.end > args.start && !part) return vscode.window.showInformationMessage('def-phrase: select the words to make a word for.');
   const what = part ? `\`${part}\`` : 'the line';
   // a part: you say first how it is written with the word, and the word's line; Copilot writes its comment and body

@@ -12,17 +12,17 @@ otherwise say fine
 ---------------------------------------------------
 ```
 
-**Write this plan** over it, or **Ctrl+Space** in it, writes the lines in its place:
+**Write this plan** over it, or **Ctrl+Space** in it, writes the sentences in its place:
 
 ```def-phrase
-ask for height
-ask for weight
-bmi is weight / height squared
-say bmi rounded to 1 place
-if bmi > 25
-    say "too heavy"
-otherwise
-    say "fine"
+Ask for height.
+Ask for weight.
+Bmi is weight / height squared.
+Say bmi rounded to 1 place.
+If bmi > 25:
+    Say "too heavy".
+otherwise:
+    Say "fine".
 ```
 
 `it` and `them` are the last thing named, and a line indented under another is a part of it. A step

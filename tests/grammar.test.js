@@ -65,7 +65,7 @@ test('the C of a machine word is under its given lines, and what is said of the 
   const [given, ...others] = grammar.repository['machine-def'].patterns;
   assert.equal(given.patterns[0].patterns[0].include, 'source.c');
   assert.ok(!JSON.stringify(others).includes('source.c'));
-  assert.deepEqual(others.slice(-2), [{ include: '#title' }, { include: '#expression' }]);
+  assert.deepEqual(others.slice(-1), [{ include: '#expression' }]);
 });
 
 test('a hook with a name is def-phrase, one without is C', () => {
@@ -75,7 +75,7 @@ test('a hook with a name is def-phrase, one without is C', () => {
     assert.ok(named.test(line), line);
     assert.ok(!c.test(line), line);
   }
-  for (const moment of ['define', 'body', 'line', 'read', 'lines', 'done', 'command'])
+  for (const moment of ['define', 'body', 'line', 'page', 'read', 'lines', 'done', 'command'])
     assert.ok(c.test('    hook ' + moment) && !named.test('    hook ' + moment), moment);
   assert.deepEqual(grammar.repository['named-hook-line'].patterns, [{ include: '#expression' }]);
   assert.ok(new RegExp(grammar.repository['words-line'].match).test('    words for NAMES in ITEMS'));

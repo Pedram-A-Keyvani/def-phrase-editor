@@ -9,6 +9,6 @@
   "onEnterRules": [
     { "beforeText": "^resources\\s*$", "action": { "indent": "indent" } },
     { "beforeText": "^\\s*def\\s.*$", "action": { "indent": "indent" } },
-    { "beforeText": "^.*\\?\\s*$", "action": { "indent": "indent" } }
+    { "beforeText": "^.*[?:]\\s*$", "action": { "indent": "indent" } }
   ]
 }

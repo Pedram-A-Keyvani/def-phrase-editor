@@ -2,8 +2,8 @@
 
 **Code like a story**, in VS Code: for programs in [def-phrase](https://github.com/Pedram-A-Keyvani/def-phrase).
 
-- **Write in plain words.** Say what a line, or a whole program, should do, and it is written as phrases.
-- **Read any line.** Hover on a phrase for what it does; Ctrl+click goes to it.
+- **Write in plain words.** Say what a sentence, or a whole program, should do, and it is written as phrases.
+- **Read any sentence.** Hover on a phrase for what it does; Ctrl+click goes to it.
 - **Run** a program with ▶, and see its errors where they are, with fixes.
 - **Colors, completion, formatting** and Find All References, for the words of any library.
 
@@ -44,11 +44,11 @@ For a newer def-phrase itself, choose **Install def-phrase…** again. The exten
 
 ## Write
 
-### A line
+### A sentence
 
-- **As you type**, the list starts with the line as the phrases say it: `say the sum of the numbers` gives
-  `say the sum of numbers`. Taking it adds the resources it needs.
-- **Ctrl+Space** ranks the phrases by what the line means: `open a file` offers `the text of file PATH`.
+- **As you type**, the list starts with the sentence as the phrases say it: `say the sum of the numbers` gives
+  `Say the sum of numbers.` Taking it adds the resources it needs.
+- **Ctrl+Space** ranks the phrases by what the sentence means: `open a file` offers `the text of file PATH`.
 - **Write a line from words…** takes a sentence or a paragraph. On a line that does not read, the quick fix **Write this line
   another way…** does the same.
 
@@ -63,7 +63,7 @@ say the bmi rounded to 1 place
 ---------------------------------------------------
 ```
 
-**Write this plan**, over it or with **Ctrl+Space**, writes the lines in its place.
+**Write this plan**, over it or with **Ctrl+Space**, writes the sentences in its place.
 
 - `it` and `them` are the last thing named. A line indented under another is a part of it.
 - A step no phrase says stays a comment, or becomes a new word for you to describe. Describe it in its body, in words, and
@@ -97,21 +97,21 @@ say the bmi rounded to 1 place
 
 ## Read
 
-- **Hover** on a phrase says what it does, how the line is grouped, and where it is defined. It also works on names, places, flags,
+- **Hover** on a phrase says what it does, how the sentence is grouped, and where it is defined. It also works on names, places, flags,
   resources, `package.txt`, and the C of a `machine` word.
 - **Ctrl+click** goes there, and **Shift+F12** finds every use.
 - **Underlines** show a phrase: solid under its own words, dotted under what fills it.
 - **A badge** at the end of a line under `Proofs:` says whether it is `proven`; hover on the line for why not.
-- **Three dots** under a line mean that it uses a phrase whose needs nothing before it shows; hover on the line for which.
+- **Three dots** under a sentence mean that it uses a phrase whose needs nothing before it shows; hover on it for which.
 - **A color** in a line has a box before it. Click the box of a hex color to change it.
 - **HTML, CSS and JavaScript** in a word's body are colored, completed and formatted as in their own files. In HTML, `{name}` leads to
   what fills it in.
-- **Format Document** tidies the layout, never what a line means.
+- **Format Document** tidies the layout, never what a sentence means.
 
 ## Run and check
 
 - **▶ Run this program** runs the app in a terminal, and offers to install the packages it misses.
-- **Errors** show on their line when a file is opened or saved, one at a time. **Ctrl+.** adds a missing resource, chapter or package.
+- **Errors** show on their sentence when a file is opened or saved, one at a time. **Ctrl+.** adds a missing resource, chapter or package.
 - **New app…**, **Add package…** and **Install packages** do what `def-phrase new`, `add` and `install` do.
 
 Errors, grouping, proofs and what a file can see need a saved file in a trusted workspace, as asking the compiler runs the hooks of the

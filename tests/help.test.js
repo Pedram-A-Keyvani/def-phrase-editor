@@ -119,11 +119,6 @@ test('a definition where it is used shows the phrase found, not its header', () 
   assert.deepStrictEqual(help.cardOf(i, 0, 'A0 + A1'), { title: 'A + B' });
 });
 
-test('a reading from a compiler that still wrote levels keeps its phrase', () => {
-  const reading = lib.parseReading('1\t0-3\t4-9\t1\tsay VALUE\n');
-  assert.strictEqual(reading.get(0).words[0].phrase, 'say VALUE');
-});
-
 test('a flag the editor does not know is read from its library, words and hover', () => {
   const own = indexText('/nowhere/shouted.def', 'The flag `NAMES is shouted`.\n============================\n\nthe places are said loudly.\n---------------------------\nstatement NAMES is shouted\n    hook define WORD\n        WORD is WORD');
   const i = lib.indexText('/nowhere/s.def', 'def greet FIRST and LAST\n        FIRST LAST is shouted\n    FIRST', lib.languageNames([own.lines.join('\n')]));

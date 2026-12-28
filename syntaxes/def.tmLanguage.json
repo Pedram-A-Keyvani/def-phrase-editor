@@ -56,9 +56,6 @@
       "include": "#def"
     },
     {
-      "include": "#title"
-    },
-    {
       "include": "#statement"
     },
     {
@@ -95,7 +92,7 @@
     },
     "on-line": {
       "name": "meta.on.def",
-      "begin": "^(\\s+)(hook)\\s+((?:define|body|line|read|lines|done|command))\\s*$",
+      "begin": "^(\\s+)(hook)\\s+((?:define|body|line|page|read|lines|done|command))\\s*$",
       "beginCaptures": {
         "2": {
           "name": "storage.type.def.def"
@@ -120,7 +117,7 @@
     },
     "named-hook-line": {
       "name": "meta.hook.named.def",
-      "begin": "^(\\s+)(hook)\\s+((?:define|body|line|read|lines|done|command))\\s+([A-Z][A-Za-z0-9_]*)\\s*$",
+      "begin": "^(\\s+)(hook)\\s+((?:define|body|line|page|read|lines|done|command))\\s+([A-Z][A-Za-z0-9_]*)\\s*$",
       "beginCaptures": {
         "2": {
           "name": "storage.type.def.def"
@@ -723,9 +720,6 @@
           }
         },
         {
-          "include": "#title"
-        },
-        {
           "include": "#expression"
         }
       ]
@@ -787,14 +781,6 @@
               "include": "#pattern"
             }
           ]
-        }
-      }
-    },
-    "title": {
-      "match": "^\\s+([A-Z][a-z]+:)\\s*$",
-      "captures": {
-        "1": {
-          "name": "storage.type.def.def"
         }
       }
     },
@@ -898,8 +884,8 @@
           "match": "\\?"
         },
         {
-          "name": "keyword.control.finish.def",
-          "match": "\\.(?=\\s*$)"
+          "name": "punctuation.terminator.def",
+          "match": "[.:;](?=\\s|$)"
         },
         {
           "name": "constant.numeric.def",

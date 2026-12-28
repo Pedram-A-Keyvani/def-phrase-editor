@@ -6,7 +6,7 @@ description: Writes a new word of def-phrase, a def with its comment, a run exam
 # A new word of def-phrase
 
 Read the language first, as the write-def-phrase skill says (`def-phrase index --models FILE`).
-There, KERNEL.md says what a comment is, MODELS.md says how a new word is written and how its lines
+There, KERNEL.md says what a comment is, MODELS.md says how a new word is written and how its sentences
 are grouped, and the list after them is every phrase its body may use. Look for a phrase with
 `def-phrase find "WORDS" FILE` before writing a word: a word is written only where none says it.
 
@@ -16,7 +16,7 @@ are grouped, and the list after them is every phrase its body may use. Look for 
 places (`distance from A to B`, not `distance A B`). Capitals are how the compiler tells a place from
 the words of the phrase: `def gap between low and high` is a word of five words and no places, and
 `def gap between LOW and HIGH` takes two values. A flag goes right under the line,
-eight spaces in, over the body, and only one the page lists (`BMI is a word`, for a word in capitals that is no place).
+eight spaces in, over the body, with a dot, and only one the page lists (`BMI is a word`, for a word in capitals that is no place).
 
 One meaning has one phrase: `the largest of NUMBERS`, and no `biggest of` or `maximum of` beside it, so a
 program says the same thing in the same words everywhere. A phrase that names a value starts with `the`
@@ -28,7 +28,7 @@ Example: an empty list
          → []
 -----------------------------------------------------------------------
 def an empty list
-    []
+    [].
 ```
 
 ## Its comment, over it
@@ -41,8 +41,9 @@ def an empty list
 
 Indented four spaces, right under its line: no `---` under the `def` or its body, which would make
 them a comment. Its places are what it was given, and each is used; lower-case names are its own.
-The value of its last line is what it gives. A word that chooses is told as rules, `VALUE when QUESTION.` one
-under another and `otherwise VALUE.` last: the full stop ends the word there. A thing of several parts is said
+Each sentence ends with a dot, and the value of the last is what it gives. A word that chooses is told as rules, its last sentence:
+`VALUE when QUESTION; VALUE when QUESTION; otherwise VALUE.`, the first that holds. To leave the word before that, `Finish with VALUE when
+QUESTION.` A thing of several parts is said
 once, `a size has width and height`, not built by hand; a list of what is said of each is `the width of
 each size in sizes`, not a loop that fills one. It may use listed phrases, other new words, questions and
 loops. A formula may be written as in mathematics, as the page says (`√((X₂ - X₁)² + (Y₂ - Y₁)²)`).
@@ -51,7 +52,7 @@ loops. A formula may be written as in mathematics, as the page says (`√((X₂ 
 
 - A value it does not work for is a need, over the body, eight spaces in: `PEOPLE is at least 1`. Or a rule gives up:
   `give up because "somebody has to pay" when PEOPLE < 1`.
-- What always holds of what it gives goes last, under `Proofs:`, a question a line: `the result is at least 0`.
+- What always holds of what it gives goes last, under `Proofs:`, a question each: `The result is at least 0.`
   `def-phrase proofs FILE` says whether it is shown. Take out one that is not, and tell the person.
 
 ## Where it goes
@@ -62,8 +63,8 @@ In the chapter of its subject, `bill/bill.def`, never in the file an app starts 
 
     def-phrase problems FILE
 
-reads every line. It does not run the example: run it yourself, with a copy of the file whose last
-line is `say` and the example, through `def-phrase run`. When it gives another value, the body or the
+reads every sentence. It does not run the example: run it yourself, with a copy of the file whose last
+sentence is `say` and the example, through `def-phrase run`. When it gives another value, the body or the
 example is wrong; work out which, and say so rather than changing the example to fit.
 
     def-phrase kinds FILE
