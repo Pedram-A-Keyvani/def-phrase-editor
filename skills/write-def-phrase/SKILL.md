@@ -18,8 +18,8 @@ The compiler is `def-phrase`. When it is not on the PATH, it is where the VS Cod
 
 FILE is the .def file. It prints three pages, in this order:
 
-- `KERNEL.md`, beside the compiler: what every language of def-phrase shares. It covers its six
-  words (`resources` and the entries), comments with `---` and `===` under them, a word's facts, and how a
+- `KERNEL.md`, beside the compiler: what every language of def-phrase shares. It covers its four
+  words (`resources`, `language`, `statement` and `mistake`), comments with `---` and `===` under them, a word's facts, and how a
   word is turned into C.
 - `MODELS.md`, of the language `def` in the library (`language/def/MODELS.md`): how a program and a
   new word are written in it, how a line is grouped, where a comment goes, and the requests it

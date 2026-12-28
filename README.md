@@ -124,6 +124,7 @@ file's libraries.
 | `def-phrase.compiler` | the compiler: its full path; empty: `def-phrase/def-phrase` beside the file (for working on the compiler), else `def-phrase` on your PATH |
 | `def-phrase.planLens` | show **Write this plan** over a plan at the end of a file, and **Write from a plan…** in a file with only its `resources` (on by default) |
 | `def-phrase.suggestLines` | while a line is typed, list it as the phrases would write it (on by default) |
+| `def-phrase.suggestByMeaning` | when no phrase fits by its words, ask GitHub Copilot which of the listed ones means it (off by default) |
 | `def-phrase.checkForUpdates` | look for a newer def-phrase on GitHub once a day (on by default) |
 | `def-phrase.formatBodies` | Format Document formats bodies in other languages too (on by default) |
 | `def-phrase: Pick colors…` | opens a panel with a color picker for every color, dark and light, and a Reset button each |
