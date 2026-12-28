@@ -47,6 +47,17 @@ once, `a size has width and height`, not built by hand; a list of what is said o
 each size in sizes`, not a loop that fills one. It may use listed phrases, other new words, questions and
 loops. A formula may be written as in mathematics, as the page says (`√((X₂ - X₁)² + (Y₂ - Y₁)²)`).
 
+## What it needs and proves
+
+- A value it does not work for is a need, over the body, eight spaces in: `PEOPLE is at least 1`. Or a rule gives up:
+  `give up because "somebody has to pay" when PEOPLE < 1`.
+- What always holds of what it gives goes last, under `Proofs:`, a question a line: `the result is at least 0`.
+  `def-phrase proofs FILE` says whether it is shown. Take out one that is not, and tell the person.
+
+## Where it goes
+
+In the chapter of its subject, `bill/bill.def`, never in the file an app starts in.
+
 ## Check it
 
     def-phrase problems FILE
