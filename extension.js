@@ -563,12 +563,10 @@ function activate(context) {
   // the words that decide what runs (`if`, `repeat`) are "control", and `is`, `and`, `not` are "joining",
   // and the words of a library's statements wherever they stand, `from` in `(1 + 2 from lib/math)` too: "statement"
   const legend = new vscode.SemanticTokensLegend(['function', 'variable', 'comment', 'statement', 'control', 'joining'], []);
-  // after each line under `Proofs:`, what the compiler knows of it: it works the whole program out, so only a file with one asks
+  // after each line under `Proofs:`, whether it is proven, and after a line that uses a word, what the word needs that nothing shows
   if (vscode.languages.registerInlayHintsProvider) context.subscriptions.push(vscode.languages.registerInlayHintsProvider(selector, { // VS Code 1.67
     onDidChangeInlayHints: recolor.event,
     async provideInlayHints(document, range) {
-      const current = (await indexes(document)).find(i => i.file === document.uri.fsPath);
-      if (!current || ![...current.titled.values()].some(t => t.title && t.part === 'promises')) return [];
       const told = await seenProofs(document);
       return [...told || []].filter(([n]) => n >= range.start.line && n <= range.end.line && n < document.lineCount).map(([n, text]) => {
         const hint = new vscode.InlayHint(new vscode.Position(n, document.lineAt(n).text.trimEnd().length), text);

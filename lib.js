@@ -98,7 +98,7 @@ function languageNames(files) {
   names.denials = [];
   // and the statements whose lines below are C (`shared c`): a fact of the kernel, `shared c` or `hook c`
   names.holdsC = new Set();
-  // and the titles over the parts of a word: `Body:` -> what its lines are, `flags`, `body` or `promises`
+  // and the titles over the parts of a word: `Body:` -> what its lines are, `flags`, `body`, `needs` or `proofs`
   names.titles = new Map();
   for (const text of texts) {
     for (const m of text.matchAll(/^language[ \t]+(\w+(?:[ \t]+\w+)*)[ \t]*$/gm)) names.add(m[1]);
@@ -781,12 +781,14 @@ function namesSetOn(line, patterns, entries) {
 }
 const entriesIn = indexes => indexes.flatMap(index => index.entries || []);
 
-// Every variable name a program gives a value to, for coloring.
-function variableNames(indexes) {
+// Every variable name a program gives a value to, for coloring; with OWN, those a line of that file can use: a name
+// that a def of another file sets is that def's own
+function variableNames(indexes, own = null) {
   const names = new Set(), patterns = namingLines(indexes), entries = entriesIn(indexes), syntax = syntaxWords(indexes);
   for (const index of indexes) {
     index.lines.forEach((line, n) => {
       if (index.bodyLines.has(n) || index.commentLines.has(n) || index.definitionLines.has(n) || index.titled.has(n)) return;
+      if (own && index !== own && /^\s/.test(line) && !(index.resources && index.resources.own.has(n))) return;
       if (index.resources && index.resources.own.has(n)) {
         const used = /^\s+(?:\S+\s+as\s+)?(\S+)\s+from\s+\S+\s*$/.exec(line);
         if (used) names.add(used[1]);
@@ -1075,20 +1077,17 @@ function parseReading(output) {
   return lines;
 }
 
-// What `def-phrase proofs FILE` says of the lines under `Proofs:` in the file: line (from 0) -> what to show after it
+// What `def-phrase proofs FILE` says of the lines of the file: line (from 0) -> what to show after it. A row
+// `line 7: share AMOUNT among PEOPLE` starts what is said of a def, one with a file before `line` a def of another file
 function parseProofs(output) {
   const told = new Map();
-  let at = null;
+  let here = false;
   for (const row of output.split('\n')) {
-    const proof = /^line (\d+): /.exec(row), use = /^ {4}(?:line (\d+): )?(proved|checked while running|not used)$/.exec(row);
-    if (use && at) (use[2] === 'proved' ? at.proved : use[2] === 'not used' ? [] : at.checked).push(use[1]);
-    else if (proof) told.set(Number(proof[1]) - 1, at = { proved: [], checked: [] });
-    else if (row.trim()) at = null; // a line of another file
+    const said = /^ {4}line (\d+): (?:`.*` is (proven|not proven: .*)|`.*?` (needs .*))$/.exec(row);
+    if (said && here) told.set(Number(said[1]) - 1, [...told.get(Number(said[1]) - 1) || [], (said[2] || said[3]).replace(/`/g, '')]);
+    else if (row && !/^ /.test(row)) here = /^line \d+: |^the program's lines$/.test(row);
   }
-  return new Map([...told].map(([n, { proved, checked }]) => {
-    const lines = checked.filter(Boolean);
-    return [n, checked.length ? 'checked while running' + (lines.length && proved.length ? ` at line${lines.length > 1 ? 's' : ''} ${lines.join(', ')}` : '') : proved.length ? 'proved' : 'not used yet'];
-  }));
+  return new Map([...told].map(([n, all]) => [n, all.join('; ')]));
 }
 
 // What `def-phrase problems FILE` says, as records or with --json: the error that stops the program, or
@@ -1878,7 +1877,7 @@ function completionsAt(index, n, column, indexes) {
         { filter: snippet.filter, detail: path.basename(other.file), sort: snippet.leading ? '1' : '2' });
     }
   }
-  for (const name of variableNames(visible)) add('variable', name, name, 'A variable of the program.', { sort: '0' });
+  for (const name of variableNames(visible, index)) add('variable', name, name, 'A variable of the program.', { sort: '0' });
   return items;
 }
 

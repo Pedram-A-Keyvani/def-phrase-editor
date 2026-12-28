@@ -101,7 +101,8 @@ say the bmi rounded to 1 place
   resources, `package.txt`, and the C of a `machine` word.
 - **Ctrl+click** goes there, and **Shift+F12** finds every use.
 - **Underlines** show a phrase: solid under its own words, dotted under what fills it.
-- **Under `Proofs:`**, each line says at its end whether the compiler proved it, or *checked while running* and where.
+- **At the end of a line** under `Proofs:` is whether it is proven, and why not; at the end of any other line, what it needs that
+  nothing before it shows.
 - **A color** in a line has a box before it. Click the box of a hex color to change it.
 - **HTML, CSS and JavaScript** in a word's body are colored, completed and formatted as in their own files. In HTML, `{name}` leads to
   what fills it in.

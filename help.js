@@ -81,7 +81,7 @@ const ANSWERS = {
   not: 'it turns such a question: true when it is false.',
   '+': "for two whole numbers it is C's `+` with a check for overflow. Where both are sure to be small (a number written in the line, or a count that only steps by one), the compiler writes C's own `+` with no check, and GCC can run a loop several bytes at a time.",
   '-': "for two whole numbers it is C's `-` with a check for overflow. Where both are sure to be small (a number written in the line, or a count that only steps by one), the compiler writes C's own `-` with no check, and GCC can run a loop several bytes at a time.",
-  ...Object.fromEntries(['*', '/', '%', '<', '<=', '>', '>='].map(sign => [sign, `for two numbers it is C's \`${sign}\`, which the compiler can work out: so it tells that a line under \`Proofs:\` holds.`])),
+  ...Object.fromEntries(['*', '/', '%', '<', '<=', '>', '>='].map(sign => [sign, `for two numbers it is C's \`${sign}\`, which the compiler can work out: also in proofs.`])),
 };
 function answersHelp(index, n, line, hit) {
   const said = line.trim().replace(/^answers\s+/, '');
@@ -89,10 +89,10 @@ function answersHelp(index, n, line, hit) {
   while (top > 0 && /^\s/.test(index.lines[top])) top--;
   const header = headerOf(lib.headerLine(index, top), index.languages.flags) || { names: [], items: [] };
   const meant = header.names.includes(said) ? valuesOf(header, said) : [said];
-  const one = word => ANSWERS[word] ? `\`answers ${word}\`: ${ANSWERS[word]}` : KINDS_ANSWERED.test(said) ? `\`answers ${said}\`: ${ANSWERS.kinds}` : / to /.test(word) ? `\`answers ${said}\`: it gives every whole number from one of these places to the other, so the compiler knows what a loop goes through.` : null;
+  const one = word => ANSWERS[word] ? `\`answers ${word}\`: ${ANSWERS[word]}` : KINDS_ANSWERED.test(said) ? `\`answers ${said}\`: ${ANSWERS.kinds}` : null;
   const told = [...new Set(meant.map(one).filter(Boolean))];
   if (hit && hit.word !== 'answers' && told.length) return { markdown: (header.names.includes(said) ? `**${said}** stands for ${meant.map(v => '`' + v + '`').join(', ')}.\n\n` : '') + told.join('\n\n') };
-  return { markdown: '**answers**: what the compiler may work out about this word itself. `answers int or float`: a question about the kind of its argument; `answers and`, `or`, `not`: it joins or turns such questions; `answers +` or another sign: for numbers it is that sign of C; `answers FIRST to LAST`: it gives every whole number from one place to the other.' + (told.length ? '\n\n' + told.join('\n\n') : '') };
+  return { markdown: '**answers**: what the compiler may work out about this word itself. `answers int or float`: a question about the kind of its argument; `answers and`, `or`, `not`: it joins or turns such questions; `answers +` or another sign: for numbers it is that sign of C.' + (told.length ? '\n\n' + told.join('\n\n') : '') };
 }
 const KINDS_ANSWERED = /^(nothing|bool|int|float|text|list|table)(\s+or\s+(nothing|bool|int|float|text|list|table))*$/;
 

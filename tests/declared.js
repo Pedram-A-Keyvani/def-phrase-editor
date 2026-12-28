@@ -19,7 +19,7 @@ const DECLARED = [
   flag('c calls it NAME', 'WORD["c name"] is "NAME"'),
   'machine[is → is not, are → are not, has → does not have, VERBs → does not VERB, VERBes → does not VERB, VERBies → does not VERBy] not QUESTION\n    answers not\n    given value, gives bool\n        return !dl_truth(QUESTION);\n',
   'statement shared c\n    hook line LINE\n        LINE["shared c"] is true\n\n',
-  ...[['Phrase:', 'flags'], ['Body:', 'body'], ['Proofs:', 'promises']].map(([name, part]) => `what is under ${name}\n---\nstatement ${name}\n    hook line LINE\n        LINE["title of"] is "${part}"\n\n`),
+  ...[['Phrase:', 'flags'], ['Body:', 'body'], ['Needs:', 'needs'], ['Proofs:', 'proofs']].map(([name, part]) => `what is under ${name}\n---\nstatement ${name}\n    hook line LINE\n        LINE["title of"] is "${part}"\n\n`),
 ].join('');
 
 // a phrase that names a value, for a test whose programs name some

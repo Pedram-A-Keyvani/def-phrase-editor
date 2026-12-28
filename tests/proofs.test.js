@@ -1,4 +1,4 @@
-// What the compiler knows of the lines under `Proofs:`, shown after each: node --test tests/proofs.test.js
+// What the compiler has proven of each line, shown after it: node --test tests/proofs.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -8,10 +8,11 @@ const Module = require('module');
 const lib = require('../lib.js');
 
 test('what `def-phrase proofs` says of each line, in a few words', () => {
-  const told = lib.parseProofs(['line 7: REST is less than 100', '    line 12: proved', '    line 14: checked while running',
-    'line 8: the result is at least 0', '    proved', 'line 9: REST is at least 0', '    line 12: checked while running', 'line 20: N is at least 0', '    not used',
-    '/l/b.def, line 7: B is at least 1', '    line 30: checked while running', ''].join('\n'));
-  assert.deepEqual([...told], [[6, 'checked while running at line 14'], [7, 'proved'], [8, 'checked while running'], [19, 'not used yet']]);
+  const told = lib.parseProofs(['line 7: share AMOUNT among PEOPLE', '    line 12: `the result is at least 0` is proven', '    line 13: `the result > 1` is not proven: it can give `0`',
+    '    line 8: `A / B` needs `not (B = 0)`, and nothing before it shows that', '    line 8: `C / B` needs `not (B = 0)`, and nothing before it shows that', '    with `A = B`',
+    '/l/b.def, line 7: half of B', '    line 9: `the result > 0` is proven', "the program's lines", '    line 20: `share 1 among n` needs `n > 0`, and nothing before it shows that', 'not proven: 4', ''].join('\n'));
+  assert.deepEqual([...told], [[11, 'proven'], [12, 'not proven: it can give 0'],
+    [7, 'needs not (B = 0), and nothing before it shows that; needs not (B = 0), and nothing before it shows that'], [19, 'needs n > 0, and nothing before it shows that']]);
 });
 
 const compiler = path.join(__dirname, '..', '..', 'def-phrase', lib.COMPILER);
@@ -40,6 +41,6 @@ test('they are shown at the end of the lines', { skip: !(fs.existsSync(compiler)
   extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
   const hints = await providers[0].provideInlayHints(document, { start: { line: 0 }, end: { line: lines.length } });
   const at = (text, nth = 0) => hints.filter(h => lines[h.position.line].trim() === text)[nth].label;
-  assert.equal(at('the result is at most 100'), 'proved');
-  assert.equal(at('the result is more than LEVEL'), 'checked while running');
+  assert.equal(at('the result is at most 100'), 'proven');
+  assert.match(at('the result is at least 0', 3), /^not proven: it can give A - B/);
 });
