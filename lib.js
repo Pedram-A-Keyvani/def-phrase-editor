@@ -363,7 +363,7 @@ function toggleComment(lines, from, to) {
   return edits;
 }
 
-// The titles of the defs in LINES, and the lines under `Phrase:` and `Proofs:`: line -> { part, title, header: the
+// The titles of the defs in LINES, and the lines under `Phrase:` (those under the others are lines like any): line -> { part, title, header: the
 // first of the def lines it is under }, and the flags of each: header -> the text under `Phrase:`, a line each.
 function titledIn(lines, comments) {
   const titled = new Map(), flags = new Map();
@@ -380,7 +380,7 @@ function titledIn(lines, comments) {
     if (header < 0) return;
     const title = TITLE.exec(line);
     if (title) part = title[1];
-    if (title || part && part !== 'Body') titled.set(n, { part: part, title: !!title, header });
+    if (title || part === 'Phrase') titled.set(n, { part: part, title: !!title, header });
     if (!title && part === 'Phrase') flags.set(header, [...(flags.get(header) || []), line.trim()]);
   });
   return { titled, flags };
@@ -1808,7 +1808,6 @@ function completionsAt(index, n, column, indexes) {
     }
     return items;
   }
-  if (under && under.part === 'Proofs' && !under.title) return items;
   if (/^\s+[A-Z]?[a-z]*$/.test(before) && DEF_LINE.test(index.lines[headerOver(index.lines, n)] || ''))
     for (const title of ['Phrase:', 'Body:', 'Proofs:']) add('statement', title, title, COMPILER_HELP[title], { sort: '6' });
   if (underResources(index.lines, n)) {
@@ -1997,7 +1996,7 @@ function render(parts, formatted) {
 const COMPILER_HELP = {
   'Phrase:': '**Phrase:** what is said of the phrase over it, a flag on each line. `Body:` goes over the lines of the body then.',
   'Body:': '**Body:** the lines of this word. The title is needed only after `Phrase:`.',
-  'Proofs:': '**Proofs:** what always holds, a line each, like `REST is less than 100`.',
+  'Proofs:': '**Proofs:** what always holds, a question of the places on each line, like `REST is less than 100`. A line that does not hold stops the program where this word was used; one that the compiler can prove costs nothing.',
   resources: 'What this file uses, a name on each line under it: the lines of this file are read with the words and entries of those files, not with what they use in turn.',
   given: 'The kinds of value this version of the word takes, one for each argument, in order. The first version whose kinds fit runs.',
   gives: 'The kind this version of the word gives back; `int or float` means it is one of those.',

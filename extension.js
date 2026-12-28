@@ -587,8 +587,8 @@ function activate(context) {
         if (current.bodyLines.has(n) || current.definitionLines.has(n) ||
             current.resources.own.has(n) || /^\s*def\s/.test(line) || /^\s+on\s+\w+\s+in\s+c\s*$/.test(line)) continue;
         const titled = help.titledAt(current, n, visible);
-        if (titled) { // a flag or a proof: its own words, and what fills them; the grammar has the titles
-          const { solid = [], dotted = [] } = titled.flag || titled.proof || {};
+        if (titled) { // a flag: its own words, and what fills them; the grammar has the titles
+          const { solid = [], dotted = [] } = titled.flag || {};
           for (const [start, end, type] of [...solid.map(s => [...s, 3]), ...dotted.map(s => [...s, 1])].sort((a, b) => a[0] - b[0])) tokens.push(n, start, end - start, type, 0);
           continue;
         }

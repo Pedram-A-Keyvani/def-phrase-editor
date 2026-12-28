@@ -80,6 +80,7 @@ const ANSWERS = {
   not: 'it turns such a question: true when it is false.',
   '+': "for two whole numbers it is C's `+` with a check for overflow. Where both are sure to be small (a number written in the line, or a count that only steps by one), the compiler writes C's own `+` with no check, and GCC can run a loop several bytes at a time.",
   '-': "for two whole numbers it is C's `-` with a check for overflow. Where both are sure to be small (a number written in the line, or a count that only steps by one), the compiler writes C's own `-` with no check, and GCC can run a loop several bytes at a time.",
+  ...Object.fromEntries(['*', '%', '<', '<=', '>', '>='].map(sign => [sign, `for two numbers it is C's \`${sign}\`, which the compiler can work out: so it tells that a line under \`Proofs:\` holds.`])),
 };
 function answersHelp(index, n, line, hit) {
   const said = line.trim().replace(/^answers\s+/, '');
@@ -87,10 +88,10 @@ function answersHelp(index, n, line, hit) {
   while (top > 0 && /^\s/.test(index.lines[top])) top--;
   const header = headerOf(lib.headerLine(index, top), index.languages.flags) || { names: [], items: [] };
   const meant = header.names.includes(said) ? valuesOf(header, said) : [said];
-  const one = word => ANSWERS[word] ? `\`answers ${word}\`: ${ANSWERS[word]}` : KINDS_ANSWERED.test(said) ? `\`answers ${said}\`: ${ANSWERS.kinds}` : null;
+  const one = word => ANSWERS[word] ? `\`answers ${word}\`: ${ANSWERS[word]}` : KINDS_ANSWERED.test(said) ? `\`answers ${said}\`: ${ANSWERS.kinds}` : / to /.test(word) ? `\`answers ${said}\`: it gives every whole number from one of these places to the other, so the compiler knows what a loop goes through.` : null;
   const told = [...new Set(meant.map(one).filter(Boolean))];
   if (hit && hit.word !== 'answers' && told.length) return { markdown: (header.names.includes(said) ? `**${said}** stands for ${meant.map(v => '`' + v + '`').join(', ')}.\n\n` : '') + told.join('\n\n') };
-  return { markdown: '**answers**: what the compiler may work out about this word itself. `answers int or float`: a question about the kind of its argument; `answers and`, `or`, `not`: it joins or turns such questions; `answers +`, `answers -`: for whole numbers it is C\'s `+` or `-`.' + (told.length ? '\n\n' + told.join('\n\n') : '') };
+  return { markdown: '**answers**: what the compiler may work out about this word itself. `answers int or float`: a question about the kind of its argument; `answers and`, `or`, `not`: it joins or turns such questions; `answers +` or another sign: for numbers it is that sign of C; `answers FIRST to LAST`: it gives every whole number from one place to the other.' + (told.length ? '\n\n' + told.join('\n\n') : '') };
 }
 const KINDS_ANSWERED = /^(nothing|bool|int|float|text|list|table)(\s+or\s+(nothing|bool|int|float|text|list|table))*$/;
 
@@ -381,7 +382,7 @@ const LINES = [
   [/^(language|flag|modifier|statement|mistake)\s+(.+?)\s*$/d, 'SD'],
 ];
 
-// A line under a title of a def: { flag, shift } the flag it is, its spans SHIFT too far right; { proof }; or { title }
+// A line under a title of a def: { header, flag } the flag it is; or { title }
 function titledAt(index, n, all) {
   const at = index.titled.get(n);
   if (!at) return null;
@@ -392,8 +393,7 @@ function titledAt(index, n, all) {
     const flag = lib.headerFlags(`def[${text}]`, all.flatMap(i => i.entries || []))[0];
     return { header: at.header, flag: flag && { ...flag, ...spans(flag) } };
   }
-  const m = /^(\S+)\s+(is less than)\s+(\S+)$/d.exec(text);
-  return { header: at.header, proof: m && { solid: [m.indices[2]].map(([a, b]) => [a + indent, b + indent]), dotted: [m.indices[1], m.indices[3]].map(([a, b]) => [a + indent, b + indent]) } };
+  return { header: at.header };
 }
 
 // The pattern that the place under the cursor is part of: { solid, dotted }, or null.
@@ -403,7 +403,7 @@ function shapeAt(index, n, column, all = [index]) {
   const on = ([start, end]) => start <= column && column < end;
   const shape = (parts, values = []) => parts.solid.some(on) || parts.dotted.some(span => !values.includes(span) && on(span)) ? parts : null;
   const titled = titledAt(index, n, all);
-  if (titled) return titled.flag || titled.proof ? shape(titled.flag || titled.proof) : null;
+  if (titled) return titled.flag ? shape(titled.flag) : null;
   // what follows `words` is a pattern inside the pattern: `for NAMES in ITEMS`, filled by NAMES and ITEMS
   const taken = /^(\s+words\s+)(.+?)\s*$/.exec(line);
   if (taken && column >= taken[1].length) {
@@ -469,9 +469,9 @@ function wordsAt(index, n, column, all, headers) {
     return { ...found, start, end, solid: dotted ? [] : [[start, end]], dotted: dotted ? [[start, end]] : [] };
   };
   if (c) return hit && !quoted && !(comment >= 0 && column >= comment) && answer(cName(index, n, hit, c, all, headers)) || { c: true };
-  const sign = /^(\s+answers\s+)([+-])\s*$/.exec(line);
-  if (sign && column >= sign[1].length && column <= sign[1].length + 1)
-    return answer({ ...answersHelp(index, n, line, { word: sign[2] }), start: sign[1].length, end: sign[1].length + 1 }, { start: sign[1].length, end: sign[1].length + 1 });
+  const sign = /^(\s+answers\s+)([-+*%]|[<>]=?)\s*$/.exec(line);
+  if (sign && column >= sign[1].length && column <= sign[1].length + sign[2].length)
+    return answer({ ...answersHelp(index, n, line, { word: sign[2] }), start: sign[1].length, end: sign[1].length + sign[2].length }, { start: sign[1].length, end: sign[1].length + sign[2].length });
   if (!hit || comment >= 0 && column >= comment) return null;
   const titled = titledAt(index, n, all);
   if (titled) {
@@ -479,7 +479,6 @@ function wordsAt(index, n, column, all, headers) {
     const header = headerOf(lib.headerLine(index, titled.header), index.languages.flags);
     if (header && header.arguments.includes(hit.word)) return answer({ markdown: `**${hit.word}**: argument of \`${header.phrase}\`.`, target: { file: index.file, line: titled.header } }, hit, true);
     if (header && header.names.includes(hit.word)) return answer({ markdown: family(header, hit.word) }, hit, true);
-    if (titled.proof) return answer({ markdown: '**is less than**: a limit of a place. It says how far a phrase reaches in a line, for a number known while compiling.' });
     return titled.flag && header ? answer(flagWordAt(header, index.lines[n], hit.start, all, [titled.flag])) : null;
   }
   const fact = /^\s/.test(line) && factAt(index, n, line, column);

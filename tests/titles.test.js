@@ -14,7 +14,7 @@ const index = lib.indexText('/l/t.def', lines.join('\n'), lib.languageNames([fla
 test('the flags under `Phrase:` hold for each phrase over the body', () => {
   assert.deepEqual(index.defs.map(d => d.pattern), ['A0 pounds A1', 'A0 pounds', 'A0 quid A1', 'A0 quid', 'twice A0']);
   assert.deepEqual([...index.titled].map(([n, t]) => [n, t.part, t.title, t.header]),
-    [[2, 'Phrase', true, 0], [3, 'Phrase', false, 0], [4, 'Body', true, 0], [8, 'Proofs', true, 0], [9, 'Proofs', false, 0]]);
+    [[2, 'Phrase', true, 0], [3, 'Phrase', false, 0], [4, 'Body', true, 0], [8, 'Proofs', true, 0]]);
 });
 test('a comment stops at a title', () => assert.deepEqual([...index.commentLines.keys()].sort(), [5, 6]));
 test('what is under a title is explained', () => {
@@ -22,8 +22,11 @@ test('what is under a title is explained', () => {
   assert.match(on(2, 'Phrase').markdown, /what is said of the phrase/);
   assert.match(on(3, 'when').markdown, /flag\): A line may leave NAME out\./);
   assert.match(on(3, 'REST').markdown, /argument of `AMOUNT pounds REST`/);
-  const cut = shape => [shape.solid, shape.dotted].map(spans => spans.map(([a, b]) => lines[9].slice(a, b)));
-  assert.deepEqual(cut(on(9, 'less')), [['is less than'], ['REST', '100']]);
+  assert.match(on(8, 'Proofs').markdown, /a question of the places/);
+});
+test('a line under `Proofs:` is a line like any: its places are explained, and its phrase as `def-phrase read` has it', () => {
+  const on = word => help.explainAt(index, 9, lines[9].indexOf(word), [index, flags]);
+  assert.match(on('REST').markdown, /argument/);
 });
 test('the flags are offered under `Phrase:`, and the titles in a body', () => {
   const at = (n, text) => {
