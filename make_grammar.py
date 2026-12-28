@@ -45,6 +45,21 @@ def body_rule(name, scope):
     }
 
 
+# A word written inside another: the same, a level in. Its body is every line further in than it.
+INSIDE = r"^(?=\1[ \t]|\s*$)"
+
+
+def inside_rule(name, scope):
+    return {
+        "name": f"meta.def.{name}.inside.def",
+        "begin": rf"^([ \t]+)({name})\s+(\S.*[^\s.?:;])\s*$",
+        "beginCaptures": {"2": {"name": "storage.type.def.def"}, "3": {"patterns": [{"include": "#pattern"}]}},
+        "while": INSIDE,
+        "contentName": f"meta.embedded.block.{name}",
+        "patterns": [{"include": scope}],
+    }
+
+
 # hook MOMENT: each part colored by itself; the deeper lines are C
 ON_RULE = {
     "name": "meta.on.def",
@@ -93,6 +108,9 @@ grammar = {
         {"include": "#language-line"},
         *[{"include": f"#{name}-def"} for name in LANGUAGES],
         {"include": "#machine-def"},
+        *[{"include": f"#{name}-inside"} for name in LANGUAGES],
+        {"include": "#machine-inside"},
+        {"include": "#def-inside"},
         {"include": "#shared-c-block"},
         {"include": "#def"},
         {"include": "#statement"},
@@ -146,6 +164,27 @@ grammar = {
                 },
                 {"include": "#expression"},  # what is said of the word, and its proofs
             ],
+        },
+        **{f"{name}-inside": inside_rule(name, scope) for name, (scope, _) in LANGUAGES.items()},
+        "machine-inside": {
+            "name": "meta.machine.inside.def",
+            "begin": r"^([ \t]+)(machine)\s+(\S.*[^\s.?:;])\s*$",
+            "beginCaptures": {"2": {"name": "storage.type.def.def"}, "3": {"patterns": [{"include": "#pattern"}]}},
+            "while": INSIDE,
+            "patterns": [
+                {
+                    "begin": r"^([ \t]+)(given)\b(.*)$",
+                    "beginCaptures": {"2": {"name": "keyword.control.def"}, "3": {"patterns": [{"include": "#kinds"}]}},
+                    "while": INSIDE,
+                    "contentName": "meta.embedded.block.c",
+                    "patterns": [{"include": "source.c"}],
+                },
+                {"include": "#expression"},
+            ],
+        },
+        "def-inside": {
+            "match": r"^([ \t]+)(def)\s+(\S.*[^\s.?:;])\s*$",
+            "captures": {"2": {"name": "storage.type.def.def"}, "3": {"patterns": [{"include": "#pattern"}]}},
         },
         # C that the words of a library share
         "shared-c-block": {
@@ -237,11 +276,11 @@ grammar = {
 # Python's re is close enough to Oniguruma to catch typos in the regexes above
 def check(node):
     if isinstance(node, dict):
-        for key in ("match", "begin", "end"):
+        for key in ("match", "begin", "end", "while"):
             if key in node:
                 # an `end` can use its rule's `begin` indent through \1: give Python's
                 # standalone compile a capture to refer to
-                re.compile(re.sub(r"\\p\{\w+\}", "x", (r"(.*)" if key == "end" else "") + node[key]))  # Python knows no \p{Sm}
+                re.compile(re.sub(r"\\p\{\w+\}", "x", (r"(.*)" if key in ("end", "while") else "") + node[key]))  # Python knows no \p{Sm}
         for value in node.values():
             check(value)
     elif isinstance(node, list):

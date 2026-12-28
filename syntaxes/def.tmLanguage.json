@@ -50,6 +50,48 @@
       "include": "#machine-def"
     },
     {
+      "include": "#html-inside"
+    },
+    {
+      "include": "#css-inside"
+    },
+    {
+      "include": "#javascript-inside"
+    },
+    {
+      "include": "#rust-inside"
+    },
+    {
+      "include": "#js-inside"
+    },
+    {
+      "include": "#sql-inside"
+    },
+    {
+      "include": "#markdown-inside"
+    },
+    {
+      "include": "#json-inside"
+    },
+    {
+      "include": "#shell-inside"
+    },
+    {
+      "include": "#bash-inside"
+    },
+    {
+      "include": "#yaml-inside"
+    },
+    {
+      "include": "#toml-inside"
+    },
+    {
+      "include": "#machine-inside"
+    },
+    {
+      "include": "#def-inside"
+    },
+    {
       "include": "#shared-c-block"
     },
     {
@@ -723,6 +765,341 @@
           "include": "#expression"
         }
       ]
+    },
+    "html-inside": {
+      "name": "meta.def.html.inside.def",
+      "begin": "^([ \\t]+)(html)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "beginCaptures": {
+        "2": {
+          "name": "storage.type.def.def"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#pattern"
+            }
+          ]
+        }
+      },
+      "while": "^(?=\\1[ \\t]|\\s*$)",
+      "contentName": "meta.embedded.block.html",
+      "patterns": [
+        {
+          "include": "text.html.basic"
+        }
+      ]
+    },
+    "css-inside": {
+      "name": "meta.def.css.inside.def",
+      "begin": "^([ \\t]+)(css)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "beginCaptures": {
+        "2": {
+          "name": "storage.type.def.def"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#pattern"
+            }
+          ]
+        }
+      },
+      "while": "^(?=\\1[ \\t]|\\s*$)",
+      "contentName": "meta.embedded.block.css",
+      "patterns": [
+        {
+          "include": "source.css"
+        }
+      ]
+    },
+    "javascript-inside": {
+      "name": "meta.def.javascript.inside.def",
+      "begin": "^([ \\t]+)(javascript)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "beginCaptures": {
+        "2": {
+          "name": "storage.type.def.def"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#pattern"
+            }
+          ]
+        }
+      },
+      "while": "^(?=\\1[ \\t]|\\s*$)",
+      "contentName": "meta.embedded.block.javascript",
+      "patterns": [
+        {
+          "include": "source.js"
+        }
+      ]
+    },
+    "rust-inside": {
+      "name": "meta.def.rust.inside.def",
+      "begin": "^([ \\t]+)(rust)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "beginCaptures": {
+        "2": {
+          "name": "storage.type.def.def"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#pattern"
+            }
+          ]
+        }
+      },
+      "while": "^(?=\\1[ \\t]|\\s*$)",
+      "contentName": "meta.embedded.block.rust",
+      "patterns": [
+        {
+          "include": "source.rust"
+        }
+      ]
+    },
+    "js-inside": {
+      "name": "meta.def.js.inside.def",
+      "begin": "^([ \\t]+)(js)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "beginCaptures": {
+        "2": {
+          "name": "storage.type.def.def"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#pattern"
+            }
+          ]
+        }
+      },
+      "while": "^(?=\\1[ \\t]|\\s*$)",
+      "contentName": "meta.embedded.block.js",
+      "patterns": [
+        {
+          "include": "source.js"
+        }
+      ]
+    },
+    "sql-inside": {
+      "name": "meta.def.sql.inside.def",
+      "begin": "^([ \\t]+)(sql)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "beginCaptures": {
+        "2": {
+          "name": "storage.type.def.def"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#pattern"
+            }
+          ]
+        }
+      },
+      "while": "^(?=\\1[ \\t]|\\s*$)",
+      "contentName": "meta.embedded.block.sql",
+      "patterns": [
+        {
+          "include": "source.sql"
+        }
+      ]
+    },
+    "markdown-inside": {
+      "name": "meta.def.markdown.inside.def",
+      "begin": "^([ \\t]+)(markdown)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "beginCaptures": {
+        "2": {
+          "name": "storage.type.def.def"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#pattern"
+            }
+          ]
+        }
+      },
+      "while": "^(?=\\1[ \\t]|\\s*$)",
+      "contentName": "meta.embedded.block.markdown",
+      "patterns": [
+        {
+          "include": "text.html.markdown"
+        }
+      ]
+    },
+    "json-inside": {
+      "name": "meta.def.json.inside.def",
+      "begin": "^([ \\t]+)(json)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "beginCaptures": {
+        "2": {
+          "name": "storage.type.def.def"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#pattern"
+            }
+          ]
+        }
+      },
+      "while": "^(?=\\1[ \\t]|\\s*$)",
+      "contentName": "meta.embedded.block.json",
+      "patterns": [
+        {
+          "include": "source.json"
+        }
+      ]
+    },
+    "shell-inside": {
+      "name": "meta.def.shell.inside.def",
+      "begin": "^([ \\t]+)(shell)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "beginCaptures": {
+        "2": {
+          "name": "storage.type.def.def"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#pattern"
+            }
+          ]
+        }
+      },
+      "while": "^(?=\\1[ \\t]|\\s*$)",
+      "contentName": "meta.embedded.block.shell",
+      "patterns": [
+        {
+          "include": "source.shell"
+        }
+      ]
+    },
+    "bash-inside": {
+      "name": "meta.def.bash.inside.def",
+      "begin": "^([ \\t]+)(bash)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "beginCaptures": {
+        "2": {
+          "name": "storage.type.def.def"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#pattern"
+            }
+          ]
+        }
+      },
+      "while": "^(?=\\1[ \\t]|\\s*$)",
+      "contentName": "meta.embedded.block.bash",
+      "patterns": [
+        {
+          "include": "source.shell"
+        }
+      ]
+    },
+    "yaml-inside": {
+      "name": "meta.def.yaml.inside.def",
+      "begin": "^([ \\t]+)(yaml)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "beginCaptures": {
+        "2": {
+          "name": "storage.type.def.def"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#pattern"
+            }
+          ]
+        }
+      },
+      "while": "^(?=\\1[ \\t]|\\s*$)",
+      "contentName": "meta.embedded.block.yaml",
+      "patterns": [
+        {
+          "include": "source.yaml"
+        }
+      ]
+    },
+    "toml-inside": {
+      "name": "meta.def.toml.inside.def",
+      "begin": "^([ \\t]+)(toml)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "beginCaptures": {
+        "2": {
+          "name": "storage.type.def.def"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#pattern"
+            }
+          ]
+        }
+      },
+      "while": "^(?=\\1[ \\t]|\\s*$)",
+      "contentName": "meta.embedded.block.toml",
+      "patterns": [
+        {
+          "include": "source.toml"
+        }
+      ]
+    },
+    "machine-inside": {
+      "name": "meta.machine.inside.def",
+      "begin": "^([ \\t]+)(machine)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "beginCaptures": {
+        "2": {
+          "name": "storage.type.def.def"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#pattern"
+            }
+          ]
+        }
+      },
+      "while": "^(?=\\1[ \\t]|\\s*$)",
+      "patterns": [
+        {
+          "begin": "^([ \\t]+)(given)\\b(.*)$",
+          "beginCaptures": {
+            "2": {
+              "name": "keyword.control.def"
+            },
+            "3": {
+              "patterns": [
+                {
+                  "include": "#kinds"
+                }
+              ]
+            }
+          },
+          "while": "^(?=\\1[ \\t]|\\s*$)",
+          "contentName": "meta.embedded.block.c",
+          "patterns": [
+            {
+              "include": "source.c"
+            }
+          ]
+        },
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "def-inside": {
+      "match": "^([ \\t]+)(def)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "captures": {
+        "2": {
+          "name": "storage.type.def.def"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#pattern"
+            }
+          ]
+        }
+      }
     },
     "shared-c-block": {
       "name": "meta.shared-c.def",

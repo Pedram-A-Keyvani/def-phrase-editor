@@ -412,7 +412,65 @@ const saysFlag = (text, flags) => saidOn(text).every(said => flags.some(flag => 
 // LINE of a word with FLAGS in brackets, which the reader of a line takes in one: `def[ITEM is changed] double ITEM`
 const withFlags = (line, flags, languages) => (flags ? line.replace(wordStart(languages), start => `${start}[${flags.join(', ')}]`) : line);
 
+// The words written in the body of a word of LINES, one that is told in sentences: [{ from: its first line, end: the line
+// after its last, indent, around: the first line of that word, last: the line after its last }]. What starts one is written
+// as at the margin, where a sentence of the body would be, with no sign at its end.
+function wordsInside(lines, comments, languages) {
+  const found = [], words = wordStart(languages), depth = line => line.length - line.trimStart().length;
+  const starts = n => n < lines.length && !comments.has(n) && words.test(lines[n].trimStart()) && !/[.?:;]\s*$/.test(lines[n]);
+  for (let n = 0; n < lines.length; n++) {
+    if (comments.has(n) || !words.test(lines[n]) || parseDefinitionLine(lines[n], languages)?.language !== 'def') continue;
+    const around = n;
+    while (n + 1 < lines.length && /^(?:\s|$)/.test(lines[n + 1])) n++;
+    const under = [];
+    for (let k = around + 1; k <= n; k++) if (lines[k].trim() && !comments.has(k)) under.push(k);
+    const level = Math.min(...under.map(k => depth(lines[k])));
+    for (let i = 0; i < under.length;) {
+      let k = under[i], bodied = i;
+      while (depth(lines[k]) === level && starts(k) && under[bodied + 1] !== undefined && depth(lines[under[bodied + 1]]) === level) k = under[++bodied];
+      const next = under[bodied + 1];
+      if (depth(lines[k]) !== level || !starts(k) || next === undefined || depth(lines[next]) <= level) { i++; continue; }
+      let last = bodied + 1;
+      while (last + 1 < under.length && depth(lines[under[last + 1]]) > level) last++;
+      found.push({ from: under[i], end: under[last] + 1, indent: level, around, last: n + 1 });
+      i = last + 1;
+    }
+  }
+  return found;
+}
+// INDEXES as line N of FILE sees them: a word written inside another is seen in that one alone
+const seenAt = (file, n, indexes) => (indexes.some(index => index.inside?.length) ? indexes.map(index => insideOf(index, index.file === file ? n : -1)) : indexes);
+const narrowed = new WeakMap(); // index -> the words a line of it is in -> the index with what it sees
+function insideOf(index, n) {
+  if (!index.inside?.length) return index;
+  if (!narrowed.has(index)) narrowed.set(index, new Map());
+  const known = narrowed.get(index), key = index.inside.filter(word => word.around <= n && n < word.last).map(word => word.from).join();
+  if (!known.has(key)) known.set(key, { ...index, inside: [], defs: index.defs.filter(def => !def.within || def.within.around <= n && n < def.within.last) });
+  return known.get(key);
+}
+
 function indexText(file, text, languages = languageNames([text])) {
+  const lines = text.split(/\r?\n/), inside = wordsInside(lines, commentsOf(lines), languages);
+  if (!inside.length) return indexLines(file, text, languages);
+  // each word inside another is read as one at the margin is, and the word around it without them
+  const rest = [...lines];
+  for (const { from, end } of inside) rest.fill('', from, end);
+  const index = indexLines(file, rest.join('\n'), languages);
+  index.inside = [...inside];
+  for (const word of inside) {
+    const alone = lines.map((line, n) => (n >= word.from && n < word.end ? line.slice(Math.min(word.indent, line.length - line.trimStart().length)) : ''));
+    const read = indexText(file, alone.join('\n'), languages);
+    index.defs.push(...read.defs.map(def => ({ within: word, ...def })));
+    for (const deeper of read.inside || []) deeper.last = Math.min(deeper.last, word.end), index.inside.push(deeper);
+    for (const kept of ['bodyLines', 'definitionLines']) for (const n of read[kept]) index[kept].add(n);
+    for (const kept of ['htmlLines', 'titled', 'flagged']) for (const [n, value] of read[kept]) index[kept].set(n, value);
+    index.sequence.push(...read.sequence);
+  }
+  index.lines = lines, index.commentLines = commentsOf(lines);
+  for (const n of index.bodyLines) index.commentLines.has(n) && index.bodyLines.delete(n);
+  return index;
+}
+function indexLines(file, text, languages) {
   const defs = [];
   const entries = [];
   const said = saidOtherwise(file);
@@ -526,7 +584,7 @@ function* matches(text, def) {
 // ---- sentences: a line of def-phrase has one or more, and one may go on in the next line
 
 // a line that is no sentence, whatever signs it has: the first line of a word or of an entry
-const NO_SENTENCE = /^(?:(?:[a-z]\w*\s+)*?(?:def|machine)[\s[]|(?:language|statement|mistake|resources)\b)/;
+const NO_SENTENCE = /^(?:(?:[a-z]\w*\s+)*?(?:def|machine)[\s[]|\s+(?:def|machine)\s(?!.*[.?:;]\s*$)|(?:language|statement|mistake|resources)\b)/;
 // The sentences of LINE, or their parts there: [{ from, text, end }], each with its sign (`.` `?` `:` `;`) and its
 // first letter as a word's, at column FROM; END is where its words end in TEXT. A sign ends one before a space or the
 // line's end, outside texts and brackets.
@@ -1027,7 +1085,8 @@ function referencesForPhrase(def, indexes) {
     index.lines.forEach((line, n) => {
       if (!isDefPhraseLine(index, n)) return;
       const key = index.file + ':' + n;
-      if (!phraseCache.has(key)) phraseCache.set(key, allPhrases(line, indexes));
+      if (def.within && (index.file !== def.file || n < def.within.around || n >= def.within.last)) return;
+      if (!phraseCache.has(key)) phraseCache.set(key, allPhrases(line, seenAt(index.file, n, indexes)));
       const phrases = phraseCache.get(key);
       for (const { from, text, end: last } of sentencesIn(line)) for (const m of matches(maskStrings(text), def)) {
         if (!m[0]) break;
@@ -1069,7 +1128,7 @@ function referencesForVariable(name, currentFile, indexes) {
     index.lines.forEach((line, n) => {
       if (!isDefPhraseLine(index, n)) return;
       const key = index.file + ':' + n;
-      if (!phraseCache.has(key)) phraseCache.set(key, phrasesIn(line, indexes).map(([start, end]) => [start, end]));
+      if (!phraseCache.has(key)) phraseCache.set(key, phrasesIn(line, seenAt(index.file, n, indexes)).map(([start, end]) => [start, end]));
       const phrases = phraseCache.get(key);
       for (const m of maskStrings(plainLine(line)).matchAll(wordPattern(name))) {
         const start = m.index;
@@ -1292,7 +1351,7 @@ function keepSeen(all, visible, seen) {
   for (const index of all) {
     const lines = seen.get(realFile(index.file));
     if (!lines && !visible.includes(index)) continue;
-    out.push({ ...index, defs: index.defs.filter(def => lines && lines.has(def.line)) });
+    out.push({ ...index, defs: index.defs.filter(def => def.within ? visible.includes(index) : lines && lines.has(def.line)) }); // the compiler lists none that is inside another
   }
   return out;
 }
@@ -1691,6 +1750,7 @@ function findLinks(line, fromFile) {
 
 // A def line is one the reader made into a definition: `def X`, but also
 // `machine X`, `html X`, and the other ways a language is written.
+const marginOf = line => line.length - line.trimStart().length;
 function isDefLine(index, n) {
   return n >= 0 && n < index.lines.length &&
     (/^def\s/.test(index.lines[n]) || index.defs.some(d => d.line === n));
@@ -1701,7 +1761,7 @@ function isDefLine(index, n) {
 function descriptionOf(index, line) {
   const lines = index.lines;
   let start = line;
-  while (start > 0 && isDefLine(index, line) && isDefLine(index, start - 1)) start--;
+  while (start > 0 && isDefLine(index, line) && isDefLine(index, start - 1) && marginOf(lines[start - 1]) === marginOf(lines[line])) start--;
   return commentOver(lines, index.commentLines, start).join('\n').trim();
 }
 
@@ -1743,31 +1803,31 @@ function splitDescription(description) {
 // (every way to write it), and what is said of it under them. The body is a Ctrl+click away.
 function headerOf(index, line) {
   const lines = index.lines;
-  const isDef = n => isDefLine(index, n);
+  const margin = marginOf(lines[line]), isDef = n => isDefLine(index, n) && marginOf(lines[n]) === margin; // one inside it is another word
   if (!isDef(line)) return lines[line];
   let start = line;
   while (isDef(start - 1)) start--;
   let end = line;
   while (isDef(end + 1)) end++;
   while (['flags', 'needs'].includes(index.titled.get(end + 1)?.part)) end++;
-  return lines.slice(start, end + 1).join('\n');
+  return lines.slice(start, end + 1).map(l => l.slice(margin)).join('\n');
 }
 
 // The source of the definition on `line`: its group of def lines and its body
 //. Long bodies are cut after `limit` lines.
 function sourceOf(index, line, limit = 15) {
   const lines = index.lines;
-  const isDef = n => isDefLine(index, n);
+  const margin = marginOf(lines[line]), isDef = n => isDefLine(index, n) && marginOf(lines[n]) === margin; // one inside it is another word
   if (!isDef(line)) return lines[line];
   let start = line;
   while (isDef(start - 1)) start--;
   let end = line;
   while (isDef(end + 1)) end++;
   const body = [];
-  for (let n = end + 1; n < lines.length && (!lines[n].trim() || /^\s/.test(lines[n])); n++) body.push(lines[n]);
+  for (let n = end + 1; n < lines.length && (!lines[n].trim() || marginOf(lines[n]) > margin); n++) body.push(lines[n]);
   while (body.length && !body[body.length - 1].trim()) body.pop();
   const cut = body.length > limit;
-  return [...lines.slice(start, end + 1), ...body.slice(0, limit), ...(cut ? ['    ...'] : [])].join('\n');
+  return [...[...lines.slice(start, end + 1), ...body.slice(0, limit)].map(l => l.slice(margin)), ...(cut ? ['    ...'] : [])].join('\n');
 }
 
 // The word under the cursor: { text, start } or null.
@@ -1900,8 +1960,9 @@ function importNames(file) {
 // The def or entry field whose body holds `line`, or null.
 function bodyOwner(index, line) {
   if (index.entryBodies && index.entryBodies.has(line)) return index.entryBodies.get(line);
+  const inside = (index.inside || []).filter(word => word.from <= line && line < word.end).at(-1); // the innermost
   let n = line;
-  while (n > 0 && (/^\s/.test(index.lines[n]) || !index.lines[n].trim())) n--;
+  while (n > (inside ? inside.from : 0) && (inside ? !index.definitionLines.has(n) : /^\s/.test(index.lines[n]) || !index.lines[n].trim())) n--;
   if (n === line) return null;
   return index.defs.find(d => d.line === n) || null;
 }
@@ -1963,7 +2024,7 @@ function completionsAt(index, n, column, indexes) {
     return items;
   }
 
-  const visible = visibleIndexes(index.file, indexes);
+  const visible = seenAt(index.file, n, visibleIndexes(index.file, indexes));
   const text = plainLine(before).slice(began); // of the sentence being written
   const words = text.split(/\s+/);
   const first = !/\s/.test(text); // still on its first word
@@ -2077,6 +2138,9 @@ function entryWordAt(line, column, indexes, files) {
   if (indent === 0) {
     const entry = named(['language', 'statement'], 0);
     if (entry && column <= entry.lead.length) hit = { entry, start: 0, end: entry.lead.length };
+  } else if (!/[.?:;]\s*$/.test(line) && named(['language'], indent)) { // of a word inside another
+    const entry = named(['language'], indent);
+    if (column >= indent && column <= indent + entry.lead.length) hit = { entry, start: indent, end: indent + entry.lead.length };
   } else if (indent === 4) {
     const entry = named(['flag'], indent);
     if (entry && column >= indent && column <= indent + entry.lead.length) hit = { entry, start: indent, end: indent + entry.lead.length };
@@ -2345,7 +2409,7 @@ function colorsIn(index, indexes, order) {
     for (const m of text.matchAll(/[\p{L}][\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]*/gu)) {
       if (!COLOR_NAMES[m[0].toLowerCase()] && !entries.some(e => e.name === m[0])) continue;
       if (found.some(f => f.line === line && f.start <= m.index && m.index < f.end)) continue;
-      const argument = argumentAt(text, m.index, indexes, order);
+      const argument = argumentAt(text, m.index, seenAt(index.file, line, indexes), order);
       if (!argument || !argument.written || !/colou?r|background/i.test(argument.name)) continue;
       const color = colorNamed(m[0], argument.name, entries);
       if (color) found.push({ line, start: m.index, end: m.index + m[0].length, name: m[0], color: color.color, code: color.code,
@@ -3399,7 +3463,7 @@ module.exports = {
   KEY_HELP, keyAt, wrapsOnLine,
   indexText, findDefinitions, findEntry, findVariable, findLinks, sourceOf, headerOf, descriptionOf, splitDescription, readableToRegex,
   appFolder, startOf, filesIn, packageWordAt, bookOver, packageTarget, PACKAGE_HELP, packageWords, packageFolder, programFolder, resolveImport, resolveImports, libraryFiles, packagesFor, packageOf, visibleIndexes, wordAt, phrasesIn, defOrder, orderStarts, structureAt,
-  completionsAt, defSnippet, patternParts, importNames, allPhrases, parseDefinitionLine, ENTRY_LINE, MARKS, NO_SENTENCE, bodyLanguageAt,
+  wordsInside, seenAt, completionsAt, defSnippet, patternParts, importNames, allPhrases, parseDefinitionLine, ENTRY_LINE, MARKS, NO_SENTENCE, bodyLanguageAt,
   variableNames, variablesIn, variableAt, languageNames, findLanguage, isComment, MARKS, commentsOf, commentOver, toggleComment, htmlReferenceAt, resolveHtmlReference,
   referencesForPhrase, referencesForVariable, referencesForWord, referencesForHtml,
 };

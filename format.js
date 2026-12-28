@@ -16,13 +16,31 @@ const WIDTH = 100, LEVEL = 4;
 const STARTS = /^(?:[A-Z][a-z]|A )/; // how a sentence starts
 
 function formatText(text, languages = new Set(), library) {
-  return render(formatParts(text, languages, library), new Map());
+  const { rest, words } = wordsApart(text, languages);
+  return wordsBack(render(formatParts(rest, languages, library), new Map()), words.map(word => formatText(word, languages, library)));
 }
+
+// TEXT without the words written inside others, a sentence in the place of each: { rest, words: the text of each, as at the margin }.
+// Each is formatted as a file of its own is, and goes back where it was.
+const STAND_IN = n => `Word-inside-${n}.`;
+function wordsApart(text, languages) {
+  const lines = text.split(/\r?\n/), words = [], rest = [];
+  let next = 0;
+  for (const { from, end, indent } of lib.wordsInside(lines, lib.commentsOf(lines), languages)) {
+    rest.push(...lines.slice(next, from), lines[from].slice(0, indent) + STAND_IN(words.length));
+    words.push(lines.slice(from, end).map(line => line.slice(Math.min(indent, lead(line).length))).join('\n'));
+    next = end;
+  }
+  return { rest: [...rest, ...lines.slice(next)].join('\n'), words };
+}
+const wordsBack = (text, words) => words.reduce((whole, word, n) => whole.replace(new RegExp(`^( *)${STAND_IN(n).replace('.', '\\.')}$`, 'm'),
+  (line, by) => word.trimEnd().split('\n').map(l => (l ? by + l : l)).join('\n')), text);
 
 // The same, with each body in another language given to formatBody(language, text, indent),
 // which returns its formatted text (from column 0), or null to keep it as it is.
 async function formatTextWith(text, languages, library, formatBody) {
-  const parts = formatParts(text, languages, library);
+  const { rest, words } = wordsApart(text, languages);
+  const parts = formatParts(rest, languages, library);
   const formatted = new Map();
   for (const [i, part] of parts.entries()) {
     if (!part.body) continue;
@@ -31,7 +49,7 @@ async function formatTextWith(text, languages, library, formatBody) {
       if (typeof done === 'string' && done.trim()) formatted.set(i, done);
     } catch {} // a formatter that fails leaves its body as it was
   }
-  return render(parts, formatted);
+  return wordsBack(render(parts, formatted), await Promise.all(words.map(word => formatTextWith(word, languages, library, formatBody))));
 }
 
 // ---- a sentence

@@ -153,7 +153,7 @@ async function lookup(document, position) {
 
   const range = (start, end) => new vscode.Range(position.line, start, position.line, end);
   // only the defs this file sees, as the compiler says
-  const visible = await visibleTo(document, all);
+  const visible = lib.seenAt(document.uri.fsPath, position.line, await visibleTo(document, all));
   // a word a library declares with `language` or `statement`: its declaration
   const entryWord = document.languageId === 'def-phrase' && lib.entryWordAt(text, position.character, visible, lib.filesNamed(textOf(document), document.uri.fsPath));
   if (entryWord) return { all, hits: [{ ...entryWord.entry }], range: range(entryWord.start, entryWord.end), solid: [range(entryWord.start, entryWord.end)], dotted: [] };
@@ -627,8 +627,9 @@ function activate(context) {
           for (const [start, end, type] of [...flags.flatMap(flag => flag.solid.map(s => [...s, 3])), ...flags.flatMap(flag => flag.dotted.map(s => [...s, 1]))].sort((a, b) => a[0] - b[0])) tokens.push(n, start, end - start, type, 0);
           continue;
         }
-        const phrases = lib.phrasesIn(line, visible);
-        const syntax = lib.syntaxOn(line, visible);
+        const seen = lib.seenAt(document.uri.fsPath, n, visible);
+        const phrases = lib.phrasesIn(line, seen);
+        const syntax = lib.syntaxOn(line, seen);
         const said = lib.statementWordsIn(line, visible.flatMap(index => index.entries || []), files).map(w => [w.start, w.end, 3]);
         const apart = ([start, end]) => !said.some(([s, e]) => start < e && s < end); // a statement's word is not a phrase's
         const items = [...said, ...phrases.filter(apart).map(p => [...p, 0]), ...syntax.filter(apart).map(([start, end, steers]) => [start, end, steers ? 4 : 5]), ...lib.variablesIn(line, names, [...phrases, ...syntax]).filter(apart).map(v => [...v, 1])];

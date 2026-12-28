@@ -57,7 +57,8 @@ loops. A formula may be written as in mathematics, as the page says (`√((X₂ 
 
 ## Where it goes
 
-In the chapter of its subject, `bill/bill.def`, never in the file an app starts in.
+In the chapter of its subject, `bill/bill.def`, never in the file an app starts in. A step or a text (`template`) that only one word
+needs may go inside that word's body, with no comment of its own: only that word says it, and it has that word's places.
 
 ## Check it
 
