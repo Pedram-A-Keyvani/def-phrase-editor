@@ -95,6 +95,7 @@ grammar = {
         {"include": "#machine-def"},
         {"include": "#shared-c-block"},
         {"include": "#def"},
+        {"include": "#title"},
         {"include": "#statement"},
         {"include": "#expression"},
     ],
@@ -166,22 +167,24 @@ grammar = {
 
         # def ... : the indented body below is def-phrase (handled by the top-level patterns)
         "def": {
-            "match": rf"^((?:{MODIFIER}\s+)*)(def)(\[[^\]]*\])?\s+(.*)$",
+            "match": rf"^((?:{MODIFIER}\s+)*)(def)\s+(.*)$",
             "captures": {
                 "1": {"name": "storage.modifier.def"},
                 "2": {"name": "storage.type.def.def"},
-                "3": {"patterns": [{"include": "#bracket-flags"}]},
-                "4": {"patterns": [{"include": "#pattern"}]},
+                "3": {"patterns": [{"include": "#pattern"}]},
             },
         },
 
-        # the flags in brackets: [ITEM is changed], [BODY is under it, QUESTION is worked out later]
+        # the flags in brackets of a word in another language: [ITEM is set]
         "bracket-flags": {
             "patterns": [
                 {"name": "punctuation.section.brackets.def", "match": r"[\[\],]"},
                 {"name": "storage.modifier.def", "match": r"[^\[\],\s]+"},
             ]
         },
+
+        # the title over a part of a def
+        "title": {"match": r"^\s+((?:Phrase|Body|Proofs):)\s*$", "captures": {"1": {"name": "storage.type.def.def"}}},
 
         "language-fields": {
             "patterns": [{

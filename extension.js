@@ -586,6 +586,12 @@ function activate(context) {
         // def lines and `resources` are colored by the grammar; other bodies by their language
         if (current.bodyLines.has(n) || current.definitionLines.has(n) ||
             current.resources.own.has(n) || /^\s*def\s/.test(line) || /^\s+on\s+\w+\s+in\s+c\s*$/.test(line)) continue;
+        const titled = help.titledAt(current, n, visible);
+        if (titled) { // a flag or a proof: its own words, and what fills them; the grammar has the titles
+          const { solid = [], dotted = [] } = titled.flag || titled.proof || {};
+          for (const [start, end, type] of [...solid.map(s => [...s, 3]), ...dotted.map(s => [...s, 1])].sort((a, b) => a[0] - b[0])) tokens.push(n, start, end - start, type, 0);
+          continue;
+        }
         const phrases = lib.phrasesIn(line, visible);
         const syntax = lib.syntaxOn(line, visible);
         const said = lib.statementWordsIn(line, visible.flatMap(index => index.entries || []), files).map(w => [w.start, w.end, 3]);

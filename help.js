@@ -7,7 +7,7 @@ const lib = require('./lib');
 
 const NAME = /[A-Za-z_][A-Za-z_0-9]*|\d+(?:\.\d+)?/g;
 const ARGUMENT = /^(A\d*|[A-Z][A-Z0-9_]+|[B-Z])$/;
-// `changes def[flags] phrase` (a modifier in front), `machine[flags] phrase`
+// `changes def phrase` (a modifier in front), `machine[flags] phrase`
 const HEADER = /^((?:[a-z]\w*\s+)*?)(def|machine)(\[(?:[^\[\]]|\[[^\]]*\])*\])?\s+(.+?)\s*$/;
 
 const HOOKS = {
@@ -18,17 +18,16 @@ const HOOKS = {
 // What a def-phrase hook can say of the word it makes (`hook define WORD`) or of a statement's line
 // (`hook line LINE`): `WORD["FACT"] is VALUE`, as def-phrase's KERNEL.md has it.
 const FACTS = {
-  'has its name': 'a place that takes the name of a variable, not a value, and the variable gets what the word gives (`give weight`): `WORD["has its name"] is "NAME"`, as `[NAME is set]` says.',
-  'is its name': 'places whose value is the name written there, as a text (`x of point` gives ITEM the text "x"): `add "NAMES" to WORD["is its name"]`, as `[ITEM is taken as written]` says.',
-  indented: 'places that take the lines indented under the line, which the word\'s C puts where they run: `add "NAMES" to WORD["indented"]`, as `[BODY is under it]` says.',
+  'has its name': 'a place that takes the name of a variable, not a value, and the variable gets what the word gives (`give weight`): `WORD["has its name"] is "NAME"`, as `NAME is set` says.',
+  'is its name': 'places whose value is the name written there, as a text (`x of point` gives ITEM the text "x"): `add "NAMES" to WORD["is its name"]`, as `ITEM is taken as written` says.',
+  indented: 'places that take the lines indented under the line, which the word\'s C puts where they run: `add "NAMES" to WORD["indented"]`, as `BODY is under it` says.',
   later: 'places worked out where the word\'s C uses them, not before it runs: a question (`given bool`), a step (`given nothing`), a value it gives with `GIVE(PLACE)`, or a line it runs with `TRY(PLACE)`, which is true when nothing went wrong.',
   decides: 'the question that picks the first later place (true) or the second (false). When its answer is known while compiling, only that place is written.',
   ends: 'true: the word\'s C may end the word it is in with `END(PLACE)`, which then gives that place\'s value.',
   reads: 'who reads the lines below the header: a language with `hook read`, like `def`; `c` (`given` lines, each with its C, which the kernel reads); or `nothing`.',
   literal: 'words that are part of the phrase as written, not places (a word in capitals is otherwise a place): `add "NAMES" to WORD["literal"]`.',
-  'less than': 'def-phrase\'s: a limit of a place, which says how a line is read when its number is known while compiling: `WORD["less than"] is "REST 100"`, as `[REST is less than 100]` says.',
-  'left out': 'a place a line may leave out, and what it is then: `WORD["left out"] is "REST is 0"`, as `[REST is 0 when left out]` says.',
-  'one for each': 'the line once for each item, with NAMES written as that item: `"NAMES in [a b, c d]"`, as `[for each ...]` says.',
+  'left out': 'a place a line may leave out, and what it is then: `WORD["left out"] is "REST is 0"`, as `REST is 0 when left out` says.',
+  'one for each': 'the line once for each item, with NAMES written as that item: `"NAMES in [a b, c d]"`, as `for each ...` says.',
   'shared c': 'true: the lines below the statement are C that every word of the library shares.',
   'hook c': 'true: the lines below the statement are C that the hooks of this file share.',
   'runs first': 'a name: the lines below the statement start what runs while compiling, in each file that uses this one as its kernel. The name stands for what that file calls the kernel.',
@@ -86,7 +85,7 @@ function answersHelp(index, n, line, hit) {
   const said = line.trim().replace(/^answers\s+/, '');
   let top = n;
   while (top > 0 && /^\s/.test(index.lines[top])) top--;
-  const header = headerOf(index.lines[top], index.languages.flags) || { names: [], items: [] };
+  const header = headerOf(lib.headerLine(index, top), index.languages.flags) || { names: [], items: [] };
   const meant = header.names.includes(said) ? valuesOf(header, said) : [said];
   const one = word => ANSWERS[word] ? `\`answers ${word}\`: ${ANSWERS[word]}` : KINDS_ANSWERED.test(said) ? `\`answers ${said}\`: ${ANSWERS.kinds}` : null;
   const told = [...new Set(meant.map(one).filter(Boolean))];
@@ -98,7 +97,7 @@ const KINDS_ANSWERED = /^(nothing|bool|int|float|text|list|table)(\s+or\s+(nothi
 // The name of a def-phrase hook: the word it makes, or the statement's line.
 const hookName = (moment, name) => moment === 'line'
   ? `**${name}**: the line of this statement. \`${name}["shared c"] is true\` or \`${name}["hook c"] is true\` says what the compiler does with it, and \`${name}["runs first"] is "SELF"\` or \`${name}["runs last"] is "SELF"\` that the lines under it start or end what runs while compiling; any other fact is for the language that reads the line.`
-  : `**${name}**: the word being made. \`${name}["FACT"] is VALUE\` sets one of its facts: ${Object.keys(FACTS).filter(f => !['shared c', 'hook c', 'runs first', 'runs last', 'prefer', 'prefer below', 'prefer within', 'part', 'less than'].includes(f)).map(f => '`' + f + '`').join(', ')}.`;
+  : `**${name}**: the word being made. \`${name}["FACT"] is VALUE\` sets one of its facts: ${Object.keys(FACTS).filter(f => !['shared c', 'hook c', 'runs first', 'runs last', 'prefer', 'prefer below', 'prefer within', 'part'].includes(f)).map(f => '`' + f + '`').join(', ')}.`;
 
 // A fact a def-phrase hook sets: `WORD["reads"] is "def"`, `add "NAMES" to WORD["literal"]`; null elsewhere.
 function factAt(index, n, line, column) {
@@ -142,7 +141,7 @@ const family = (header, name) => `**${name}** stands for ${valuesOf(header, name
 // How a definition is shown where it is used: the phrase as it is written there.
 // `pattern` says which one of a `for` family was found. null: not a definition of the C compiler.
 function cardOf(index, line, pattern) {
-  const header = headerOf(index.lines[line] || '', index.languages.flags);
+  const header = headerOf(lib.headerLine(index, line) || '', index.languages.flags);
   if (!header) return null;
   const own = text => text.split(/\s+/).filter(word => !/^(A\d*|[A-Z][A-Z0-9_]*)$/.test(word)).join(' ');
   const made = header.items.map(item => header.names.reduce((text, name, i) => text.replace(new RegExp('\\b' + name + '\\b', 'g'), () => item[i] || name), header.phrase));
@@ -284,8 +283,7 @@ function bracket(header, hit, line, column, all) {
 
 // A flag's own words in a definition's brackets (`[ITEM is set]`): what the library's `flag`
 // entry it is written as says, in the comment over it. A `for` flag also lists the words it makes.
-function flagWordAt(header, line, start, all) {
-  const flags = lib.headerFlags(line, all.flatMap(i => i.entries || []));
+function flagWordAt(header, line, start, all, flags = lib.headerFlags(line, all.flatMap(i => i.entries || []))) {
   const flag = flags.find(f => f.solid.some(([s, e]) => start >= s && start < e));
   if (!flag) return null;
   const { entry } = flag;
@@ -309,7 +307,7 @@ function cName(index, n, hit, c, all, headers) {
   const line = index.lines[n];
   const member = /(->|\.)$/.test(line.slice(0, hit.start));
   if (c.kind === 'word' && !member) {
-    const header = headerOf(index.lines[c.header], index.languages.flags);
+    const header = headerOf(lib.headerLine(index, c.header), index.languages.flags);
     if (header && header.names.includes(word)) return { markdown: family(header, word) };
     if (header && header.arguments.includes(word)) {
       const given = /^\s*given\s+(.*?)(?:,?\s*gives\b|$)/.exec(index.lines[c.given]);
@@ -383,12 +381,29 @@ const LINES = [
   [/^(language|flag|modifier|statement|mistake)\s+(.+?)\s*$/d, 'SD'],
 ];
 
+// A line under a title of a def: { flag, shift } the flag it is, its spans SHIFT too far right; { proof }; or { title }
+function titledAt(index, n, all) {
+  const at = index.titled.get(n);
+  if (!at) return null;
+  const line = index.lines[n], text = line.trim(), indent = line.length - line.trimStart().length;
+  if (at.title) return { title: text, start: indent, end: indent + text.length };
+  const spans = found => ({ solid: found.solid.map(([a, b]) => [a - 4 + indent, b - 4 + indent]), dotted: found.dotted.map(([a, b]) => [a - 4 + indent, b - 4 + indent]) });
+  if (at.part === 'Phrase') {
+    const flag = lib.headerFlags(`def[${text}]`, all.flatMap(i => i.entries || []))[0];
+    return { header: at.header, flag: flag && { ...flag, ...spans(flag) } };
+  }
+  const m = /^(\S+)\s+(is less than)\s+(\S+)$/d.exec(text);
+  return { header: at.header, proof: m && { solid: [m.indices[2]].map(([a, b]) => [a + indent, b + indent]), dotted: [m.indices[1], m.indices[3]].map(([a, b]) => [a + indent, b + indent]) } };
+}
+
 // The pattern that the place under the cursor is part of: { solid, dotted }, or null.
 function shapeAt(index, n, column, all = [index]) {
   const line = index.lines[n];
   if (line === undefined || lib.isComment(index, n) || cAt(index, n)) return null;
   const on = ([start, end]) => start <= column && column < end;
   const shape = (parts, values = []) => parts.solid.some(on) || parts.dotted.some(span => !values.includes(span) && on(span)) ? parts : null;
+  const titled = titledAt(index, n, all);
+  if (titled) return titled.flag || titled.proof ? shape(titled.flag || titled.proof) : null;
   // what follows `words` is a pattern inside the pattern: `for NAMES in ITEMS`, filled by NAMES and ITEMS
   const taken = /^(\s+words\s+)(.+?)\s*$/.exec(line);
   if (taken && column >= taken[1].length) {
@@ -458,6 +473,15 @@ function wordsAt(index, n, column, all, headers) {
   if (sign && column >= sign[1].length && column <= sign[1].length + 1)
     return answer({ ...answersHelp(index, n, line, { word: sign[2] }), start: sign[1].length, end: sign[1].length + 1 }, { start: sign[1].length, end: sign[1].length + 1 });
   if (!hit || comment >= 0 && column >= comment) return null;
+  const titled = titledAt(index, n, all);
+  if (titled) {
+    if (titled.title) return answer({ markdown: lib.COMPILER_HELP[titled.title], start: titled.start, end: titled.end });
+    const header = headerOf(lib.headerLine(index, titled.header), index.languages.flags);
+    if (header && header.arguments.includes(hit.word)) return answer({ markdown: `**${hit.word}**: argument of \`${header.phrase}\`.`, target: { file: index.file, line: titled.header } }, hit, true);
+    if (header && header.names.includes(hit.word)) return answer({ markdown: family(header, hit.word) }, hit, true);
+    if (titled.proof) return answer({ markdown: '**is less than**: a limit of a place. It says how far a phrase reaches in a line, for a number known while compiling.' });
+    return titled.flag && header ? answer(flagWordAt(header, index.lines[n], hit.start, all, [titled.flag])) : null;
+  }
   const fact = /^\s/.test(line) && factAt(index, n, line, column);
   if (fact) return answer(fact, hit);
   if (quoted) return null;
@@ -500,11 +524,11 @@ function wordsAt(index, n, column, all, headers) {
   }
   if (indent) { // an argument in the body of a word
     const top = headerAbove(index, n);
-    const owner = top >= 0 && headerOf(index.lines[top], index.languages.flags);
+    const owner = top >= 0 && headerOf(lib.headerLine(index, top), index.languages.flags);
     if (owner && owner.names.includes(word)) return answer({ markdown: family(owner, word) });
     if (owner && owner.arguments.includes(word)) return answer({ markdown: `**${word}**: argument of \`${owner.phrase}\`.`, target: { file: index.file, line: top } });
   }
   return null;
 }
 
-module.exports = { explainAt, shapeAt, cardOf, headersFor, cAt };
+module.exports = { explainAt, shapeAt, titledAt, cardOf, headersFor, cAt };

@@ -236,7 +236,7 @@ test('capital arguments and a family in brackets lead to their definition', { sk
 
 test('a literal word in capitals is part of the phrase', () => {
   const file = path.join(__dirname, 'x.def');
-  const indexes = indexFiles([[file, 'def[HTML is a word] VALUE as HTML\n    VALUE\n']]);
+  const indexes = indexFiles([[file, 'def VALUE as HTML\n    Phrase:\n    HTML is a word\n    Body:\n    VALUE\n']]);
   assert.equal(lib.findDefinitions('say x as HTML', 'say x as HTML'.indexOf('HTML'), indexes).length, 1);
   assert.equal(lib.findDefinitions('say x as banana', 6, indexes).length, 0);
 });

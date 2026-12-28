@@ -9,10 +9,17 @@ self["colors"]["white"] is "37"
 self["backgrounds"] is a new table
 self["backgrounds"]["blue"] is ";44"
 
-def[COLOR is taken as written] TEXT in COLOR
+def TEXT in COLOR
+    Phrase:
+    COLOR is taken as written
+    Body:
     TEXT
 
-def[COLOR is taken as written, BACKGROUND is taken as written] TEXT in COLOR on BACKGROUND
+def TEXT in COLOR on BACKGROUND
+    Phrase:
+    COLOR is taken as written
+    BACKGROUND is taken as written
+    Body:
     TEXT
 
 def TEXT shouted
@@ -36,7 +43,7 @@ test('a word given to an argument is found with its phrase', () => {
   const found = lib.argumentAt(index.lines[at], index.lines[at].indexOf('green'), [index, flags], order);
   assert.strictEqual(found.name, 'COLOR');
   assert.strictEqual(found.written, true);
-  assert.strictEqual(found.hit.text, 'def[COLOR is taken as written] TEXT in COLOR');
+  assert.strictEqual(found.hit.text, 'def TEXT in COLOR');
 });
 test('the arguments of a def line', () => {
   assert.deepStrictEqual(lib.headerArguments('def[COLOR is taken as written] TEXT in COLOR on BACKGROUND', [flags]),
@@ -74,7 +81,10 @@ text is "&#123; #include #12345 #abcdefg"`);
   assert.deepStrictEqual(found, ['2|#0dbc79|#0dbc79|1.00', '3|#fff8|#ffffff|0.53']);
 });
 test('a word is a whole argument up to the next phrase, however the line is grouped', () => {
-  const t = indexText('/nowhere/c.def', `def[COLOR is taken as written] TEXT in COLOR
+  const t = indexText('/nowhere/c.def', `def TEXT in COLOR
+    Phrase:
+    COLOR is taken as written
+    Body:
     TEXT
 
 def ACTION when QUESTION
@@ -84,23 +94,30 @@ say "hi" in green when 1 > 0
 say "hi" in light green`);
   // no order: the editor cannot tell which phrase binds looser
   const at = (n, w) => lib.argumentAt(t.lines[n], t.lines[n].indexOf(w), [t, flags], new Map());
-  assert.strictEqual(at(6, 'green').name, 'COLOR');
-  assert.strictEqual(at(7, 'green'), null); // two words: `light green` is the argument
+  assert.strictEqual(at(9, 'green').name, 'COLOR');
+  assert.strictEqual(at(10, 'green'), null); // two words: `light green` is the argument
 });
 test('a bare word goes to the phrase that takes it as written', () => {
-  const t = indexText('/nowhere/d.def', `def[COLOR is taken as written, BACKGROUND is taken as written] TEXT in COLOR on BACKGROUND
+  const t = indexText('/nowhere/d.def', `def TEXT in COLOR on BACKGROUND
+    Phrase:
+    COLOR is taken as written
+    BACKGROUND is taken as written
+    Body:
     TEXT
 
 def ACTION when QUESTION
     ACTION
 
 say "hi" in red on white when 1 > 0`);
-  const at = w => lib.argumentAt(t.lines[6], t.lines[6].indexOf(w), [t, flags], new Map()).name;
+  const at = w => lib.argumentAt(t.lines[10], t.lines[10].indexOf(w), [t, flags], new Map()).name;
   assert.deepStrictEqual([at('red'), at('white')], ['COLOR', 'BACKGROUND']);
 });
 test('a word right after the phrase is its argument as written, when nothing says where it ends', () => {
   // no def for `when` here: nothing ends the argument after green
-  const t = indexText('/nowhere/e.def', `def[COLOR is taken as written] TEXT in COLOR
+  const t = indexText('/nowhere/e.def', `def TEXT in COLOR
+    Phrase:
+    COLOR is taken as written
+    Body:
     TEXT
 
 say "hi" in green when 1 > 0`);
@@ -119,10 +136,14 @@ def the background code of COLOR
 def the word for SIZE
     "31" when SIZE = "red".
 
-def[COLOR is taken as written, BACKGROUND is taken as written] TEXT in COLOR on BACKGROUND
+def TEXT in COLOR on BACKGROUND
+    Phrase:
+    COLOR is taken as written
+    BACKGROUND is taken as written
+    Body:
     TEXT
 
 say "hi" in red on blue`);
   const found = lib.colorsIn(rules, [rules, flags], lib.defOrder(['/nowhere/rules.def'], [rules])).map(c => `${c.line}|${c.name}|${c.color}|${rules.lines[c.line].slice(c.start, c.end)}`);
-  assert.deepStrictEqual(found.sort(), ['13|blue|#2472c8|blue', '13|red|#cd3131|red', '1|red|#cd3131|red', '5|blue|#2472c8|blue']);
+  assert.deepStrictEqual(found.sort(), ['17|blue|#2472c8|blue', '17|red|#cd3131|red', '1|red|#cd3131|red', '5|blue|#2472c8|blue']);
 });

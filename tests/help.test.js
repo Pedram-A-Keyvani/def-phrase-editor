@@ -97,7 +97,7 @@ test('every line that is a pattern underlines its words solid and what fills the
   assert.deepStrictEqual(shows(header, header.indexOf('A SIGN')), [[], ['A', 'SIGN', 'B']]);
   const callable = 'machine[c calls it dl_letters] number of letters in TEXT';
   assert.deepStrictEqual(shows(callable, callable.indexOf('[c') + 1), [['c calls it'], ['dl_letters']]);
-  assert.deepStrictEqual(shows('def[X is taken as written] UNIT of X', 7), [['is taken as written'], ['X']]);
+  assert.deepStrictEqual(shows('def UNIT of X\n    Phrase:\n    X is taken as written', 7), [['is taken as written'], ['X']]);
   const each = 'machine[BODY is under it, ITEM is set] for each ITEM in ITEMS BODY';
   assert.deepStrictEqual(shows(each, each.indexOf('is set')), [['is set'], ['ITEM']]);
 });
@@ -123,19 +123,19 @@ test('a reading from a compiler that still wrote levels keeps its phrase', () =>
 
 test('a flag the editor does not know is read from its library, words and hover', () => {
   const own = indexText('/nowhere/shouted.def', 'The flag `[NAMES is shouted]`.\n==============================\n\nthe places are said loudly.\n---------------------------\nflag NAMES is shouted\n    hook define WORD\n        WORD is WORD');
-  const i = indexText('/nowhere/s.def', 'def[FIRST LAST is shouted] greet FIRST and LAST\n    FIRST');
-  const line = i.lines[0];
-  const shape = help.shapeAt(i, 0, line.indexOf('shouted'), [i, own]);
+  const i = indexText('/nowhere/s.def', 'def greet FIRST and LAST\n    Phrase:\n    FIRST LAST is shouted\n    Body:\n    FIRST');
+  const line = i.lines[2];
+  const shape = help.shapeAt(i, 2, line.indexOf('shouted'), [i, own]);
   assert.deepStrictEqual([shape.solid, shape.dotted].map(spans => spans.map(([a, b]) => line.slice(a, b))), [['is shouted'], ['FIRST LAST']]);
-  const said = help.explainAt(i, 0, line.indexOf('is shouted'), [i, own]);
+  const said = help.explainAt(i, 2, line.indexOf('is shouted'), [i, own]);
   assert.strictEqual(said.markdown, '**NAMES is shouted** (flag): the places are said loudly.');
   assert.deepStrictEqual(said.target, { file: '/nowhere/shouted.def', line: 5 });
-  assert.strictEqual(help.explainAt(i, 0, line.indexOf('is shouted'), [i]), null);
+  assert.strictEqual(help.explainAt(i, 2, line.indexOf('is shouted'), [i]), null);
 });
 
 test('a flag says what the library says it does', () => {
-  const i = indexText('/nowhere/t.def', 'def[REST is 0 when left out] COUNT hundred REST\n    COUNT * 100 + REST');
-  const on = help.explainAt(i, 0, i.lines[0].indexOf('when'), [i, flags]);
+  const i = indexText('/nowhere/t.def', 'def COUNT hundred REST\n    Phrase:\n    REST is 0 when left out\n    Body:\n    COUNT * 100 + REST');
+  const on = help.explainAt(i, 2, i.lines[2].indexOf('when'), [i, flags]);
   assert.match(on.markdown, /\*\*NAME is VALUE when left out\*\* \(flag\): a line may leave the place out\./);
 });
 
@@ -185,7 +185,7 @@ test('a folder among the resources lists its files and their entries', () => {
 });
 
 test('a phrase whose place may be left out is found with it and without', () => {
-  const own = indexText('/nowhere/left.def', 'flag NAME is VALUE when left out\n    hook define WORD\n        WORD["left out"] is "NAME is VALUE"\n\ndef[REST is 0 when left out] AMOUNT pounds REST\n    AMOUNT * 100 + REST');
+  const own = indexText('/nowhere/left.def', 'flag NAME is VALUE when left out\n    hook define WORD\n        WORD["left out"] is "NAME is VALUE"\n\ndef AMOUNT pounds REST\n    Phrase:\n    REST is 0 when left out\n    Body:\n    AMOUNT * 100 + REST');
   const names = lib.languageNames([own.lines.join('\n')]);
   const i = lib.indexText('/nowhere/left.def', own.lines.join('\n'), names);
   assert.deepStrictEqual(i.defs.map(d => d.pattern), ['A0 pounds A1', 'A0 pounds']);

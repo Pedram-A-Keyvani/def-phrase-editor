@@ -15,8 +15,8 @@ are grouped, and the list after them is every phrase its body may use. Look for 
 `def` and its phrase, nothing between them: words, with its places in CAPITALS, a word between two
 places (`distance from A to B`, not `distance A B`). Capitals are how the compiler tells a place from
 the words of the phrase: `def gap between low and high` is a word of five words and no places, and
-`def gap between LOW and HIGH` takes two values. Only a flag goes in brackets after `def`, and only
-one the page lists (`def[BMI is a word] BMI of WEIGHT and HEIGHT`, for a word in capitals that is no place).
+`def gap between LOW and HIGH` takes two values. A flag goes under the line, below `Phrase:`,
+with `Body:` over the body then, and only one the page lists (`BMI is a word`, for a word in capitals that is no place).
 
 One meaning has one phrase: `the largest of NUMBERS`, and no `biggest of` or `maximum of` beside it, so a
 program says the same thing in the same words everywhere. A phrase that names a value starts with `the`
