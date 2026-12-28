@@ -60,9 +60,9 @@ test('a variable: where it gets its value and where it is used', () => {
 
 test('an entry: its declaration and its uses', () => {
   const indexes = indexFiles([
-    ['main.def', ['modifier shared', '    hook define', '        self->word->naming = true;', '', 'shared port is 8000'].join('\n')],
+    ['main.def', ['statement shared', '    hook define', '        self->word->naming = true;', '', 'shared port is 8000'].join('\n')],
   ]);
-  assert.deepEqual(places(lib.referencesForWord('shared', indexes)), ['main.def:1:9', 'main.def:5:0']);
+  assert.deepEqual(places(lib.referencesForWord('shared', indexes)), ['main.def:1:10', 'main.def:5:0']);
 });
 
 test('an HTML field: its uses and where it gets its value', () => {
@@ -143,8 +143,8 @@ test('the words a library declares are found from where they are written', { ski
 
 test('the C of an entry hook is not read as def-phrase, and a named hook is', () => {
   const text = [
-    'flag level', '    words level LEVEL', '    hook define WORD', '        WORD["level"] is LEVEL',
-    'flag old', '    hook define', '        self->word->level = 2;',
+    'statement level', '    words level LEVEL', '    hook define WORD', '        WORD["level"] is LEVEL',
+    'statement old', '    hook define', '        self->word->level = 2;',
     'statement shared c', '    hook line LINE', '        LINE["shared c"] is true', '',
   ].join('\n');
   const index = lib.indexText('/x/flags.def', text, lib.languageNames([text]));

@@ -152,7 +152,7 @@ async function lookup(document, position) {
   const range = (start, end) => new vscode.Range(position.line, start, position.line, end);
   // only the defs this file sees, as the compiler says
   const visible = await visibleTo(document, all);
-  // a word a library declares with `modifier`, `language`, `statement` or `flag`: its declaration
+  // a word a library declares with `language` or `statement`: its declaration
   const entryWord = document.languageId === 'def-phrase' && lib.entryWordAt(text, position.character, visible, lib.filesNamed(textOf(document), document.uri.fsPath));
   if (entryWord) return { all, hits: [{ ...entryWord.entry }], range: range(entryWord.start, entryWord.end), solid: [range(entryWord.start, entryWord.end)], dotted: [] };
   // a variable name wins over a phrase whose signs happen to spell the same text:
@@ -189,10 +189,10 @@ async function lookup(document, position) {
   const word = lib.wordAt(text, column);
   if (!word) return null;
   const wordRange = range(word.start, word.start + word.text.length);
-  // a modifier or statement in use (`shared port is 8000`), or an entry's own name:
-  // point at the `modifier shared` / `statement comment` that declares it
+  // a statement in use (`shared port is 8000`), or an entry's own name:
+  // point at the `statement shared NAME` that declares it
   const atStart = !text.slice(0, word.start).trim();
-  const declaration = /^(language|flag|modifier|statement)\s+\w+$/.test(text);
+  const declaration = /^(language|statement)\s+\w+$/.test(text);
   if (document.languageId === 'def-phrase' && (atStart || declaration)) {
     const entries = lib.findEntry(word.text, document.uri.fsPath, visible);
     if (entries.length) return { all, hits: entries, range: wordRange, solid: [wordRange], dotted: [] };
@@ -788,7 +788,7 @@ function activate(context) {
       let found = lib.completionsAt(current, position.line, position.character, all);
       const text = document.lineAt(position.line).text;
       const typed = text.slice(0, position.character).trim();
-      const header = /^(\/\/|def\b|machine\b|statement\b|modifier\b|language\b|flag\b|mistake\b)/;
+      const header = /^(\/\/|def\b|machine\b|statement\b|language\b|mistake\b)/;
       // Ctrl+Space on a line of code: the find index ranks the phrases that fit what was typed,
       // instead of listing the whole library. An empty line has nothing to rank yet.
       const codeLine = invoked && !header.test(typed) &&
@@ -846,7 +846,7 @@ function activate(context) {
       const text = document.lineAt(position.line).text;
       const typed = text.slice(0, position.character).trim();
       // two words at least, and not a comment, a header, a resource or a body in another language
-      if (typed.split(/\s+/).length < 2 || /^(\/\/|def\b|machine\b|statement\b|modifier\b|language\b|flag\b|mistake\b)/.test(typed)) return [];
+      if (typed.split(/\s+/).length < 2 || /^(\/\/|def\b|machine\b|statement\b|language\b|mistake\b)/.test(typed)) return [];
       const all = await indexes(document);
       const current = all.find(i => i.file === document.uri.fsPath);
       if (current && (lib.bodyLanguageAt(current, position.line) || lib.isComment(current, position.line) || lib.underResources(current.lines, position.line))) return [];

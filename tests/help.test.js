@@ -15,7 +15,7 @@ shared c
     static bool dl_ok(const char *s) {
         return s != 0;
     }
-flag shout
+statement shout
     words shout A0
     hook define
         push(&self->word->literal, "x");`;
@@ -28,7 +28,7 @@ const flags = indexText('/nowhere/flags.def', [
   ['NAMES is taken as written', 'the value of a place is the name written there.'],
   ['NAME is set', 'a place is the name of a variable.'],
   ['NAMES is under it', 'the lines indented under it.'],
-].map(([name, said]) => `${said}\n${'-'.repeat(said.length)}\nflag ${name}\n    hook define WORD\n        WORD is WORD\n`).join('\n') + '\nstatement shared NAME\n\nstatement always\n    words NAME is always VALUE\n');
+].map(([name, said]) => `${said}\n${'-'.repeat(said.length)}\nstatement ${name}\n    hook define WORD\n        WORD is WORD\n`).join('\n') + '\nstatement shared NAME\n\nstatement always\n    words NAME is always VALUE\n');
 const at = (line, word, from = 0) => help.explainAt(index, line, index.lines[line].indexOf(word, from), [index, flags]);
 
 test('the lines under shared c are C', () => {
@@ -37,7 +37,7 @@ test('the lines under shared c are C', () => {
 });
 test('the parts of a definition line', () => {
   assert.match(at(3, 'for').markdown, /\*\*for each NAMES in ITEMS\*\* \(flag\): makes one word for each item\.\n\nHere it makes `A >= B`, `A > B`\./);
-  assert.deepStrictEqual(at(3, 'for').target, { file: '/nowhere/flags.def', line: flags.lines.indexOf('flag for each NAMES in ITEMS') });
+  assert.deepStrictEqual(at(3, 'for').target, { file: '/nowhere/flags.def', line: flags.lines.indexOf('statement for each NAMES in ITEMS') });
   assert.match(at(3, 'A SIGN').markdown, /argument/);
   assert.match(at(3, 'SIGN B').markdown, /`>=`, `>`/);
 });
@@ -56,7 +56,7 @@ test('entry lines', () => {
   assert.match(at(13, 'define').markdown, /when a word is made/);
 });
 test('a hook in def-phrase, and the facts it sets', () => {
-  const i = indexText('/nowhere/e.def', 'flag for\n    words for NAMES in ITEMS\n    hook define WORD\n        WORD["one for each"] is "NAMES in ITEMS"\n        WORD["color"] is 2\nstatement shared c\n    hook line LINE\n        LINE["shared c"] is true');
+  const i = indexText('/nowhere/e.def', 'statement for\n    words for NAMES in ITEMS\n    hook define WORD\n        WORD["one for each"] is "NAMES in ITEMS"\n        WORD["color"] is 2\nstatement shared c\n    hook line LINE\n        LINE["shared c"] is true');
   const on = (line, word) => help.explainAt(i, line, i.lines[line].indexOf(word), [i]);
   assert.ok(!i.bodyLines.has(3));
   assert.match(on(2, 'hook').markdown, /hook define WORD\*\*:[\s\S]*def-phrase below sets facts/);
@@ -86,9 +86,9 @@ test('every line that is a pattern underlines its words solid and what fills the
   assert.deepStrictEqual(shows('shared total is 0'), [['shared'], ['total']]);
   assert.deepStrictEqual(shows('buy-in is always 100', 8), [['is', 'always'], ['buy-in', '100']]);
   assert.deepStrictEqual(shows('resources\n    buy-in from limits'), [['from'], ['buy-in', 'limits']]);
-  assert.deepStrictEqual(shows('flag for\n    words for A0 in A1'), [['words'], ['for A0 in A1']]);
+  assert.deepStrictEqual(shows('statement for\n    words for A0 in A1'), [['words'], ['for A0 in A1']]);
   for (const part of ['for', 'A0', 'in', 'A1']) {
-    assert.deepStrictEqual(shows('flag for\n    words for A0 in A1', '    words for A0 in A1'.indexOf(part)), [['for', 'in'], ['A0', 'A1']]);
+    assert.deepStrictEqual(shows('statement for\n    words for A0 in A1', '    words for A0 in A1'.indexOf(part)), [['for', 'in'], ['A0', 'A1']]);
   }
   assert.deepStrictEqual(shows('machine f A\n    given int, text gives int or float'), [['given', 'gives', 'or'], ['int', 'text', 'int', 'float']]);
   const header = 'machine[B is 0 when left out, for each SIGN in [+, -]] A SIGN B';
@@ -122,7 +122,7 @@ test('a reading from a compiler that still wrote levels keeps its phrase', () =>
 });
 
 test('a flag the editor does not know is read from its library, words and hover', () => {
-  const own = indexText('/nowhere/shouted.def', 'The flag `[NAMES is shouted]`.\n==============================\n\nthe places are said loudly.\n---------------------------\nflag NAMES is shouted\n    hook define WORD\n        WORD is WORD');
+  const own = indexText('/nowhere/shouted.def', 'The flag `[NAMES is shouted]`.\n==============================\n\nthe places are said loudly.\n---------------------------\nstatement NAMES is shouted\n    hook define WORD\n        WORD is WORD');
   const i = indexText('/nowhere/s.def', 'def greet FIRST and LAST\n    Phrase:\n    FIRST LAST is shouted\n    Body:\n    FIRST');
   const line = i.lines[2];
   const shape = help.shapeAt(i, 2, line.indexOf('shouted'), [i, own]);
@@ -185,7 +185,7 @@ test('a folder among the resources lists its files and their entries', () => {
 });
 
 test('a phrase whose place may be left out is found with it and without', () => {
-  const own = indexText('/nowhere/left.def', 'flag NAME is VALUE when left out\n    hook define WORD\n        WORD["left out"] is "NAME is VALUE"\n\ndef AMOUNT pounds REST\n    Phrase:\n    REST is 0 when left out\n    Body:\n    AMOUNT * 100 + REST');
+  const own = indexText('/nowhere/left.def', 'statement NAME is VALUE when left out\n    hook define WORD\n        WORD["left out"] is "NAME is VALUE"\n\ndef AMOUNT pounds REST\n    Phrase:\n    REST is 0 when left out\n    Body:\n    AMOUNT * 100 + REST');
   const names = lib.languageNames([DECLARED, own.lines.join('\n')]);
   const i = lib.indexText('/nowhere/left.def', own.lines.join('\n'), names);
   assert.deepStrictEqual(i.defs.map(d => d.pattern), ['A0 pounds A1', 'A0 pounds']);

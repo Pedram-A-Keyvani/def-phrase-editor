@@ -33,7 +33,7 @@ say "green" shouted
 resources
     lib/kernel as self`;
 // the flag as a library declares it: its hook says its places are given as written
-const flags = indexText('/nowhere/is-its-name.def', 'flag NAMES is taken as written\n    hook define WORD\n        add "NAMES" to WORD["is its name"]');
+const flags = indexText('/nowhere/is-its-name.def', 'statement NAMES is taken as written\n    hook define WORD\n        add "NAMES" to WORD["is its name"]');
 const index = indexText('/nowhere/a.def', text);
 const order = lib.defOrder(['/nowhere/a.def'], [index]);
 const line = n => index.lines.findIndex(l => l.startsWith(n));
@@ -50,7 +50,7 @@ test('the arguments of a def line', () => {
     [{ name: 'TEXT', written: false }, { name: 'COLOR', written: true }, { name: 'BACKGROUND', written: false }]);
 });
 test('a place is given as written when its flag\'s hook says so, whatever the flag is called', () => {
-  const said = indexText('/nowhere/said.def', 'flag NAMES are said as written\n    hook define WORD\n        add "NAMES" to WORD["is its name"]');
+  const said = indexText('/nowhere/said.def', 'statement NAMES are said as written\n    hook define WORD\n        add "NAMES" to WORD["is its name"]');
   assert.deepStrictEqual(lib.headerArguments('def[COLOR BACKGROUND are said as written] TEXT in COLOR on BACKGROUND', [said]).map(a => a.written), [false, true, true]);
   // without the flag's entry nothing says so
   assert.deepStrictEqual(lib.headerArguments('def[COLOR is taken as written] TEXT in COLOR').map(a => a.written), [false, false]);

@@ -7,11 +7,11 @@ const lib = require('./lib');
 
 const NAME = /[A-Za-z_][A-Za-z_0-9]*|\d+(?:\.\d+)?/g;
 const ARGUMENT = /^(A\d*|[A-Z][A-Z0-9_]+|[B-Z])$/;
-// `changes def phrase` (a modifier in front), `machine[flags] phrase`
+// `counted def phrase` (a word in front), `machine[flags] phrase`
 const HEADER = /^((?:[a-z]\w*\s+)*?)(def|machine)(\[(?:[^\[\]]|\[[^\]]*\])*\])?\s+(.+?)\s*$/;
 
 const HOOKS = {
-  define: 'runs when a word is made with this entry, before its phrase is read. A language first, then the modifiers in front of it from the left, then a flag.',
+  define: 'runs when a word is made with this entry, before its phrase is read. A language first, then its flags. A statement with it is a flag: it is said of a word, under the title of the flags or in brackets.',
   body: 'runs when the lines below a word are known. Only a language has it.',
   line: 'runs when a line that is this statement is read. Only a statement has it.',
 };
@@ -214,7 +214,7 @@ function libraryHelp(index) {
 function entriesOf(index) {
   const found = [];
   for (let n = 0; n < index.lines.length; n++) {
-    const m = /^(language|modifier|statement|flag|mistake)\s+(.+?)\s*$/.exec(index.lines[n]);
+    const m = /^(language|statement|mistake)\s+(.+?)\s*$/.exec(index.lines[n]);
     if (!m) continue;
     const said = lib.commentOver(index.lines, index.commentLines, n);
     found.push({ kind: m[1], name: m[2], help: said.join(' ').trim().split(/(?<=[.:])\s+(?=[A-Z`])/)[0] }); // its first sentence
@@ -380,7 +380,7 @@ const LINES = [
   [/^\s+(hook)\s+(define|body|line)\s*$/d, 'SS'],
   [/^\s+(hook)\s+(define|body|line)\s+([A-Z][A-Za-z0-9_]*)\s*$/d, 'SSD'],
   [/^\s+(words)\s+(.+?)\s*$/d, 'SD'],
-  [/^(language|flag|modifier|statement|mistake)\s+(.+?)\s*$/d, 'SD'],
+  [/^(language|statement|mistake)\s+(.+?)\s*$/d, 'SD'],
 ];
 
 // A line under a title of a def: { header, flag } the flag it is; or { title }
@@ -512,7 +512,7 @@ function wordsAt(index, n, column, all, headers) {
     return null;
   }
   const indent = /^\s*/.exec(line)[0].length;
-  if (indent && /^\s+(words|hook|write|because)\s/.test(line) && /^(language|modifier|statement|flag|mistake)\b/.test(index.lines[headerAbove(index, n)] || '')) {
+  if (indent && /^\s+(words|hook|write|because)\s/.test(line) && /^(language|statement|mistake)\b/.test(index.lines[headerAbove(index, n)] || '')) {
     const on = /^\s+hook\s+(define|body|line)(?:\s+([A-Z][A-Za-z0-9_]*))?\s*$/.exec(line);
     if (on) {
       const named = on[2] && start === line.lastIndexOf(on[2]);

@@ -444,7 +444,7 @@
           "type": "string",
           "default": "#7A8597",
           "format": "color-hex",
-          "description": "Color of flags and modifiers (italic), in dark themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of flags and kinds (italic), in dark themes, as #rrggbb. Clear it to use the default."
         },
         "def-phrase.colors.dark.operator": {
           "type": "string",
@@ -510,7 +510,7 @@
           "type": "string",
           "default": "#67707F",
           "format": "color-hex",
-          "description": "Color of flags and modifiers (italic), in light themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of flags and kinds (italic), in light themes, as #rrggbb. Clear it to use the default."
         },
         "def-phrase.colors.light.operator": {
           "type": "string",

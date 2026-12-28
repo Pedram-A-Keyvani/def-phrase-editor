@@ -5,8 +5,8 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const MODIFIERS = /^(?:[a-z]\w*\s+)*?(?=(?:def|machine)\b)|^/; // words in front of a definition, when no file declares its own: any, before def or machine
-// a def line, after any modifiers: `def area of SIZE`, `changes def NAME becomes its name`
+const MODIFIERS = /^(?:[a-z]\w*\s+)*?(?=(?:def|machine)\b)|^/; // words in front of a definition: any, before def or machine
+// a def line, after any words in front: `def area of SIZE`, `counted def area of SIZE`
 const DEF_HEAD = '^(?:[a-z]\\w*\\s+)*?def';
 const DEF_LINE = new RegExp(DEF_HEAD + '\\s'), DEF_WITH_PHRASE = new RegExp(DEF_HEAD + '\\s+\\S');
 const DEF_LEAD = new RegExp(DEF_HEAD + '\\s*'), DEF_LEAD_SPACED = new RegExp(DEF_HEAD + '\\s+');
@@ -15,24 +15,28 @@ const LANGUAGE_LINE = /^language[ \t]+(\w+(?:[ \t]+\w+)*)[ \t]*$/;
 const ENTRY_FIELD = /^(hook|words|write|because)\b/;
 // `hook define`: the C of a hook, below; `hook define WORD`: def-phrase below, that sets facts of WORD
 const ON_FIELD = /^hook\s+(\w+)(?:\s+([A-Z][A-Za-z0-9_]*))?\s*$/;
-const ENTRY_LINE = /^(language|flag|modifier|statement|mistake)[ \t]+(\S.*?)[ \t]*$/; // a statement, flag or mistake may be named by its pattern: `statement prefer FILES`
+const ENTRY_LINE = /^(language|statement|mistake)[ \t]+(\S.*?)[ \t]*$/; // a statement or mistake may be named by its pattern: `statement prefer FILES`. One with `hook define` is a flag
 
 // What a flag of a library says of the word it is written on, in the kernel's words for it (KERNEL.md, a word's
-// facts): `flag later NAMES`, whose hook has `add "NAMES" to WORD["later"]`, says { fact: 'later', value: 'NAMES' }.
+// facts): `statement later NAMES`, whose hook has `add "NAMES" to WORD["later"]`, says { fact: 'later', value: 'NAMES' }.
 function flagsIn(text) {
-  const flags = [];
-  if (!/^flag[ \t]/m.test(text)) return flags;
+  const flags = [], lines = text.split(/\r?\n/);
   let flag = null;
-  for (const line of text.split(/\r?\n/)) {
-    const head = /^flag[ \t]+(\S.*?)[ \t]*$/.exec(line);
-    if (head) flags.push(flag = { ...flagPattern(head[1]), facts: [] });
+  lines.forEach((line, n) => {
+    const head = /^statement[ \t]+(\S.*?)[ \t]*$/.exec(line);
+    if (head && ofWord(lines, n)) flags.push(flag = { ...flagPattern(head[1]), facts: [] });
     else if (/^\S/.test(line)) flag = null;
     const written = flag && /^\s+words\s+(\S.*?)\s*$/.exec(line); // how it is written, when its name is not
     if (written) Object.assign(flag, flagPattern(written[1]));
     const said = flag && (/\badd\s+"([^"]+)"\s+to\s+\w+\["([^"]+)"\]/.exec(line) || /\w+\["([^"]+)"\]\s+is\s+(?:"([^"]+)"|(true))/.exec(line));
     if (said) flag.facts.push(/^\s*add\b/.test(line) ? { fact: said[2], value: said[1] } : { fact: said[1], value: said[2] || said[3] });
-  }
+  });
   return flags;
+}
+// whether the statement at line N says something of a word (`hook define`), so it is a flag, and not of its line
+function ofWord(lines, n) {
+  while (++n < lines.length && !/^\S/.test(lines[n])) if (/^\s+hook\s+define\b/.test(lines[n])) return true;
+  return false;
 }
 const CAPITALS = /^[\p{Lu}][\p{Lu}\p{Nd}\p{Nl}\u2080-\u2089_]*$/u;
 function flagPattern(name) {
@@ -89,9 +93,7 @@ function denialsIn(text, flags) {
 function languageNames(files) {
   const texts = [...files];
   const names = new Set();
-  // the modifiers any file declares go with the names: they stand in front of a language
-  names.modifiers = new Set();
-  // and the flags, with what each says of a word, and how a question is denied
+  // the flags go with the names, with what each says of a word, and how a question is denied
   names.flags = [];
   names.denials = [];
   // and the statements whose lines below are C (`shared c`): a fact of the kernel, `shared c` or `hook c`
@@ -100,7 +102,6 @@ function languageNames(files) {
   names.titles = new Map();
   for (const text of texts) {
     for (const m of text.matchAll(/^language[ \t]+(\w+(?:[ \t]+\w+)*)[ \t]*$/gm)) names.add(m[1]);
-    for (const m of text.matchAll(/^modifier[ \t]+(\w+)[ \t]*$/gm)) names.modifiers.add(m[1]);
     names.flags.push(...flagsIn(text));
     // another name for a language: `kernel["languages"]["css"] is "html"`
     for (const m of text.matchAll(/^\w+\["languages"\]\["(\w+)"\][ \t]+is[ \t]+"\w+"[ \t]*$/gm)) names.add(m[1]);
@@ -139,10 +140,9 @@ function familyOf(facts) {
 const leftOut = facts => (facts.get('left out') || []).map(said => said.replace(/\s+is\s.*$/, ''));
 
 // `def say A0`, `machine[ends the word] give A0`, `html greeting`: a definition line starts with
-// its language, then flags in brackets, then the pattern; modifiers may stand in front.
+// its language, then flags in brackets, then the pattern; a word of a def that speaks of `self` may stand in front.
 function parseDefinitionLine(text, languages) {
-  const modifiers = languages.modifiers ? new RegExp('^(?:(?:' + [...languages.modifiers].map(escapeRegex).join('|') + ')\\s+)*') : MODIFIERS;
-  const line = text.slice(modifiers.exec(text)[0].length);
+  const line = text.slice(MODIFIERS.exec(text)[0].length);
   const known = new Set(['def', 'machine', ...languages]);
   const names = [...known].sort((a, b) => b.length - a.length);
   const start = new RegExp('^(' + names.map(escapeRegex).join('|') + ')(?=[\\s\\[])').exec(line);
@@ -447,8 +447,8 @@ function indexText(file, text, languages = languageNames([text])) {
     if (!parsed) group = null;
     // `language NAME`: an entry, whose hooks are under it
     if ((m = LANGUAGE_LINE.exec(line))) { languageLines.push({ name: m[1], line: number }); entries.push({ kind: 'language', name: m[1], file, line: number }); inBody = true; return; }
-    // `modifier shared`, `statement comment`, ...: the entries a line can point at
-    if ((m = ENTRY_LINE.exec(line))) { entries.push({ kind: m[1], name: m[2], file, line: number }); return; }
+    // `statement comment`, `mistake echo WORDS`: the entries a line can point at
+    if ((m = ENTRY_LINE.exec(line))) { entries.push({ kind: m[1] === 'statement' && ofWord(lines, number) ? 'flag' : m[1], name: m[2], file, line: number }); return; }
     if (parsed) {
       definitionLines.add(number);
       const { language, facts } = parsed;
@@ -813,7 +813,7 @@ function variablesIn(line, names, phrases) {
   return found;
 }
 
-// Where an entry (`modifier shared`, `statement comment`, ...) is declared. Its
+// Where an entry (`statement comment`, ...) is declared. Its
 // help and declaration are what a use of that word points at.
 function findEntry(name, currentFile, indexes) {
   if (!/^\w+$/.test(name)) return [];
@@ -964,8 +964,7 @@ function referencesForVariable(name, currentFile, indexes) {
   return uniqueLocations(found);
 }
 
-// Where an entry's name is written: its declaration and its uses (a modifier in
-// front of a line, a flag in brackets, a statement at the start of a line, ...).
+// Where an entry's name is written: its declaration and its uses (a flag in brackets, a statement at the start of a line, ...).
 function referencesForWord(name, indexes) {
   const found = [];
   for (const index of indexes) {
@@ -1668,11 +1667,9 @@ function variableAt(line, column, indexes) {
 // The words of an entry, not library phrases: hover shows what they do.
 const KEY_HELP = {
   'language': '**language**: a way to start a word, like `def` or `machine`. Its hooks say who reads the body of a word written with it.',
-  'flag': '**flag**: something said of a word\'s phrase, like `ITEM is changed` under `Phrase:`. Its hooks act on the word as it is made.',
-  'modifier': '**modifier**: a word written before a language, like `changes` in `changes def`. Its hooks act on the word that follows it.',
   'statement': '**statement**: a line of its own kind, which is not a call of a word, like `shared c`. Its `hook line` runs when the line is read.',
   'mistake': '**mistake**: how a library\'s words are often written wrong. When a line written as its `words` cannot be read, the compiler reads its `write` instead, with what the names took, and if that reads says `because`: what is meant, and why.',
-  'words': '**words**: how a statement, flag or mistake is written, when its name is not. Its names in capitals take the words in their places.',
+  'words': '**words**: how a statement or mistake is written, when its name is not. Its names in capitals take the words in their places.',
   'write': '**write**: under a mistake, what a line written as its `words` means; its names in capitals get what they took.',
   'because': '**because**: under a mistake, why the line means its `write`: said before it.',
   'hook': '**hook**: what the entry does, and when: `hook define`, `body`, `line`, `read`, `lines`, `done` or `command`. With a NAME in capitals it is def-phrase, without one it is C.',
@@ -1686,7 +1683,7 @@ function keyAt(line, column) {
   const text = line.trim();
   const offset = line.indexOf(text);
   const hit = key => ({ key, start: offset, end: offset + key.length });
-  const declaration = /^(language|flag|modifier|statement|mistake)\s+\S.*$/.exec(text);
+  const declaration = /^(language|statement|mistake)\s+\S.*$/.exec(text);
   if (declaration && word.start === offset) return hit(declaration[1]);
   const field = /^(hook|words|write|because)\b/.exec(text);
   if (offset > 0 && field && word.text === field[1] && word.start === offset) return hit(field[1]);
@@ -2032,7 +2029,7 @@ const COMPILER_HELP = {
 const C_FLAGS = /under it$|worked out later$|decides$|ends the word|comes after rules|can differ|c calls it|→/;
 const KIND_WORDS = new Set(['value', 'int', 'float', 'text', 'list', 'table', 'bool', 'range', 'stream', 'nothing']);
 // The compiler word under the cursor on a line of a library file, or null:
-// { word, start, end }. Definition words start a line (after any modifiers), `shared c`
+// { word, start, end }. Definition words start a line (after any in front), `shared c`
 // is a line of its own, `given` lines and `for NAME in ...` lines are one level in,
 // and the C below them (two levels in) has no compiler words.
 function compilerWordAt(text, character) {
@@ -2057,30 +2054,22 @@ function compilerWordAt(text, character) {
   return null;
 }
 
-// The entry word under the cursor on a line: a modifier or language at the start of a definition
-// (`changes def NAME becomes its name`), a statement (`shared c`), or a flag one level in
-// (`for OP in > <`), declared by `modifier`, `language`, `statement` or `flag` in a library.
+// The entry word under the cursor on a line: a language at the start of a definition, a statement (`shared c`), or a flag one level in
+// (`for OP in > <`), declared by `language` or `statement` in a library.
 // { entry, start, end }, the entry being { kind, name, file, line }.
 function entryWordAt(text, column, indexes, files) {
   const entries = indexes.flatMap(index => index.entries || []);
   const indent = /^ */.exec(text)[0].length;
   // the words a line of it starts with: its name, or the words before the first capitals of its pattern
-  const lead = e => e.kind === 'language' || e.kind === 'modifier' ? e.name : e.name.split(/\s+/).filter((w, i, all) => !all.slice(0, i + 1).some(x => /^[\p{Lu}][\p{Lu}\p{Nd}\p{Nl}\u2080-\u2089_]*$/u.test(x))).join(' ');
+  const lead = e => e.kind === 'language' ? e.name : e.name.split(/\s+/).filter((w, i, all) => !all.slice(0, i + 1).some(x => /^[\p{Lu}][\p{Lu}\p{Nd}\p{Nl}\u2080-\u2089_]*$/u.test(x))).join(' ');
   const named = (kinds, from) => entries
     .map(e => ({ ...e, lead: lead(e) }))
     .filter(e => e.lead && kinds.includes(e.kind) && text.startsWith(e.lead, from) && (from + e.lead.length === text.length || ' ['.includes(text[from + e.lead.length])))
     .sort((a, b) => b.lead.length - a.lead.length)[0];
   let hit = null;
   if (indent === 0) {
-    let at = 0;
-    for (;;) {
-      const entry = named(['modifier', 'language', 'statement'], at);
-      if (!entry) break;
-      if (column >= at && column <= at + entry.lead.length) { hit = { entry, start: at, end: at + entry.lead.length }; break; }
-      if (entry.kind !== 'modifier') break;
-      at += entry.lead.length;
-      while (text[at] === ' ') at++;
-    }
+    const entry = named(['language', 'statement'], 0);
+    if (entry && column <= entry.lead.length) hit = { entry, start: 0, end: entry.lead.length };
   } else if (indent === 4) {
     const entry = named(['flag'], indent);
     if (entry && column >= indent && column <= indent + entry.lead.length) hit = { entry, start: indent, end: indent + entry.lead.length };

@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const lib = require('../lib.js');
 
-const flag = (name, ...facts) => `flag ${name}\n    hook define WORD\n${facts.map(fact => `        ${fact}\n`).join('')}\n`;
+const flag = (name, ...facts) => `statement ${name}\n    hook define WORD\n${facts.map(fact => `        ${fact}\n`).join('')}\n`;
 const DECLARED = [
   flag('for each NAMES in ITEMS', 'WORD["one for each"] is "NAMES in ITEMS"'),
   flag('NAMES is a word', 'add "NAMES" to WORD["literal"]'),

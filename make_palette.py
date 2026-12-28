@@ -67,7 +67,7 @@ for _mode in PALETTES:
 LABELS = {
     "keyword": "def, resources and other words that start or shape a line",
     "word": "def-phrase's own small words inside a line (is, and, of, ...)",
-    "flag": "flags and modifiers (italic)",
+    "flag": "flags and kinds (italic)",
     "operator": "operators, brackets and separators",
     "phrase": "def phrases, like count the visit",
     "variable": "variables (A0 and your own)",

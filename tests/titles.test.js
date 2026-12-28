@@ -5,8 +5,8 @@ const lib = require('../lib.js');
 const help = require('../help.js');
 const { DECLARED, indexText } = require('./declared.js');
 
-const flags = indexText('/l/flags.def', ['A line may leave NAME out.', '---', 'flag NAME is VALUE when left out', '    hook define WORD', '        WORD["left out"] is "NAME is VALUE"', '',
-  'flag NAMES is under it', '    hook define WORD', '        add "NAMES" to WORD["indented"]'].join('\n'));
+const flags = indexText('/l/flags.def', ['A line may leave NAME out.', '---', 'statement NAME is VALUE when left out', '    hook define WORD', '        WORD["left out"] is "NAME is VALUE"', '',
+  'statement NAMES is under it', '    hook define WORD', '        add "NAMES" to WORD["indented"]'].join('\n'));
 const lines = ['def AMOUNT pounds REST', 'def AMOUNT quid REST', '    Phrase:', '    REST is 0 when left out', '    Body:', '    a comment', '    ---', '    AMOUNT * 100 + REST',
   '    Proofs:', '    REST is less than 100', '', 'def twice N', '    N * 2', '    '];
 const declared = indexText('/l/declared.def', DECLARED);

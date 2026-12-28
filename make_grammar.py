@@ -20,7 +20,7 @@ LANGUAGES = {  # flag word -> (VS Code grammar scope, VS Code language id)
     "yaml": ("source.yaml", "yaml"),
     "toml": ("source.toml", "toml"),
 }
-MODIFIER = r"(?:[a-z]\w*)"  # a word in front of a definition: a modifier a file declares
+MODIFIER = r"(?:[a-z]\w*)"  # a word in front of a definition: one of a def that speaks of `self`
 HOOKS = r"(?:define|body|line|read|lines|done|command)"  # hook MOMENT under an entry
 SIGNS = r"\p{Sm}⌊⌋⌈⌉"  # Unicode's signs of mathematics
 RAISED = r"[\p{No}\p{Lm}]"  # small, above the line: `x²`, `xⁿ`
@@ -32,7 +32,7 @@ def body_rule(name, scope):
     """NAME[flags] PATTERN: the indented body below is written in that language."""
     return {
         "name": f"meta.def.{name}.def",
-        "begin": rf"^()({name})(\[[^\]]*\])?\s+(\S.*)$",  # no modifier in front: `render html page` is a call
+        "begin": rf"^()({name})(\[[^\]]*\])?\s+(\S.*)$",  # nothing in front: `render html page` is a call
         "beginCaptures": {
             "1": {"name": "storage.modifier.def"},
             "2": {"name": "storage.type.def.def"},
@@ -100,10 +100,10 @@ grammar = {
         {"include": "#expression"},
     ],
     "repository": {
-        # an entry (language NAME, modifier NAME, ...): its hooks open their own bodies
+        # an entry (language NAME, statement NAME, ...): its hooks open their own bodies
         "language-line": {
             "name": "meta.language.def",
-            "begin": r"^(language|flag|modifier|statement|mistake)\s+(\S.*?)\s*$",
+            "begin": r"^(language|statement|mistake)\s+(\S.*?)\s*$",
             "beginCaptures": {"1": {"name": "storage.type.def.def"}, "2": {"name": "storage.modifier.def"}},
             "end": r"^(?=\S)",
             "patterns": [
