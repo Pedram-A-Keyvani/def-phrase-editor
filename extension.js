@@ -56,7 +56,7 @@ const made = new Map(); // the words that lines of the program make, as the comp
 // "def-phrase.colors.dark.underlineWord" and "def-phrase.colors.dark.underlineArgument", and the light ones).
 let underline = null;
 let dotted = null; // the argument line
-let card = null; // the card around the lines under `Proofs:`: how its top, middle, bottom, or only line is drawn
+let badges = null; // the ends of the lines under `Proofs:`: `proven` and `not proven`
 let underlined = null; // the editor that has the underline now
 
 function showUnderline(document, solidRanges, dottedRanges = []) {
@@ -342,22 +342,29 @@ function activate(context) {
     if (!same(before, t)) await editor.update('tokenColorCustomizations', Object.keys(t).length ? t : undefined, vscode.ConfigurationTarget.Global);
     if (!same(beforeSemantic, m)) await editor.update('semanticTokenColorCustomizations', Object.keys(m).length ? m : undefined, vscode.ConfigurationTarget.Global);
   };
-  // the lines under `Proofs:` are in a card, as wide as the editor: each line draws its part of the border
-  const cardOf = mode => {
-    const part = (top, bottom) => ({ backgroundColor: css(colorOf(mode, 'proofs')), borderStyle: `${top ? 'solid' : 'none'} solid ${bottom ? 'solid' : 'none'} solid`,
-      borderWidth: '1px', borderColor: css(colorOf(mode, 'proofsBorder')), borderRadius: `${top ? '6px 6px' : '0 0'} ${bottom ? '6px 6px' : '0 0'}` });
-    return { top: part(true, false), middle: part(false, false), bottom: part(false, true), only: part(true, true) };
+  // a line under `Proofs:` ends with a badge, whether it is proven: the hover on the line says why not
+  const badge = (text, name) => {
+    const style = mode => {
+      const color = colorOf(mode, name), faint = alpha => color.startsWith('#') ? color + alpha : 'transparent';
+      // round corners and room at the sides are no options of VS Code: they go in through textDecoration, as the dashes of the underline do
+      return { after: { color: css(color), backgroundColor: faint('22'), border: `1px solid ${faint('66')}`,
+        textDecoration: 'none; border-radius: 0.7em; padding: 0 0.6em; font-size: 0.8em; vertical-align: middle' } };
+    };
+    return vscode.window.createTextEditorDecorationType({ after: { contentText: text, margin: '0 0 0 1em' },
+      rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed, light: style('light'), dark: style('dark') });
   };
   // and a line that uses a word with what it needs not shown has a quiet mark under it: the hover says what it needs
   const needed = vscode.languages.createDiagnosticCollection('def-phrase proofs');
   context.subscriptions.push(needed);
   const showProofs = logged('proofs', async editor => {
     if (!editor || editor.document.languageId !== 'def-phrase') return;
-    const current = (await indexes(editor.document)).find(index => index.file === editor.document.uri.fsPath);
-    if (current && card) for (const [part, lines] of Object.entries(lib.cardLines(lib.proofsIn(current)))) editor.setDecorations(card[part], lines.map(n => new vscode.Range(n, 0, n, 0)));
-    const { document } = editor, told = await seenProofs(document);
-    needed.set(document.uri, [...told || []].filter(([n, line]) => !line.proof && n < document.lineCount).map(([n, line]) => {
-      const text = document.lineAt(n).text, mark = new vscode.Diagnostic(new vscode.Range(n, text.length - text.trimStart().length, n, text.trimEnd().length), line.why.join('\n'), vscode.DiagnosticSeverity.Hint);
+    const { document } = editor, told = [...await seenProofs(document) || []].filter(([n]) => n < document.lineCount);
+    const at = n => { const text = document.lineAt(n).text; return new vscode.Range(n, text.length - text.trimStart().length, n, text.trimEnd().length); };
+    const proofs = told.filter(([, line]) => line.proof);
+    editor.setDecorations(badges.proven, proofs.filter(([, line]) => line.shown).map(([n]) => at(n)));
+    editor.setDecorations(badges.unproven, proofs.filter(([, line]) => !line.shown).map(([n, line]) => ({ range: at(n), hoverMessage: line.why })));
+    needed.set(document.uri, told.filter(([, line]) => !line.proof).map(([n, line]) => {
+      const mark = new vscode.Diagnostic(at(n), line.why.join('\n'), vscode.DiagnosticSeverity.Hint);
       mark.source = 'def-phrase';
       return mark;
     }));
@@ -368,9 +375,8 @@ function activate(context) {
     if (dotted) dotted.dispose();
     underline = line('word');
     dotted = line('argument');
-    if (card) Object.values(card).forEach(part => part.dispose());
-    const [light, dark] = [cardOf('light'), cardOf('dark')];
-    card = Object.fromEntries(Object.keys(dark).map(part => [part, vscode.window.createTextEditorDecorationType({ isWholeLine: true, light: light[part], dark: dark[part] })]));
+    if (badges) Object.values(badges).forEach(one => one.dispose());
+    badges = { proven: badge('proven', 'proven'), unproven: badge('not proven', 'notProven') };
     vscode.window.visibleTextEditors.forEach(showProofs);
   };
   makeLines();
@@ -378,7 +384,7 @@ function activate(context) {
     if (event.affectsConfiguration('def-phrase.colors')) { makeLines(); applyColors().catch(error => log.appendLine(`colors: ${error.message}`)); }
   }));
   applyColors().catch(error => log.appendLine(`colors: ${error.message}`));
-  context.subscriptions.push({ dispose: () => { underline.dispose(); dotted.dispose(); Object.values(card).forEach(part => part.dispose()); } });
+  context.subscriptions.push({ dispose: () => { underline.dispose(); dotted.dispose(); Object.values(badges).forEach(one => one.dispose()); } });
   context.subscriptions.push(
     vscode.window.onDidChangeTextEditorSelection(clearUnderline),
     vscode.window.onDidChangeActiveTextEditor(clearUnderline),
@@ -588,19 +594,6 @@ function activate(context) {
   // the words that decide what runs (`if`, `repeat`) are "control", and `is`, `and`, `not` are "joining",
   // and the words of a library's statements wherever they stand, `from` in `(1 + 2 from lib/math)` too: "statement"
   const legend = new vscode.SemanticTokensLegend(['function', 'variable', 'comment', 'statement', 'control', 'joining'], []);
-  // after each line under `Proofs:`, whether it is proven: the hover on that says why not
-  if (vscode.languages.registerInlayHintsProvider) context.subscriptions.push(vscode.languages.registerInlayHintsProvider(selector, { // VS Code 1.67
-    onDidChangeInlayHints: recolor.event,
-    async provideInlayHints(document, range) {
-      const told = await seenProofs(document);
-      return [...told || []].filter(([n, line]) => line.proof && n >= range.start.line && n <= range.end.line && n < document.lineCount).map(([n, line]) => {
-        const hint = new vscode.InlayHint(new vscode.Position(n, document.lineAt(n).text.trimEnd().length), line.shown ? 'proven' : 'not proven');
-        if (!line.shown) hint.tooltip = line.why.join('\n');
-        hint.paddingLeft = true;
-        return hint;
-      });
-    },
-  }));
   context.subscriptions.push(vscode.languages.registerDocumentSemanticTokensProvider(selector, {
     onDidChangeSemanticTokens: recolor.event,
     provideDocumentSemanticTokens: logged('colors', async document => {

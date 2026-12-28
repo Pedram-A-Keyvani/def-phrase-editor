@@ -101,8 +101,7 @@ say the bmi rounded to 1 place
   resources, `package.txt`, and the C of a `machine` word.
 - **Ctrl+click** goes there, and **Shift+F12** finds every use.
 - **Underlines** show a phrase: solid under its own words, dotted under what fills it.
-- **A card** is around the lines under `Proofs:`.
-- **At the end of a line** in the card is whether it is proven; hover on that for why not.
+- **A badge** at the end of a line under `Proofs:` says whether it is `proven`; hover on the line for why not.
 - **Three dots** under a line mean that it uses a phrase whose needs nothing before it shows; hover on the line for which.
 - **A color** in a line has a box before it. Click the box of a hex color to change it.
 - **HTML, CSS and JavaScript** in a word's body are colored, completed and formatted as in their own files. In HTML, `{name}` leads to
@@ -128,7 +127,7 @@ file's libraries.
 | `def-phrase.checkForUpdates` | look for a newer def-phrase on GitHub once a day (on by default) |
 | `def-phrase.formatBodies` | Format Document formats bodies in other languages too (on by default) |
 | `def-phrase: Pick colors…` | opens a panel with a color picker for every color, dark and light, and a Reset button each |
-| `def-phrase.colors.dark.NAME`, `def-phrase.colors.light.NAME` | the colors, one setting per item for dark and light themes (`keyword`, `word`, `flag`, `operator`, `phrase`, `variable`, `string`, `number`, `comment`, `underlineWord`, `underlineArgument`, `proofs`, `proofsBorder`), `#rrggbb`; the underlines and the card also take a theme color id like `charts.blue`. Clear one to get the default back |
+| `def-phrase.colors.dark.NAME`, `def-phrase.colors.light.NAME` | the colors, one setting per item for dark and light themes (`keyword`, `word`, `flag`, `operator`, `phrase`, `variable`, `string`, `number`, `comment`, `underlineWord`, `underlineArgument`, `proven`, `notProven`), `#rrggbb`; the underlines and the badges also take a theme color id like `charts.blue`. Clear one to get the default back |
 
 The colors work with light and dark themes. Your own
 `editor.tokenColorCustomizations` replace them.

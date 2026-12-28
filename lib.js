@@ -500,22 +500,6 @@ function indexText(file, text, languages = languageNames([text])) {
     }
   return { file, defs, entries, lines, bodyLines, definitionLines, htmlLines, languageLines, commentLines, sequence, entryBodies, resources, languages, titled, flagged };
 }
-// The lines under each `Proofs:` of INDEX, with their title: [first, last] of each, a card in the editor
-function proofsIn(index) {
-  const boxes = [];
-  for (const [n, at] of index.titled) if (at.part === 'proofs') {
-    if (at.title) boxes.push([n, n]);
-    else boxes.at(-1)[1] = n;
-  }
-  return boxes;
-}
-// CARDS ([first, last] of each) as the lines that draw them: { top, middle, bottom, only }, `only` for a card of one line
-function cardLines(cards) {
-  const lines = { top: [], middle: [], bottom: [], only: [] };
-  for (const [first, last] of cards)
-    for (let n = first; n <= last; n++) lines[first === last ? 'only' : n === first ? 'top' : n === last ? 'bottom' : 'middle'].push(n);
-  return lines;
-}
 // whether line N of INDEX is a flag or a title, and no line of phrases
 const notRead = (index, n) => { const at = index.titled.get(n); return !!at && (at.title || at.part === 'flags'); };
 // line N of INDEX, with its flags in brackets when it is a word's
@@ -3412,7 +3396,7 @@ function joinedSpans(spans, line) {
 
 module.exports = {
   skillsIn, addSkills, joinedSpans, tidyComment,
-  headerArguments, headerLine, titledIn, proofsIn, cardLines, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
+  headerArguments, headerLine, titledIn, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
   missingPackages, parseFind, parseFindJson, phraseDefinition, findSnippet, findCandidates, useNameFor, phrasePickPrompt, phrasesFromReply, usableFindLines, phrasePlacement, lineWithPhrase, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, phraseOfCall, partBodyPrompt, wordLineProblem, withPart, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription, headerFlags,

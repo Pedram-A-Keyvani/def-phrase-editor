@@ -28,10 +28,6 @@ test('a loop at the start of a body is not said of the word', () => {
   const now = lib.indexText('/l/o.def', 'def all of N\n    for each ITEM in N\n        say ITEM\n', index.languages);
   assert.equal(now.titled.size, 0);
 });
-test('the card is around the lines under `Proofs:`, with their title', () => {
-  assert.deepEqual(lib.proofsIn(index), [[7, 8], [14, 15]]);
-  assert.deepEqual(lib.cardLines([[1, 3], [5, 5], [7, 8]]), { top: [1, 7], middle: [2], bottom: [3, 8], only: [5] });
-});
 test('only the C of a word in C is C', () => assert.deepEqual([...index.bodyLines], [12, 13]));
 test('a comment stops at a line of its own indent', () => assert.deepEqual([...index.commentLines.keys()].sort(), [4, 5]));
 test('what is said of a word is explained', () => {

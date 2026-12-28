@@ -63,9 +63,9 @@ for _mode in PALETTES:
     PALETTES[_mode]["underlineWord"] = UNDERLINE["word"][_mode]
     PALETTES[_mode]["underlineArgument"] = UNDERLINE["argument"][_mode]
 
-# the card around the lines under `Proofs:`, a little lighter than a dark background and darker than a light one
-PALETTES["dark"]["proofs"], PALETTES["light"]["proofs"] = "#25282E", "#F5F7FA"
-PALETTES["dark"]["proofsBorder"], PALETTES["light"]["proofsBorder"] = "#4A5160", "#C3CAD6"
+# the badges at the end of the lines under `Proofs:`
+PALETTES["dark"]["proven"], PALETTES["light"]["proven"] = "#7FC98B", "#2F7A3A"
+PALETTES["dark"]["notProven"], PALETTES["light"]["notProven"] = "#E39A86", "#A8432C"
 
 # the settings def-phrase.colors.dark.NAME and def-phrase.colors.light.NAME, one per color
 LABELS = {
@@ -80,8 +80,8 @@ LABELS = {
     "comment": "comments",
     "underlineWord": "the hover underline under a def's fixed words",
     "underlineArgument": "the hover underline (dashes) under the parts that fill a def's arguments",
-    "proofs": "the card around the lines under Proofs:",
-    "proofsBorder": "the border of the card around the lines under Proofs:",
+    "proven": "the badge `proven` at the end of a line under Proofs:",
+    "notProven": "the badge `not proven`",
 }
 
 SCOPES = [
@@ -125,10 +125,8 @@ def rules(palette):
 if __name__ == "__main__":
     for mode, palette in PALETTES.items():
         for name, color in palette.items():
-            if name.startswith("proofs"):
-                continue
             if len(color) == 7 and not name.startswith("underline"):
-                ratio = min(contrast(color, BACKGROUND[mode]), contrast(color, palette["proofs"]))
+                ratio = contrast(color, BACKGROUND[mode])
                 least = SUBTLE.get(name, 4.5)
                 assert ratio >= least, f"{mode} {name} {color}: contrast {ratio:.1f} is below {least}"
                 print(f"{mode:5} {name:9} {color}  contrast {ratio:4.1f}")

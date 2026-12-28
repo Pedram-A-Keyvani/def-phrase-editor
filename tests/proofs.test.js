@@ -22,8 +22,11 @@ const program = path.join(__dirname, '..', '..', 'def-phrase', 'tests', 'program
 test('a proof says at its end whether it is proven, and a line that uses a word has a mark for what is not shown', { skip: !(fs.existsSync(compiler) && fs.existsSync(program)) && 'no def-phrase beside this folder' }, async () => {
   const lines = fs.readFileSync(program, 'utf8').split(/\r?\n/);
   const document = { uri: { fsPath: program, scheme: 'file', toString: () => program }, languageId: 'def-phrase', isDirty: false, lineCount: lines.length, getText: () => lines.join('\n'), lineAt: n => ({ text: lines[n] }) };
-  const providers = [], marks = [], drawn = [];
-  const editor = { document, setDecorations: (type, ranges) => { if (type.isWholeLine) drawn.push(...ranges.map(r => [r.start, type.dark.borderStyle])); } };
+  const marks = [], badges = new Map();
+  const editor = { document, setDecorations: (type, ranges) => { // the badges of a kind take the place of those before
+    const label = type.after && type.after.contentText;
+    if (label) badges.set(label, ranges.map(r => ({ line: (r.range || r).start, label, why: (r.hoverMessage || []).join('\n') })));
+  } };
   const anything = () => {
     const thing = new Proxy(function () {}, { get: (target, key) => key === Symbol.iterator ? [][Symbol.iterator].bind([]) : key === 'then' ? undefined : thing, apply: () => thing, construct: () => thing });
     return thing;
@@ -31,11 +34,10 @@ test('a proof says at its end whether it is proven, and a line that uses a word 
   const deep = object => new Proxy(object, { get: (target, key) => key in target ? target[key] : anything() });
   const stand = deep({
     Position: class { constructor(line, character) { this.line = line; this.character = character; } },
-    InlayHint: class { constructor(position, label) { this.position = position; this.label = label; } },
     Range: class { constructor(start, _, end) { this.start = start; this.end = end; } },
     Diagnostic: class { constructor(range, message, severity) { Object.assign(this, { range, message, severity }); } },
     DiagnosticSeverity: { Error: 0, Hint: 3 },
-    languages: deep({ createDiagnosticCollection: () => ({ set: (uri, found) => marks.push(...found), delete: () => {}, dispose: () => {} }), registerInlayHintsProvider: (selector, provider) => { providers.push(provider); return anything(); } }),
+    languages: deep({ createDiagnosticCollection: () => ({ set: (uri, found) => marks.push(...found), delete: () => {}, dispose: () => {} }) }),
     window: deep({ visibleTextEditors: [editor], createTextEditorDecorationType: made => ({ ...made, dispose: () => {} }), createOutputChannel: () => ({ appendLine: () => {} }) }),
     workspace: deep({ isTrusted: true, textDocuments: [], workspaceFolders: [], findFiles: async () => [], getConfiguration: () => ({ get: (key, fallback) => key === 'compiler' ? compiler : key === 'checkForUpdates' ? false : fallback }) }),
   });
@@ -45,15 +47,14 @@ test('a proof says at its end whether it is proven, and a line that uses a word 
   const extension = require('../extension');
   Module.prototype.require = original;
   extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
-  const hints = await providers[0].provideInlayHints(document, { start: { line: 0 }, end: { line: lines.length } });
-  const at = (text, nth = 0) => hints.filter(h => lines[h.position.line].trim() === text)[nth];
+  for (let wait = 0; wait < 100 && !(marks.length && badges.size === 2); wait++) await new Promise(done => setTimeout(done, 50));
+  const drawn = [...badges.values()].flat();
+  const at = (text, nth = 0) => drawn.filter(badge => lines[badge.line].trim() === text).sort((a, b) => a.line - b.line)[nth];
   assert.equal(at('the result is at most 100').label, 'proven');
   assert.equal(at('the result is at least 0', 3).label, 'not proven');
-  assert.match(at('the result is at least 0', 3).tooltip, /^it can give A - B/);
-  assert.ok(hints.every(h => ['proven', 'not proven'].includes(h.label)), 'no other line has a text at its end');
-  for (let wait = 0; wait < 100 && !(marks.length && drawn.length); wait++) await new Promise(done => setTimeout(done, 50));
+  assert.match(at('the result is at least 0', 3).why, /^it can give A - B/);
   const told = lib.parseProofs(require('node:child_process').execFileSync(compiler, ['proofs', program], { encoding: 'utf8' }));
   assert.deepEqual([...new Set(marks.map(m => m.range.start))].sort(), [...told].filter(([, line]) => !line.proof).map(([n]) => n).sort());
   assert.ok(marks.every(m => m.severity === 3 && /needs/.test(m.message)));
-  for (const [n, border] of drawn) if (lines[n].trim() === 'Proofs:') assert.match(border, /^solid solid/, 'the card starts at its title');
+  assert.ok(drawn.every(({ line }) => told.get(line).proof), 'no other line has a badge');
 });

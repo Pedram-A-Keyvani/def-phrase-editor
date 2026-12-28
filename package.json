@@ -2,7 +2,7 @@
   "name": "def-phrase",
   "displayName": "def-phrase",
   "description": "Code like a story: write programs in plain English with def-phrase. Colors, completion, hovers, problems, plans, and running them.",
-  "version": "0.99.65",
+  "version": "0.99.66",
   "publisher": "def-phrase",
   "license": "MIT",
   "icon": "icon.png",
@@ -494,17 +494,17 @@
           "format": "color-hex",
           "description": "Color of the hover underline (dashes) under the parts that fill a def's arguments, in dark themes, as #rrggbb. A theme color id (like charts.blue) works too. Clear it to use the default."
         },
-        "def-phrase.colors.dark.proofs": {
+        "def-phrase.colors.dark.proven": {
           "type": "string",
-          "default": "#25282E",
+          "default": "#7FC98B",
           "format": "color-hex",
-          "description": "Color of the card around the lines under Proofs:, in dark themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of the badge `proven` at the end of a line under Proofs:, in dark themes, as #rrggbb. Clear it to use the default."
         },
-        "def-phrase.colors.dark.proofsBorder": {
+        "def-phrase.colors.dark.notProven": {
           "type": "string",
-          "default": "#4A5160",
+          "default": "#E39A86",
           "format": "color-hex",
-          "description": "Color of the border of the card around the lines under Proofs:, in dark themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of the badge `not proven`, in dark themes, as #rrggbb. Clear it to use the default."
         },
         "def-phrase.colors.light.keyword": {
           "type": "string",
@@ -572,17 +572,17 @@
           "format": "color-hex",
           "description": "Color of the hover underline (dashes) under the parts that fill a def's arguments, in light themes, as #rrggbb. A theme color id (like charts.blue) works too. Clear it to use the default."
         },
-        "def-phrase.colors.light.proofs": {
+        "def-phrase.colors.light.proven": {
           "type": "string",
-          "default": "#F5F7FA",
+          "default": "#2F7A3A",
           "format": "color-hex",
-          "description": "Color of the card around the lines under Proofs:, in light themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of the badge `proven` at the end of a line under Proofs:, in light themes, as #rrggbb. Clear it to use the default."
         },
-        "def-phrase.colors.light.proofsBorder": {
+        "def-phrase.colors.light.notProven": {
           "type": "string",
-          "default": "#C3CAD6",
+          "default": "#A8432C",
           "format": "color-hex",
-          "description": "Color of the border of the card around the lines under Proofs:, in light themes, as #rrggbb. Clear it to use the default."
+          "description": "Color of the badge `not proven`, in light themes, as #rrggbb. Clear it to use the default."
         }
       }
     },
