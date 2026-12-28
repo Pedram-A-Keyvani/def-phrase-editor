@@ -11,7 +11,8 @@
       "number": "#C79BD6",
       "comment": "#6E7787",
       "underlineWord": "#88A9D8",
-      "underlineArgument": "#E8C27A"
+      "underlineArgument": "#E8C27A",
+      "proofs": "#2A2D33"
     },
     "light": {
       "keyword": "#2E5A9C",
@@ -24,7 +25,8 @@
       "number": "#7A4290",
       "comment": "#6A7380",
       "underlineWord": "#2E5A9C",
-      "underlineArgument": "#8A6210"
+      "underlineArgument": "#8A6210",
+      "proofs": "#F0F2F6"
     }
   },
   "scopes": [
@@ -117,6 +119,7 @@
     "number": "numbers and constant words",
     "comment": "comments",
     "underlineWord": "the hover underline under a def's fixed words",
-    "underlineArgument": "the hover underline (dashes) under the parts that fill a def's arguments"
+    "underlineArgument": "the hover underline (dashes) under the parts that fill a def's arguments",
+    "proofs": "the box behind the lines under Proofs:"
   }
 }

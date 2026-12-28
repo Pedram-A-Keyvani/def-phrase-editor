@@ -15,19 +15,19 @@ const bodyOf = line => bodies.filter(([, begin]) => begin.test(line)).map(([lang
 test('a definition line opens a body in its language', () => {
   for (const [line, language] of [
     ['html site page', 'html'],
-    ['css[only in this chapter] site style', 'css'],
+    ['css site style', 'css'],
     ['javascript web script', 'javascript'],
-    ['sql[NAME is set] NAME from TABLE', 'sql'],
+    ['sql NAME from TABLE', 'sql'],
   ]) assert.deepEqual(bodyOf(line), [language], line);
 });
 
 test('a C word opens C bodies under its given lines, and shared c opens C', () => {
   const machine = new RegExp(grammar.repository['machine-def'].begin);
-  for (const line of ['machine A + B', 'machine[NAME is set] give NAME', 'changes machine A0 - A1', 'machine a new table'])
+  for (const line of ['machine A + B', 'machine give NAME', 'changes machine A0 - A1', 'machine a new table'])
     assert.ok(machine.test(line), line);
   for (const line of ['def NUMBER squared', 'say machine', '    machine A', '// machine A + B']) assert.ok(!machine.test(line), line);
   assert.ok(new RegExp(grammar.repository['shared-c-block'].begin).test('shared c'));
-  const given = new RegExp(grammar.repository['machine-def'].patterns[0].match);
+  const given = new RegExp(grammar.repository['machine-def'].patterns[0].begin);
   assert.ok(given.test('    given int, int gives bool'));
   assert.ok(!given.test('        return A > B;'));
 });
@@ -61,11 +61,11 @@ test('every such line in the libraries is recognized', { skip: !fs.existsSync(LI
   assert.ok(found > 50, `only ${found} definitions found`);
 });
 
-test('machine words, with flags in brackets, open C bodies too', () => {
-  const machine = new RegExp(grammar.repository['machine-def'].begin);
-  for (const line of ['machine A * B', 'machine[NAME is set] NAME is VALUE', 'machine[BODY is under it] repeat COUNT times BODY', 'machine[for each SIGN in [>=, >, <=, <]] A SIGN B'])
-    assert.ok(machine.test(line), line);
-  assert.equal(grammar.repository['machine-def'].patterns[1].patterns[0].include, 'source.c');
+test('the C of a machine word is under its given lines, and what is said of the word over them is not C', () => {
+  const [given, ...others] = grammar.repository['machine-def'].patterns;
+  assert.equal(given.patterns[0].patterns[0].include, 'source.c');
+  assert.ok(!JSON.stringify(others).includes('source.c'));
+  assert.deepEqual(others.slice(-2), [{ include: '#title' }, { include: '#expression' }]);
 });
 
 test('a hook with a name is def-phrase, one without is C', () => {

@@ -134,7 +134,7 @@ test('the words a library declares are found from where they are written', { ski
   const indexes = indexFiles(files);
   const at = (text, needle) => lib.entryWordAt(text, text.indexOf(needle) + 1, indexes);
   assert.equal(at('machine A0 - A1', 'machine').entry.name, 'machine');
-  assert.equal(at('machine[BODY is under it] repeat A0 times BODY', 'machine').entry.name, 'machine');
+  assert.equal(at('machine repeat A0 times BODY\n        BODY is under it', 'machine').entry.name, 'machine');
   assert.equal(at('shared c', 'shared c').entry.kind, 'statement');
   assert.equal(at('    for each OP in > <', 'for').entry.kind, 'flag');
   assert.equal(at('say A0', 'say'), null);
@@ -227,8 +227,8 @@ test('a {name} in a block of html leads to what fills it in', () => {
 
 test('capital arguments and a family in brackets lead to their definition', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/language/def.def')) }, () => {
   const file = path.join(__dirname, 'x.def');
-  const indexes = indexFiles([[file, 'machine[for each SIGN in [>=, <]] A SIGN B\n    given int, int, gives bool\n        return A SIGN B;\ndef PERCENT percent of WHOLE\n    PERCENT\n']]);
-  for (const [line, needle, at] of [['x is a >= b', '>=', 0], ['x is a < b', '<', 0], ['say 5 percent of 80', 'percent', 3]]) {
+  const indexes = indexFiles([[file, 'machine A SIGN B\n        for each SIGN in [>=, <]\n    given int, int, gives bool\n        return A SIGN B;\ndef PERCENT percent of WHOLE\n    PERCENT\n']]);
+  for (const [line, needle, at] of [['x is a >= b', '>=', 0], ['x is a < b', '<', 0], ['say 5 percent of 80', 'percent', 4]]) {
     const found = lib.findDefinitions(line, line.indexOf(needle), indexes);
     assert.equal(found[0] && found[0].line, at, line);
   }
@@ -236,7 +236,7 @@ test('capital arguments and a family in brackets lead to their definition', { sk
 
 test('a literal word in capitals is part of the phrase', () => {
   const file = path.join(__dirname, 'x.def');
-  const indexes = indexFiles([[file, 'def VALUE as HTML\n    Phrase:\n    HTML is a word\n    Body:\n    VALUE\n']]);
+  const indexes = indexFiles([[file, 'def VALUE as HTML\n        HTML is a word\n    VALUE\n']]);
   assert.equal(lib.findDefinitions('say x as HTML', 'say x as HTML'.indexOf('HTML'), indexes).length, 1);
   assert.equal(lib.findDefinitions('say x as banana', 6, indexes).length, 0);
 });
@@ -329,7 +329,7 @@ test('a variable name is one word, whatever is in it', () => {
     ['main.def', ['a+b is 1', 'a/b is 2', 'a!~;b is 3', 'say a+b a/b a!~;b'].join('\n')], ['names.def', NAMES],
   ]);
   assert.deepEqual([...lib.variableNames(indexes)], ['a+b', 'a/b', 'a!~;b']);
-  const math = indexFiles([['math.def', ['machine[for each SIGN CHECK in [+ add, - sub]] A SIGN B'].join('\n')]]);
+  const math = indexFiles([['math.def', ['machine A SIGN B\n        for each SIGN CHECK in [+ add, - sub]'].join('\n')]]);
   assert.deepEqual(lib.findDefinitions('a + b', 2, math).map(def => def.pattern), ['A0 + A1'], 'spaces make the plus phrase');
   for (const [name, column] of [['a+b', 4], ['a/b', 8], ['a!~;b', 12]]) {
     assert.equal(lib.variableAt(indexes[0].lines[3], column, indexes).text, name);

@@ -2,7 +2,7 @@
   "name": "def-phrase",
   "displayName": "def-phrase",
   "description": "Code like a story: write programs in plain English with def-phrase. Colors, completion, hovers, problems, plans, and running them.",
-  "version": "0.99.63",
+  "version": "0.99.64",
   "publisher": "def-phrase",
   "license": "MIT",
   "icon": "icon.png",
@@ -494,6 +494,12 @@
           "format": "color-hex",
           "description": "Color of the hover underline (dashes) under the parts that fill a def's arguments, in dark themes, as #rrggbb. A theme color id (like charts.blue) works too. Clear it to use the default."
         },
+        "def-phrase.colors.dark.proofs": {
+          "type": "string",
+          "default": "#2A2D33",
+          "format": "color-hex",
+          "description": "Color of the box behind the lines under Proofs:, in dark themes, as #rrggbb. Clear it to use the default."
+        },
         "def-phrase.colors.light.keyword": {
           "type": "string",
           "default": "#2E5A9C",
@@ -559,6 +565,12 @@
           "default": "#8A6210",
           "format": "color-hex",
           "description": "Color of the hover underline (dashes) under the parts that fill a def's arguments, in light themes, as #rrggbb. A theme color id (like charts.blue) works too. Clear it to use the default."
+        },
+        "def-phrase.colors.light.proofs": {
+          "type": "string",
+          "default": "#F0F2F6",
+          "format": "color-hex",
+          "description": "Color of the box behind the lines under Proofs:, in light themes, as #rrggbb. Clear it to use the default."
         }
       }
     },

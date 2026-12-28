@@ -9,7 +9,7 @@ const { indexText } = require('./declared.js');
 
 const WORDS = ['def NAME is known', '    true', '', 'def TEXT contains PART', '    true', '', 'def ONE carries OTHER', '    true', '', 'def ONE matches OTHER', '    true', '',
   'def TABLE has KEY', '    true', '', 'def the values A and B are alike', '    true', '', 'def file PATH exists', '    true', '',
-  'machine[NAME is set] NAME is VALUE', '    given value', '        SET(NAME, VALUE);', ''].join('\n');
+  'machine NAME is VALUE\n        NAME is set', '    given value', '        SET(NAME, VALUE);', ''].join('\n');
 const words = indexText('/l/words.def', WORDS);
 const found = (line, word) => lib.findDefinitions(line, line.indexOf(word), [words]).map(d => d.readable);
 

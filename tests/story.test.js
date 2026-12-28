@@ -9,8 +9,8 @@ const { indexText, inLibrary } = require('./declared.js');
 
 const ERRORS = [
   'Stops here because of MESSAGE.', '---', 'machine give up because MESSAGE', '    given value', '        dl_fail(where, dl_shown(MESSAGE));', '',
-  'Asks about the line before this one.', '---', 'machine[STEP is worked out later] STEP it did not work', '    given nothing, gives bool', '        GIVE(!TRY(STEP));', '',
-  'Runs STEP two times.', '---', 'machine[STEP is worked out later] STEP twice', '    given nothing', '        STEP; STEP;', ''].join('\n');
+  'Asks about the line before this one.', '---', 'machine STEP it did not work\n        STEP is worked out later', '    given nothing, gives bool', '        GIVE(!TRY(STEP));', '',
+  'Runs STEP two times.', '---', 'machine STEP twice\n        STEP is worked out later', '    given nothing', '        STEP; STEP;', ''].join('\n');
 const INDEX = 'phrase it did not work?\ndefined STEP it did not work\n';
 const file = inLibrary('errors.def', ERRORS, INDEX), index = indexText(file, ERRORS);
 const said = line => lib.phrasesIn(line, [index]).map(([start, end]) => line.slice(start, end));

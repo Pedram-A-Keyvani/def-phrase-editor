@@ -7,7 +7,8 @@ const help = require('../help');
 const text = `// a library
 
 // the questions
-machine[for each SIGN in [>=, >]] A SIGN B
+machine A SIGN B
+        for each SIGN in [>=, >]
     given int, int gives bool
         return A SIGN B && dl_ok("x");
 shared c
@@ -32,28 +33,28 @@ const flags = indexText('/nowhere/flags.def', [
 const at = (line, word, from = 0) => help.explainAt(index, line, index.lines[line].indexOf(word, from), [index, flags]);
 
 test('the lines under shared c are C', () => {
-  assert.ok(index.bodyLines.has(8));
-  assert.deepStrictEqual(at(9, 'return'), { c: true });
+  assert.ok(index.bodyLines.has(9));
+  assert.deepStrictEqual(at(10, 'return'), { c: true });
 });
 test('the parts of a definition line', () => {
-  assert.match(at(3, 'for').markdown, /\*\*for each NAMES in ITEMS\*\* \(flag\): makes one word for each item\.\n\nHere it makes `A >= B`, `A > B`\./);
-  assert.deepStrictEqual(at(3, 'for').target, { file: '/nowhere/flags.def', line: flags.lines.indexOf('statement for each NAMES in ITEMS') });
+  assert.match(at(4, 'for').markdown, /\*\*for each NAMES in ITEMS\*\* \(flag\): makes one word for each item\.\n\nHere it makes `A >= B`, `A > B`\./);
+  assert.deepStrictEqual(at(4, 'for').target, { file: '/nowhere/flags.def', line: flags.lines.indexOf('statement for each NAMES in ITEMS') });
   assert.match(at(3, 'A SIGN').markdown, /argument/);
   assert.match(at(3, 'SIGN B').markdown, /`>=`, `>`/);
 });
 test('names in C', () => {
-  assert.match(at(5, 'A ').markdown, /argument of `A SIGN B`, here a `int`/);
-  assert.match(at(5, 'dl_ok').markdown, /static bool dl_ok[\s\S]*whether it is fine/);
+  assert.match(at(6, 'A ').markdown, /argument of `A SIGN B`, here a `int`/);
+  assert.match(at(6, 'dl_ok').markdown, /static bool dl_ok[\s\S]*whether it is fine/);
 });
 test('entry lines', () => {
-  assert.match(at(12, 'words').markdown, /how this entry is written after its name/);
+  assert.match(at(13, 'words').markdown, /how this entry is written after its name/);
   for (const part of ['hook', 'define']) {
-    const found = help.explainAt(index, 13, index.lines[13].search(new RegExp('\\b' + part + '\\b')), [index]);
+    const found = help.explainAt(index, 14, index.lines[14].search(new RegExp('\\b' + part + '\\b')), [index]);
     assert.deepStrictEqual(found.solid, [[4, 8], [9, 15]]);
     assert.deepStrictEqual(found.dotted, []);
   }
-  assert.match(at(13, 'hook').markdown, /hook define\*\*:[\s\S]*The C below runs while compiling/);
-  assert.match(at(13, 'define').markdown, /when a word is made/);
+  assert.match(at(14, 'hook').markdown, /hook define\*\*:[\s\S]*The C below runs while compiling/);
+  assert.match(at(14, 'define').markdown, /when a word is made/);
 });
 test('a hook in def-phrase, and the facts it sets', () => {
   const i = indexText('/nowhere/e.def', 'statement for\n    words for NAMES in ITEMS\n    hook define WORD\n        WORD["one for each"] is "NAMES in ITEMS"\n        WORD["color"] is 2\nstatement shared c\n    hook line LINE\n        LINE["shared c"] is true');
@@ -91,15 +92,17 @@ test('every line that is a pattern underlines its words solid and what fills the
     assert.deepStrictEqual(shows('statement for\n    words for A0 in A1', '    words for A0 in A1'.indexOf(part)), [['for', 'in'], ['A0', 'A1']]);
   }
   assert.deepStrictEqual(shows('machine f A\n    given int, text gives int or float'), [['given', 'gives', 'or'], ['int', 'text', 'int', 'float']]);
-  const header = 'machine[B is 0 when left out, for each SIGN in [+, -]] A SIGN B';
-  assert.deepStrictEqual(shows(header, header.indexOf('for')), [['for each', 'in'], ['SIGN', '[+, -]']]);
-  assert.deepStrictEqual(shows(header, header.indexOf('when')), [['is', 'when left out'], ['B', '0']]);
-  assert.deepStrictEqual(shows(header, header.indexOf('A SIGN')), [[], ['A', 'SIGN', 'B']]);
-  const callable = 'machine[c calls it dl_letters] number of letters in TEXT';
-  assert.deepStrictEqual(shows(callable, callable.indexOf('[c') + 1), [['c calls it'], ['dl_letters']]);
-  assert.deepStrictEqual(shows('def UNIT of X\n    Phrase:\n    X is taken as written', 7), [['is taken as written'], ['X']]);
-  const each = 'machine[BODY is under it, ITEM is set] for each ITEM in ITEMS BODY';
-  assert.deepStrictEqual(shows(each, each.indexOf('is set')), [['is set'], ['ITEM']]);
+  const told = (said, word) => { // a flag, over a body
+    const i = lib.indexText('/nowhere/c.def', `machine A SIGN B\n        ${said}\n    given int`, lib.languageNames([DECLARED, flags.lines.join('\n')]));
+    const found = help.shapeAt(i, 1, i.lines[1].indexOf(word), [i, flags]);
+    return [found.solid, found.dotted].map(spans => spans.map(([a, b]) => i.lines[1].slice(a, b)));
+  };
+  assert.deepStrictEqual(shows('machine A SIGN B', 8), [[], ['A', 'SIGN', 'B']]);
+  assert.deepStrictEqual(told('for each SIGN in [+, -]', 'for'), [['for each', 'in'], ['SIGN', '[+, -]']]);
+  assert.deepStrictEqual(told('B is 0 when left out', 'when'), [['is', 'when left out'], ['B', '0']]);
+  assert.deepStrictEqual(told('c calls it dl_letters', 'c calls'), [['c calls it'], ['dl_letters']]);
+  assert.deepStrictEqual(told('X is taken as written', 'taken'), [['is taken as written'], ['X']]);
+  assert.deepStrictEqual(told('B is set', 'is set'), [['is set'], ['B']]);
 });
 
 test('how the compiler reads a line is shown as it says', () => {
@@ -111,7 +114,7 @@ test('how the compiler reads a line is shown as it says', () => {
 });
 
 test('a definition where it is used shows the phrase found, not its header', () => {
-  const i = indexText('/nowhere/d.def', 'machine[for each SIGN CHECK in [+ add, - sub]] A SIGN B\n    given int, int gives int');
+  const i = indexText('/nowhere/d.def', 'machine A SIGN B\n        for each SIGN CHECK in [+ add, - sub]\n    given int, int gives int');
   assert.deepStrictEqual(help.cardOf(i, 0, 'A0 - A1'), { title: 'A - B' });
   assert.deepStrictEqual(help.cardOf(i, 0, 'A0 + A1'), { title: 'A + B' });
 });
@@ -122,51 +125,51 @@ test('a reading from a compiler that still wrote levels keeps its phrase', () =>
 });
 
 test('a flag the editor does not know is read from its library, words and hover', () => {
-  const own = indexText('/nowhere/shouted.def', 'The flag `[NAMES is shouted]`.\n==============================\n\nthe places are said loudly.\n---------------------------\nstatement NAMES is shouted\n    hook define WORD\n        WORD is WORD');
-  const i = indexText('/nowhere/s.def', 'def greet FIRST and LAST\n    Phrase:\n    FIRST LAST is shouted\n    Body:\n    FIRST');
-  const line = i.lines[2];
-  const shape = help.shapeAt(i, 2, line.indexOf('shouted'), [i, own]);
+  const own = indexText('/nowhere/shouted.def', 'The flag `NAMES is shouted`.\n============================\n\nthe places are said loudly.\n---------------------------\nstatement NAMES is shouted\n    hook define WORD\n        WORD is WORD');
+  const i = lib.indexText('/nowhere/s.def', 'def greet FIRST and LAST\n        FIRST LAST is shouted\n    FIRST', lib.languageNames([own.lines.join('\n')]));
+  const line = i.lines[1];
+  const shape = help.shapeAt(i, 1, line.indexOf('shouted'), [i, own]);
   assert.deepStrictEqual([shape.solid, shape.dotted].map(spans => spans.map(([a, b]) => line.slice(a, b))), [['is shouted'], ['FIRST LAST']]);
-  const said = help.explainAt(i, 2, line.indexOf('is shouted'), [i, own]);
+  const said = help.explainAt(i, 1, line.indexOf('is shouted'), [i, own]);
   assert.strictEqual(said.markdown, '**NAMES is shouted** (flag): the places are said loudly.');
   assert.deepStrictEqual(said.target, { file: '/nowhere/shouted.def', line: 5 });
-  assert.strictEqual(help.explainAt(i, 2, line.indexOf('is shouted'), [i]), null);
+  assert.strictEqual(help.explainAt(i, 1, line.indexOf('is shouted'), [i]), null);
 });
 
 test('a flag says what the library says it does', () => {
-  const i = indexText('/nowhere/t.def', 'def COUNT hundred REST\n    Phrase:\n    REST is 0 when left out\n    Body:\n    COUNT * 100 + REST');
-  const on = help.explainAt(i, 2, i.lines[2].indexOf('when'), [i, flags]);
+  const i = lib.indexText('/nowhere/t.def', 'def COUNT hundred REST\n        REST is 0 when left out\n    COUNT * 100 + REST', lib.languageNames([DECLARED, flags.lines.join('\n')]));
+  const on = help.explainAt(i, 1, i.lines[1].indexOf('when'), [i, flags]);
   assert.match(on.markdown, /\*\*NAME is VALUE when left out\*\* \(flag\): a line may leave the place out\./);
 });
 
 test('a C name says how C calls this machine word, also where C calls it', () => {
-  const i = indexText('/nowhere/named.def', 'machine[c calls it dl_letters] number of letters in TEXT\n    given text, gives int\n        return 0;\n\nmachine length of TEXT\n    given text, gives int\n        return dl_letters(TEXT, where);');
-  const on = (word) => help.explainAt(i, 0, i.lines[0].indexOf(word) + (word === '[c' ? 1 : 0), [i, flags]);
-  assert.match(on('[c').markdown, /\*\*c calls it NAME\*\* \(flag\): C calls the word by NAME\./);
+  const i = indexText('/nowhere/named.def', 'machine number of letters in TEXT\n        c calls it dl_letters\n    given text, gives int\n        return 0;\n\nmachine length of TEXT\n    given text, gives int\n        return dl_letters(TEXT, where);');
+  const on = word => help.explainAt(i, 1, i.lines[1].indexOf(word), [i, flags]);
+  assert.match(on('c calls').markdown, /\*\*c calls it NAME\*\* \(flag\): C calls the word by NAME\./);
   assert.match(on('dl_letters').markdown, /C calls `number of letters in TEXT` as `dl_letters\(TEXT, where\)`/);
-  const called = help.explainAt(i, 6, i.lines[6].indexOf('dl_letters'), [i]);
+  const called = help.explainAt(i, 7, i.lines[7].indexOf('dl_letters'), [i]);
   assert.match(called.markdown, /dl_letters\(TEXT, where\)/);
   assert.deepStrictEqual(called.target, { file: '/nowhere/named.def', line: 0 });
 });
 
 test('an indented place is the lines below, not a word of the line', () => {
-  const i = indexText('/nowhere/f.def', 'loops\n---\nmachine[BODY is under it] repeat COUNT times BODY\n    given int\n        for (int64_t i = 0; i < COUNT; i++) BODY\n\nchoices\n---\nmachine[THEN is under it, ELSE is under it, QUESTION decides] if QUESTION THEN otherwise ELSE\n    given bool\n        if (QUESTION) THEN else ELSE');
+  const i = indexText('/nowhere/f.def', 'loops\n---\nmachine repeat COUNT times BODY\n        BODY is under it\n    given int\n        for (int64_t i = 0; i < COUNT; i++) BODY\n\nchoices\n---\nmachine if QUESTION THEN otherwise ELSE\n        THEN is under it\n        ELSE is under it\n        QUESTION decides\n    given bool\n        if (QUESTION) THEN else ELSE');
   const [loop] = lib.findDefinitions('repeat 3 times', 2, [i]);
   assert.strictEqual(loop.line, 2);
   assert.strictEqual(loop.pattern, 'repeat A0 times');
   const [choice] = lib.findDefinitions('if x > 2', 1, [i]);
-  assert.strictEqual(choice.line, 8);
+  assert.strictEqual(choice.line, 9);
   assert.strictEqual(lib.descriptionOf(i, choice.line), 'choices');
 });
 
 test('an answers line says what the compiler works out', () => {
-  const i = indexText('/nowhere/g.def', 'machine[for each SIGN CHECK in [+ add, - sub]] A SIGN B\n    answers SIGN\n    given int, int, gives int\n        return A SIGN B;\nmachine A plus B\n    answers +\n    given int, int, gives int\n        return A + B;\nmachine VALUE is a number\n    answers int or float\n    given value, gives bool\n        return 1;');
+  const i = indexText('/nowhere/g.def', 'machine A SIGN B\n        for each SIGN CHECK in [+ add, - sub]\n    answers SIGN\n    given int, int, gives int\n        return A SIGN B;\nmachine A plus B\n    answers +\n    given int, int, gives int\n        return A + B;\nmachine VALUE is a number\n    answers int or float\n    given value, gives bool\n        return 1;');
   const on = (line, column) => help.explainAt(i, line, column, [i]);
-  const sign = on(1, i.lines[1].indexOf('SIGN'));
+  const sign = on(2, i.lines[2].indexOf('SIGN'));
   assert.match(sign.markdown, /\*\*SIGN\*\* stands for `\+`, `-`[\s\S]*`answers \+`: for two whole numbers it is C's `\+`[\s\S]*`answers -`/);
-  assert.match(on(5, i.lines[5].indexOf('+')).markdown, /^`answers \+`: [\s\S]*no check/);
-  assert.match(on(9, i.lines[9].indexOf('float')).markdown, /`answers int or float`: true exactly when its argument/);
-  assert.match(on(9, i.lines[9].indexOf('answers')).markdown, /\*\*answers\*\*: what the compiler may work out/);
+  assert.match(on(6, i.lines[6].indexOf('+')).markdown, /^`answers \+`: [\s\S]*no check/);
+  assert.match(on(10, i.lines[10].indexOf('float')).markdown, /`answers int or float`: true exactly when its argument/);
+  assert.match(on(10, i.lines[10].indexOf('answers')).markdown, /\*\*answers\*\*: what the compiler may work out/);
 });
 test('a folder among the resources lists its files and their entries', () => {
   const fs = require('fs'), os = require('os'), path = require('path');
@@ -185,7 +188,7 @@ test('a folder among the resources lists its files and their entries', () => {
 });
 
 test('a phrase whose place may be left out is found with it and without', () => {
-  const own = indexText('/nowhere/left.def', 'statement NAME is VALUE when left out\n    hook define WORD\n        WORD["left out"] is "NAME is VALUE"\n\ndef AMOUNT pounds REST\n    Phrase:\n    REST is 0 when left out\n    Body:\n    AMOUNT * 100 + REST');
+  const own = indexText('/nowhere/left.def', 'statement NAME is VALUE when left out\n    hook define WORD\n        WORD["left out"] is "NAME is VALUE"\n\ndef AMOUNT pounds REST\n        REST is 0 when left out\n    AMOUNT * 100 + REST');
   const names = lib.languageNames([DECLARED, own.lines.join('\n')]);
   const i = lib.indexText('/nowhere/left.def', own.lines.join('\n'), names);
   assert.deepStrictEqual(i.defs.map(d => d.pattern), ['A0 pounds A1', 'A0 pounds']);

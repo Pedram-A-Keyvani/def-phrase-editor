@@ -4,7 +4,7 @@ const { test } = require('node:test');
 const lib = require('../lib.js');
 const { indexText, NAMES } = require('./declared.js');
 
-const math = indexText('/l/formulas.def', ['def NUMBER²', '    1', '', 'def NUMBERⁿ', '    Phrase:', '    ⁿ is N', '    Body:', '    N', '', 'def |NUMBER|', '    1', '', 'def ⌊NUMBER⌋', '    1', '',
+const math = indexText('/l/formulas.def', ['def NUMBER²', '    1', '', 'def NUMBERⁿ', '        ⁿ is N', '    N', '', 'def |NUMBER|', '    1', '', 'def ⌊NUMBER⌋', '    1', '',
   'def √NUMBER', '    1', '', 'def NUMBER!', '    1', '', 'def ITEM ∈ LIST', '    1', '', 'def A₁ ∩ A₂', '    1', ''].join('\n'));
 const found = (line, sign) => lib.findDefinitions(line, line.indexOf(sign), [math]).map(d => d.readable);
 

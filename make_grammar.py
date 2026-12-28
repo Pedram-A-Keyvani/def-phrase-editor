@@ -29,18 +29,18 @@ RAISED = r"[\p{No}\p{Lm}]"  # small, above the line: `x²`, `xⁿ`
 
 
 def body_rule(name, scope):
-    """NAME[flags] PATTERN: the indented body below is written in that language."""
+    """NAME PATTERN: the indented body below is written in that language, under what is said of the word, further in."""
     return {
         "name": f"meta.def.{name}.def",
-        "begin": rf"^()({name})(\[[^\]]*\])?\s+(\S.*)$",  # nothing in front: `render html page` is a call
+        "begin": rf"^()({name})\s+(\S.*)$",  # nothing in front: `render html page` is a call
         "beginCaptures": {
             "1": {"name": "storage.modifier.def"},
             "2": {"name": "storage.type.def.def"},
-            "3": {"patterns": [{"include": "#bracket-flags"}]},
-            "4": {"patterns": [{"include": "#pattern"}]},
+            "3": {"patterns": [{"include": "#pattern"}]},
         },
         "end": r"^(?=\S)",
-        "patterns": [{"name": f"meta.embedded.block.{name}", "begin": r"^(?=[ \t])", "end": r"^(?=\S)",
+        "patterns": [{"begin": r"^(?= {8}|\t\t)", "end": r"^(?! {8}|\t\t)", "patterns": [{"include": "#expression"}]},
+                     {"name": f"meta.embedded.block.{name}", "begin": r"^(?=[ \t])", "end": r"^(?=\S)",
                       "patterns": [{"include": scope}]}],
     }
 
@@ -121,21 +121,21 @@ grammar = {
         # machine PHRASE: `given KINDS, gives KIND` lines (four spaces), each with a body in C below it
         "machine-def": {
             "name": "meta.machine.def",
-            "begin": rf"^((?:{MODIFIER}\s+)*)(machine)(\[(?:[^\[\]]|\[[^\[\]]*\])*\])?\s+(.*)$",
+            "begin": rf"^((?:{MODIFIER}\s+)*)(machine)\s+(.*)$",
             "beginCaptures": {
                 "1": {"name": "storage.modifier.def"},
                 "2": {"name": "storage.type.def.def"},
-                "3": {"name": "keyword.other.def"},
-                "4": {"patterns": [{"include": "#pattern"}]},
+                "3": {"patterns": [{"include": "#pattern"}]},
             },
             "end": r"^(?=\S)",
             "patterns": [
                 {
-                    "match": r"^( {4}|\t)(given)\b(.*)$",
-                    "captures": {"2": {"name": "keyword.control.def"}, "3": {"patterns": [{"include": "#kinds"}]}},
+                    "begin": r"^( {4}|\t)(given)\b(.*)$",
+                    "beginCaptures": {"2": {"name": "keyword.control.def"}, "3": {"patterns": [{"include": "#kinds"}]}},
+                    "end": r"^(?! {8}|\t\t|\s*$)",
+                    "patterns": [{"name": "meta.embedded.block.c", "begin": r"^(?= {8}|\t\t)", "end": r"^(?! {8}|\t\t|\s*$)",
+                                  "patterns": [{"include": "source.c"}]}],
                 },
-                {"name": "meta.embedded.block.c", "begin": r"^(?= {8}|\t\t)", "end": r"^(?! {8}|\t\t|\s*$)",
-                 "patterns": [{"include": "source.c"}]},
                 # answers int or float, answers and, answers + : what the compiler may work out itself
                 {
                     "match": r"^( {4}|\t)(answers)\b(.*)$",
@@ -145,6 +145,8 @@ grammar = {
                         {"name": "variable.parameter.def", "match": r"\b[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])"},
                     ]}},
                 },
+                {"include": "#title"},
+                {"include": "#expression"},  # what is said of the word, and its proofs
             ],
         },
         # C that the words of a library share
@@ -175,15 +177,7 @@ grammar = {
             },
         },
 
-        # the flags in brackets of a word in another language: [ITEM is set]
-        "bracket-flags": {
-            "patterns": [
-                {"name": "punctuation.section.brackets.def", "match": r"[\[\],]"},
-                {"name": "storage.modifier.def", "match": r"[^\[\],\s]+"},
-            ]
-        },
-
-        # the title over a part of a def: which there are, a library declares
+        # the title over a part of a word, `Proofs:`: a library declares it
         "title": {"match": r"^\s+([A-Z][a-z]+:)\s*$", "captures": {"1": {"name": "storage.type.def.def"}}},
 
         "language-fields": {

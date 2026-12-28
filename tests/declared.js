@@ -1,4 +1,4 @@
-// What a library declares for its words, for a test whose files do not: the flags in the brackets of a definition,
+// What a library declares for its words, for a test whose files do not: the flags of a word,
 // and how `not` denies a question. indexText reads a file as beside them.
 'use strict';
 const fs = require('node:fs');
@@ -17,13 +17,13 @@ const DECLARED = [
   flag('NAME decides', 'WORD["decides"] is "NAME"'),
   flag('ends the word', 'WORD["ends"] is true'),
   flag('c calls it NAME', 'WORD["c name"] is "NAME"'),
-  'machine[is → is not, are → are not, has → does not have, VERBs → does not VERB, VERBes → does not VERB, VERBies → does not VERBy] not QUESTION\n    answers not\n    given value, gives bool\n        return !dl_truth(QUESTION);\n',
+  'machine not QUESTION\n        is → is not\n        are → are not\n        has → does not have\n        VERBs → does not VERB\n        VERBes → does not VERB\n        VERBies → does not VERBy\n    answers not\n    given value, gives bool\n        return !dl_truth(QUESTION);\n',
   'statement shared c\n    hook line LINE\n        LINE["shared c"] is true\n\n',
-  ...[['Phrase:', 'flags'], ['Body:', 'body'], ['Needs:', 'needs'], ['Proofs:', 'proofs']].map(([name, part]) => `what is under ${name}\n---\nstatement ${name}\n    hook line LINE\n        LINE["title of"] is "${part}"\n\n`),
+  'what is under Proofs:\n---\nstatement Proofs:\n    hook line LINE\n        LINE["title of"] is "proofs"\n\n',
 ].join('');
 
 // a phrase that names a value, for a test whose programs name some
-exports.NAMES = 'machine[NAME is set] NAME is VALUE\n    given value\n        SET(NAME, VALUE);\n';
+exports.NAMES = 'machine NAME is VALUE\n        NAME is set\n    given value\n        SET(NAME, VALUE);\n';
 exports.DECLARED = DECLARED;
 exports.indexText = (file, text) => lib.indexText(file, text, lib.languageNames([DECLARED, text]));
 // the file NAME of a library in a folder of its own, beside its find index INDEX

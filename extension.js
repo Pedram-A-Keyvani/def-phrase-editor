@@ -56,6 +56,7 @@ const made = new Map(); // the words that lines of the program make, as the comp
 // "def-phrase.colors.dark.underlineWord" and "def-phrase.colors.dark.underlineArgument", and the light ones).
 let underline = null;
 let dotted = null; // the argument line
+let proofs = null; // the box behind the lines under `Proofs:`
 let underlined = null; // the editor that has the underline now
 
 function showUnderline(document, solidRanges, dottedRanges = []) {
@@ -284,10 +285,10 @@ function activate(context) {
   context.subscriptions.push(vscode.workspace.onDidOpenTextDocument(checkCompiler));
   // the colors: settings def-phrase.colors.dark.NAME and def-phrase.colors.light.NAME, whose
   // defaults are the palette (palette.json, from make_palette.py)
+  // a theme color id like charts.yellow is the CSS variable --vscode-charts-yellow
+  const css = color => color.startsWith('#') ? color : `var(--vscode-${color.replace(/\./g, '-')})`;
   const line = part => {
     const name = part === 'word' ? 'underlineWord' : 'underlineArgument';
-    // a theme color id like charts.yellow is the CSS variable --vscode-charts-yellow
-    const css = color => color.startsWith('#') ? color : `var(--vscode-${color.replace(/\./g, '-')})`;
     const style = color => part === 'word'
       ? { borderStyle: 'none none solid none', borderWidth: '0 0 1px 0', borderColor: css(color) }
       // arguments: 4px dashes with 5px gaps. VS Code has no option for dash spacing, so the
@@ -341,19 +342,29 @@ function activate(context) {
     if (!same(before, t)) await editor.update('tokenColorCustomizations', Object.keys(t).length ? t : undefined, vscode.ConfigurationTarget.Global);
     if (!same(beforeSemantic, m)) await editor.update('semanticTokenColorCustomizations', Object.keys(m).length ? m : undefined, vscode.ConfigurationTarget.Global);
   };
+  // the lines under `Proofs:` have a box behind them, as wide as the editor
+  const showProofs = logged('proof boxes', async editor => {
+    if (!editor || editor.document.languageId !== 'def-phrase') return;
+    const current = (await indexes(editor.document)).find(index => index.file === editor.document.uri.fsPath);
+    if (current && proofs) editor.setDecorations(proofs, lib.proofsIn(current).map(([from, to]) => new vscode.Range(from, 0, to, current.lines[to].length)));
+  });
   const makeLines = () => {
     clearUnderline();
     if (underline) underline.dispose();
     if (dotted) dotted.dispose();
     underline = line('word');
     dotted = line('argument');
+    if (proofs) proofs.dispose();
+    proofs = vscode.window.createTextEditorDecorationType({ isWholeLine: true,
+      light: { backgroundColor: css(colorOf('light', 'proofs')) }, dark: { backgroundColor: css(colorOf('dark', 'proofs')) } });
+    vscode.window.visibleTextEditors.forEach(showProofs);
   };
   makeLines();
   context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
     if (event.affectsConfiguration('def-phrase.colors')) { makeLines(); applyColors().catch(error => log.appendLine(`colors: ${error.message}`)); }
   }));
   applyColors().catch(error => log.appendLine(`colors: ${error.message}`));
-  context.subscriptions.push({ dispose: () => { underline.dispose(); dotted.dispose(); } });
+  context.subscriptions.push({ dispose: () => { underline.dispose(); dotted.dispose(); proofs.dispose(); } });
   context.subscriptions.push(
     vscode.window.onDidChangeTextEditorSelection(clearUnderline),
     vscode.window.onDidChangeActiveTextEditor(clearUnderline),
@@ -547,7 +558,7 @@ function activate(context) {
   let boxesLater = null;
   const showAllNamedColors = () => {
     clearTimeout(boxesLater);
-    boxesLater = setTimeout(() => vscode.window.visibleTextEditors.forEach(showNamedColors), 300);
+    boxesLater = setTimeout(() => vscode.window.visibleTextEditors.forEach(editor => { showNamedColors(editor); showProofs(editor); }), 300);
   };
   context.subscriptions.push(
     vscode.window.onDidChangeVisibleTextEditors(showAllNamedColors),

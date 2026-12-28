@@ -31,6 +31,8 @@ function flagsIn(text) {
     const said = flag && (/\badd\s+"([^"]+)"\s+to\s+\w+\["([^"]+)"\]/.exec(line) || /\w+\["([^"]+)"\]\s+is\s+(?:"([^"]+)"|(true))/.exec(line));
     if (said) flag.facts.push(/^\s*add\b/.test(line) ? { fact: said[2], value: said[1] } : { fact: said[1], value: said[2] || said[3] });
   });
+  // one that says a sign (`ⁿ is N`) is written with a sign: `REST is at least 0` is a question
+  for (const flag of flags) if (flag.facts.some(said => said.fact === 'signs')) flag.regex = new RegExp(flag.regex.source.replace('^(', '^(?![A-Za-z0-9_("])('), 'u');
   return flags;
 }
 // whether the statement at line N says something of a word (`hook define`), so it is a flag, and not of its line
@@ -79,7 +81,7 @@ const namesIn = (facts, fact) => (facts.get(fact) || []).flatMap(said => said.sp
 // `is → is not` a word, `VERBs → does not VERB` what ends a verb. The longest ending comes first.
 function denialsIn(text, flags) {
   const found = [];
-  for (const m of text.matchAll(/^(?:[a-z]\w*[ \t]+)*[a-z]\w*\[([^\n]*→[^\n]*)\]/gm))
+  for (const m of text.matchAll(/^[ \t]+([^\s"][^\n"]* → [^\n"]*[^\s"])[ \t]*$/gm))
     for (const said of factsOf(m[1], flags).get('within') || []) {
       const [word, other] = said.split(' → ');
       const verb = /^([A-Z]+)([a-z]*)$/.exec(word);
@@ -98,7 +100,7 @@ function languageNames(files) {
   names.denials = [];
   // and the statements whose lines below are C (`shared c`): a fact of the kernel, `shared c` or `hook c`
   names.holdsC = new Set();
-  // and the titles over the parts of a word: `Body:` -> what its lines are, `flags`, `body`, `needs` or `proofs`
+  // and the titles over a part of a word: `Proofs:` -> what its lines are, `proofs`
   names.titles = new Map();
   for (const text of texts) {
     for (const m of text.matchAll(/^language[ \t]+(\w+(?:[ \t]+\w+)*)[ \t]*$/gm)) names.add(m[1]);
@@ -139,8 +141,8 @@ function familyOf(facts) {
 // the places a line may leave out: `REST` of `[REST is 0 when left out]`
 const leftOut = facts => (facts.get('left out') || []).map(said => said.replace(/\s+is\s.*$/, ''));
 
-// `def say A0`, `machine[ends the word] give A0`, `html greeting`: a definition line starts with
-// its language, then flags in brackets, then the pattern; a word of a def that speaks of `self` may stand in front.
+// `def say A0`, `machine A + B`, `html greeting`: a definition line starts with
+// its language, then its flags (written under it, put in brackets by withFlags), then the pattern; a word of a def that speaks of `self` may stand in front.
 function parseDefinitionLine(text, languages) {
   const line = text.slice(MODIFIERS.exec(text)[0].length);
   const known = new Set(['def', 'machine', ...languages]);
@@ -288,7 +290,7 @@ function compile(made) {
 // A comment is plain lines with --- under them, or === under what the file is; three marks or more.
 // Its lines are the ones just above the marks, back to an empty line, a title or a line less indented than them.
 const MARKS = /^\s*(?:={3,}|-{3,})\s*$/;
-// the title over a part of a def, one word and a colon: which there are, and what is under each, the library declares (languages.titles)
+// the title over a part of a word, one word and a colon: which there are, the library declares (languages.titles)
 const TITLE = /^\s+([A-Z][a-z]+:)\s*$/;
 
 // The comments of LINES: each line of one, and each line of marks, to the number of its line of marks.
@@ -298,7 +300,10 @@ function commentsOf(lines) {
   lines.forEach((line, n) => {
     if (!MARKS.test(line)) return;
     under.set(n, n);
-    for (let k = n - 1; k >= 0 && lines[k].trim() && !under.has(k) && !TITLE.test(lines[k]) && margin(lines[k]) >= margin(line); k--) under.set(k, n);
+    let k = n - 1;
+    for (; k >= 0 && lines[k].trim() && !under.has(k) && !TITLE.test(lines[k]) && margin(lines[k]) >= margin(line); k--) under.set(k, n);
+    if (k >= 0 && lines[k].trim() && !under.has(k) && margin(lines[k]) < margin(line))
+      while (++k < n && margin(lines[k]) > margin(line)) under.delete(k); // right under a header and further in: what is said of the word
   });
   return under;
 }
@@ -366,30 +371,40 @@ function toggleComment(lines, from, to) {
   return edits;
 }
 
-// The titles of the defs in LINES, and the flags under one (the lines under the others are lines like any): line -> { part, title, header: the
-// first of the def lines it is under }, and the flags of each: header -> their text, a line each. TITLES: languages.titles.
-function titledIn(lines, comments, titles) {
-  const titled = new Map(), flags = new Map();
-  let header = -1, over = -1, part = null;
-  lines.forEach((line, n) => {
-    if (!line.trim() || comments.has(n)) return;
-    if (/^\S/.test(line)) {
-      if (!DEF_LINE.test(line)) header = -1;
-      else if (header < 0 || over !== header) header = n; // else another phrase over the same body
-      over = header, part = null;
-      return;
+// What the lines under each word of LINES are, when they are not its body: line -> { part, header, title }. The first of them that
+// are further in than the rest say what holds of the word, a flag (`flags`) or a question (`needs`); those under a title, what the
+// title says (`proofs`). HEADER is the first of the word's lines. Also the flags of each word: header -> their text, a line each.
+function titledIn(lines, comments, languages) {
+  const titled = new Map(), flags = new Map(), titles = languages.titles || new Map();
+  const words = wordStart(languages);
+  const depth = line => [.../^\s*/.exec(line)[0]].reduce((n, c) => n + (c === '\t' ? 4 : 1), 0);
+  for (let n = 0; n < lines.length; n++) {
+    if (comments.has(n) || !words.test(lines[n])) continue;
+    const header = n;
+    while (n + 1 < lines.length && !comments.has(n + 1) && words.test(lines[n + 1])) n++;
+    const under = [];
+    while (n + 1 < lines.length && !/^\S/.test(lines[n + 1])) if (lines[++n].trim()) under.push(n);
+    const least = Math.min(4, ...under.map(at => depth(lines[at]))); // the body's indent, also before it is written
+    let part = null, over = true;
+    for (const at of under) {
+      const text = lines[at].trim();
+      if (over && depth(lines[at]) === least) over = false;
+      if (comments.has(at)) continue;
+      const title = !over && titles.has(text);
+      if (title) part = titles.get(text);
+      if (over && saysFlag(text, languages.flags || [])) {
+        titled.set(at, { part: 'flags', title, header });
+        flags.set(header, [...(flags.get(header) || []), text]);
+      } else if (over || part) titled.set(at, { part: over ? 'needs' : part, title, header });
     }
-    over = -1;
-    if (header < 0) return;
-    const title = titles.has(line.trim());
-    if (title) part = titles.get(line.trim());
-    if (title || part === 'flags') titled.set(n, { part, title, header });
-    if (!title && part === 'flags') flags.set(header, [...(flags.get(header) || []), line.trim()]);
-  });
+  }
   return { titled, flags };
 }
-// LINE of a def with FLAGS in brackets, as a word of C has them: `def[ITEM is changed] double ITEM`
-const withFlags = (line, flags) => (flags ? line.replace(/\bdef(?=\s)/, () => `def[${flags.join(', ')}]`) : line);
+// how a line of a word starts: any words in front, then its language
+const wordStart = languages => new RegExp('^(?:[a-z]\\w*\\s+)*?(?:' + [...new Set(['def', 'machine', ...languages])].map(escapeRegex).join('|') + ')(?=\\s+\\S)');
+const saysFlag = (text, flags) => flags.some(flag => flag.regex.test(text));
+// LINE of a word with FLAGS in brackets, which the reader of a line takes in one: `def[ITEM is changed] double ITEM`
+const withFlags = (line, flags, languages) => (flags ? line.replace(wordStart(languages), start => `${start}[${flags.join(', ')}]`) : line);
 
 function indexText(file, text, languages = languageNames([text])) {
   const defs = [];
@@ -398,8 +413,8 @@ function indexText(file, text, languages = languageNames([text])) {
   const lines = text.split(/\r?\n/);
   const argumentName = 'A'; // a word's places, numbered: A0, A1, ...
   const commentLines = commentsOf(lines); // a line of a comment, or its line of marks -> the line of marks
-  const { titled, flags } = titledIn(lines, commentLines, languages.titles);
-  const flagged = new Map(); // a def line -> it with its flags in brackets
+  const { titled, flags } = titledIn(lines, commentLines, languages);
+  const flagged = new Map(); // a word's line -> it with its flags in brackets
   let inBody = false;
   let inHtml = null;           // the def or field line of the HTML body being read
   let entryBody = null;        // the entry field whose body is being read
@@ -417,6 +432,7 @@ function indexText(file, text, languages = languageNames([text])) {
     if (resources.own.has(number)) { inBody = false; inHtml = null; entryBody = null; group = null; return; }
     if (/^\s/.test(line) && line.trim()) {
       const text = line.trim();
+      if (titled.has(number)) { group = null; return; } // no line of the body
       if (ENTRY_FIELD.test(text)) {
         // a field starts its own body; a sibling field ends the one before it
         const on = ON_FIELD.exec(text);
@@ -442,7 +458,7 @@ function indexText(file, text, languages = languageNames([text])) {
     // `shared c`: the lines under it are C
     if (languages.holdsC && languages.holdsC.has(line.trimEnd())) { inBody = true; group = null; return; }
     let m;
-    const whole = withFlags(line, flags.get(group === null ? number : group));
+    const whole = withFlags(line, flags.get(group === null ? number : group), languages);
     const parsed = parseDefinitionLine(whole, languages);
     if (!parsed) group = null;
     // `language NAME`: an entry, whose hooks are under it
@@ -484,7 +500,18 @@ function indexText(file, text, languages = languageNames([text])) {
     }
   return { file, defs, entries, lines, bodyLines, definitionLines, htmlLines, languageLines, commentLines, sequence, entryBodies, resources, languages, titled, flagged };
 }
-// line N of INDEX, with its flags in brackets when it is a def's
+// The lines under each `Proofs:` of INDEX, with their title: [first, last] of each
+function proofsIn(index) {
+  const boxes = [];
+  for (const [n, at] of index.titled) if (at.part === 'proofs') {
+    if (at.title) boxes.push([n, n]);
+    else boxes.at(-1)[1] = n;
+  }
+  return boxes;
+}
+// whether line N of INDEX is a flag or a title, and no line of phrases
+const notRead = (index, n) => { const at = index.titled.get(n); return !!at && (at.title || at.part === 'flags'); };
+// line N of INDEX, with its flags in brackets when it is a word's
 const headerLine = (index, n) => index.flagged.get(n) ?? index.lines[n];
 
 // Every match of a def on a line, with greedy and with lazy arguments.
@@ -787,7 +814,7 @@ function variableNames(indexes, own = null) {
   const names = new Set(), patterns = namingLines(indexes), entries = entriesIn(indexes), syntax = syntaxWords(indexes);
   for (const index of indexes) {
     index.lines.forEach((line, n) => {
-      if (index.bodyLines.has(n) || index.commentLines.has(n) || index.definitionLines.has(n) || index.titled.has(n)) return;
+      if (index.bodyLines.has(n) || index.commentLines.has(n) || index.definitionLines.has(n) || notRead(index, n)) return;
       if (own && index !== own && /^\s/.test(line) && !(index.resources && index.resources.own.has(n))) return;
       if (index.resources && index.resources.own.has(n)) {
         const used = /^\s+(?:\S+\s+as\s+)?(\S+)\s+from\s+\S+\s*$/.exec(line);
@@ -1613,7 +1640,7 @@ function splitDescription(description) {
 }
 
 // Only the def line(s) of the definition on `line`: all the lines of a def group
-// (every way to write it). The body is a Ctrl+click away.
+// (every way to write it), and what is said of it under them. The body is a Ctrl+click away.
 function headerOf(index, line) {
   const lines = index.lines;
   const isDef = n => isDefLine(index, n);
@@ -1622,6 +1649,7 @@ function headerOf(index, line) {
   while (isDef(start - 1)) start--;
   let end = line;
   while (isDef(end + 1)) end++;
+  while (['flags', 'needs'].includes(index.titled.get(end + 1)?.part)) end++;
   return lines.slice(start, end + 1).join('\n');
 }
 
@@ -1813,18 +1841,18 @@ function completionsAt(index, n, column, indexes) {
 
   const text = before.trimStart();
   if (/^def\s/.test(text)) return []; // a new phrase is being written
-  const under = titledIn([...index.lines.slice(0, n), line.trim() ? line : '    x', ...index.lines.slice(n + 1)], index.commentLines, index.languages.titles).titled.get(n);
-  if (under && under.part === 'flags' && !under.title) { // the flags, a line each
+  const lines = [...index.lines.slice(0, n), line.trim() ? line : line + 'x', ...index.lines.slice(n + 1)];
+  const at = titledIn(lines, index.commentLines, index.languages).titled.get(n);
+  if (at && (at.part === 'flags' || at.part === 'needs')) { // over the body: a flag, or a question like any
     const offered = new Set();
     for (const other of visibleIndexes(index.file, indexes)) for (const entry of other.entries) {
       if (entry.kind !== 'flag' || offered.has(entry.name) || C_FLAGS.test(entry.name)) continue;
       offered.add(entry.name);
       let tab = 0;
-      add('statement', entry.name, entry.name.split(' ').map(word => (CAPITALS.test(word) ? `\${${++tab}:${word}}` : word)).join(' '), entryDescription(other, entry.line), { detail: 'flag', start: column - text.length, filter: entry.name });
+      add('statement', entry.name, entry.name.split(' ').map(word => (CAPITALS.test(word) ? `\${${++tab}:${word}}` : word)).join(' '), entryDescription(other, entry.line), { detail: 'flag', start: column - text.length, filter: entry.name, sort: '1' });
     }
-    return items;
   }
-  if (/^\s+[A-Z]?[a-z]*$/.test(before) && DEF_LINE.test(index.lines[headerOver(index.lines, n)] || ''))
+  else if (/^\s+[A-Z]?[a-z]*$/.test(before) && DEF_LINE.test(index.lines[headerOver(index.lines, n)] || ''))
     for (const other of visibleIndexes(index.file, indexes)) for (const entry of other.entries)
       if (entry.kind === 'statement' && index.languages.titles.has(entry.name)) add('statement', entry.name, entry.name, entryDescription(other, entry.line), { sort: '6' });
   if (underResources(index.lines, n)) {
@@ -1934,6 +1962,7 @@ function formatParts(text, languages) {
   const comments = commentsOf(lines);
   let body = null;
   let bodyLanguage = null; // after a word in another language (html, css, ...): that language, or null
+  const { titled } = titledIn(lines, comments, languages);
   let entry = false; // under an entry: its lines (hooks in C or def-phrase) stay as they are
   const lead = line => line.slice(0, line.length - line.trimStart().length);
   const width = line => [...lead(line)].reduce((n, c) => n + (c === '\t' ? indent : 1), 0);
@@ -1941,7 +1970,7 @@ function formatParts(text, languages) {
     const line = raw.replace(/\s+$/, '');
     const indented = /^\s/.test(line);
     if (body) {
-      if (!line || indented) { body.body.push(line); continue; }
+      if ((!line || indented) && !titled.has(n)) { body.body.push(line); continue; }
       parts.push(body);
       body = null;
     }
@@ -1952,7 +1981,7 @@ function formatParts(text, languages) {
       continue;
     }
     const content = line.trim();
-    if (indented && bodyLanguage) { body = { body: [line], language: bodyLanguage, indent }; continue; }
+    if (indented && bodyLanguage && !titled.has(n)) { body = { body: [line], language: bodyLanguage, indent }; continue; }
     if (indented && entry) { parts.push({ line }); continue; }
     if (!indented) {
       const parsed = parseDefinitionLine(content, languages);
@@ -2041,7 +2070,7 @@ function compilerWordAt(text, character) {
     const w = m[0];
     if (!COMPILER_HELP[w]) return null;
     const hit = { word: w, start: m.index, end: m.index + w.length };
-    const before = text.slice(0, m.index).replace(/\[.*$/, '').trim().split(/\s+/).filter(Boolean);
+    const before = text.slice(0, m.index).trim().split(/\s+/).filter(Boolean);
     const oneIn = /^( {4}|\t)$/.test(indent);
     if (indent === '') return w === 'resources' && text.trim() === w ? hit : null;
     if (!oneIn) return null;
@@ -2329,7 +2358,7 @@ function colorsIn(index, indexes, order) {
     }
   });
   index.lines.forEach((text, line) => {
-    if (isComment(index, line) || index.bodyLines.has(line) || index.htmlLines.has(line) || index.titled.has(line) || /^\s*(def|machine)\s/.test(text)) return;
+    if (isComment(index, line) || index.bodyLines.has(line) || index.htmlLines.has(line) || notRead(index, line) || /^\s*(def|machine)\s/.test(text)) return;
     for (const m of text.matchAll(/[\p{L}][\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]*/gu)) {
       if (!COLOR_NAMES[m[0].toLowerCase()] && !entries.some(e => e.name === m[0])) continue;
       if (found.some(f => f.line === line && f.start <= m.index && m.index < f.end)) continue;
@@ -2718,7 +2747,7 @@ function planDraft(steps, { comments = false } = {}) {
   steps.forEach((step, i) => { // the new words first: a def whose body says what to describe there
     if (!step.use || !step.define || !step.describe || (step.text || '').trim()) return;
     put(`def ${step.define}`, i);
-    for (const line of step.overBody || []) put('    ' + line, i);
+    for (const line of step.overBody || []) put('        ' + line, i);
     put(`    ${step.describe}`, i);
     put('    ' + '-'.repeat(Math.max(3, [...step.describe].length)), i);
     put('', i);
@@ -3371,7 +3400,7 @@ function joinedSpans(spans, line) {
 
 module.exports = {
   skillsIn, addSkills, joinedSpans, tidyComment,
-  headerArguments, headerLine, titledIn, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
+  headerArguments, headerLine, titledIn, proofsIn, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
   missingPackages, parseFind, parseFindJson, phraseDefinition, findSnippet, findCandidates, useNameFor, phrasePickPrompt, phrasesFromReply, usableFindLines, phrasePlacement, lineWithPhrase, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, phraseOfCall, partBodyPrompt, wordLineProblem, withPart, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription, headerFlags,

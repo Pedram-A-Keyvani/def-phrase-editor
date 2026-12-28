@@ -26,8 +26,8 @@ test('hovering a name with a sign does not show the phrase', async () => {
   const text = [
     'statement NAME is set\n    hook define WORD\n        WORD["has its name"] is "NAME"',
     'statement for each NAMES in ITEMS\n    hook define WORD\n        WORD["one for each"] is "NAMES in ITEMS"',
-    'machine[NAME is set] NAME is VALUE\n    given value\n        SET(NAME, VALUE);', '',
-    'machine[for each SIGN CHECK in [+ add, - sub]] A SIGN B',
+    'machine NAME is VALUE\n        NAME is set\n    given value\n        SET(NAME, VALUE);', '',
+    'machine A SIGN B\n        for each SIGN CHECK in [+ add, - sub]',
     '    given int, int, gives int',
     '        return A + B;',
     '',

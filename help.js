@@ -7,11 +7,11 @@ const lib = require('./lib');
 
 const NAME = /[A-Za-z_][A-Za-z_0-9]*|\d+(?:\.\d+)?/g;
 const ARGUMENT = /^(A\d*|[A-Z][A-Z0-9_]+|[B-Z])$/;
-// `counted def phrase` (a word in front), `machine[flags] phrase`
+// `counted def phrase` (a word in front), `machine[flags] phrase` (as lib.headerLine writes the flags under it)
 const HEADER = /^((?:[a-z]\w*\s+)*?)(def|machine)(\[(?:[^\[\]]|\[[^\]]*\])*\])?\s+(.+?)\s*$/;
 
 const HOOKS = {
-  define: 'runs when a word is made with this entry, before its phrase is read. A language first, then its flags. A statement with it is a flag: it is said of a word, under the title of the flags or in brackets.',
+  define: 'runs when a word is made with this entry, before its phrase is read. A language first, then its flags. A statement with it is a flag: it is said of a word, right under its line.',
   body: 'runs when the lines below a word are known. Only a language has it.',
   line: 'runs when a line that is this statement is read. Only a statement has it.',
 };
@@ -36,6 +36,7 @@ const FACTS = {
   prefer: 'def-phrase\'s: the files whose word the lines after this one, at its indent, take where two words are written alike: the first file first.',
   'prefer below': 'def-phrase\'s: the files whose word the lines under this one take where two words are written alike: `from lib/math:`.',
   'prefer within': 'def-phrase\'s: the files whose word a bracket on a line takes where two words are written alike: `(2 + 5 from lib/math)`. Goes with `part`.',
+  'title of': '`"proofs"`: the lines under the statement are what always holds of the word it is in, as `Proofs:` says.',
   part: 'def-phrase\'s: the name of `words` that takes the words read in the bracket, for `prefer within`.',
 };
 
@@ -99,7 +100,7 @@ const KINDS_ANSWERED = /^(nothing|bool|int|float|text|list|table)(\s+or\s+(nothi
 // The name of a def-phrase hook: the word it makes, or the statement's line.
 const hookName = (moment, name) => moment === 'line'
   ? `**${name}**: the line of this statement. \`${name}["shared c"] is true\` or \`${name}["hook c"] is true\` says what the compiler does with it, and \`${name}["runs first"] is "SELF"\` or \`${name}["runs last"] is "SELF"\` that the lines under it start or end what runs while compiling; any other fact is for the language that reads the line.`
-  : `**${name}**: the word being made. \`${name}["FACT"] is VALUE\` sets one of its facts: ${Object.keys(FACTS).filter(f => !['shared c', 'hook c', 'runs first', 'runs last', 'prefer', 'prefer below', 'prefer within', 'part'].includes(f)).map(f => '`' + f + '`').join(', ')}.`;
+  : `**${name}**: the word being made. \`${name}["FACT"] is VALUE\` sets one of its facts: ${Object.keys(FACTS).filter(f => !['title of', 'shared c', 'hook c', 'runs first', 'runs last', 'prefer', 'prefer below', 'prefer within', 'part'].includes(f)).map(f => '`' + f + '`').join(', ')}.`;
 
 // A fact a def-phrase hook sets: `WORD["reads"] is "def"`, `add "NAMES" to WORD["literal"]`; null elsewhere.
 function factAt(index, n, line, column) {
@@ -275,17 +276,9 @@ function resourceLine(index, n, hit, all) {
 }
 
 // What fills the places of the flags in a definition's brackets, as the header says.
-function bracket(header, hit, line, column, all) {
-  const { word, start } = hit;
-  if (header.stableCName === word) return { markdown: cCall(header) };
-  if (header.names.includes(word)) return { markdown: family(header, word) };
-  if (header.literal.has(word)) return { markdown: `**${word}**: part of the phrase, as \`literal\` says.` };
-  return null;
-}
-
-// A flag's own words in a definition's brackets (`[ITEM is set]`): what the library's `flag`
+// A flag's own words, on its line under a word (`ITEM is set`): what the library's `flag`
 // entry it is written as says, in the comment over it. A `for` flag also lists the words it makes.
-function flagWordAt(header, line, start, all, flags = lib.headerFlags(line, all.flatMap(i => i.entries || []))) {
+function flagWordAt(header, line, start, all, flags) {
   const flag = flags.find(f => f.solid.some(([s, e]) => start >= s && start < e));
   if (!flag) return null;
   const { entry } = flag;
@@ -346,8 +339,8 @@ function cName(index, n, hit, c, all, headers) {
     return null;
   }
   for (const other of [index, ...all.filter(i => i !== index)]) {
-    const at = other.lines.findIndex(l => { const h = /^machine\[/.test(l) && headerOf(l, other.languages.flags); return h && h.stableCName === word; });
-    if (at >= 0) return { markdown: cCall(headerOf(other.lines[at], other.languages.flags)), target: { file: other.file, line: at } };
+    const at = other.lines.findIndex((l, i) => { const h = /^machine\s/.test(l) && headerOf(lib.headerLine(other, i), other.languages.flags); return h && h.stableCName === word; });
+    if (at >= 0) return { markdown: cCall(headerOf(lib.headerLine(other, at), other.languages.flags)), target: { file: other.file, line: at } };
   }
   const places = [];
   if (c.kind === 'word') places.push({ file: index.file, lines: index.lines, from: c.given + 1, to: n + 1 });
@@ -383,7 +376,7 @@ const LINES = [
   [/^(language|statement|mistake)\s+(.+?)\s*$/d, 'SD'],
 ];
 
-// A line under a title of a def: { header, flag } the flag it is; or { title }
+// A line under a word that is a flag: { header, flag }; or a title: { title }
 function titledAt(index, n, all) {
   const at = index.titled.get(n);
   if (!at) return null;
@@ -394,7 +387,7 @@ function titledAt(index, n, all) {
     const flag = lib.headerFlags(`def[${text}]`, all.flatMap(i => i.entries || []))[0];
     return { header: at.header, flag: flag && { ...flag, ...spans(flag) } };
   }
-  return { header: at.header };
+  return null;
 }
 
 // The pattern that the place under the cursor is part of: { solid, dotted }, or null.
@@ -435,12 +428,6 @@ function shapeAt(index, n, column, all = [index]) {
   if (given) return shape(split(words(0, line.length, w => ['given', 'gives', 'or', 'answers'].includes(w))));
   const header = headerOf(line, index.languages.flags);
   if (!header) return null;
-  // each flag in the brackets is the pattern of the library's `flag` entry it is written as
-  const open = line.indexOf('[');
-  if (open >= 0 && column > open && column < header.from) {
-    const flag = lib.headerFlags(line, all.flatMap(i => i.entries || [])).find(f => column >= f.start && column < f.end);
-    return flag ? shape(flag) : null;
-  }
   // the phrase being defined: on one of its arguments (its own words are looked up as a phrase)
   if (column < header.from) return null;
   const phrase = split(words(header.from, line.length, w => !header.arguments.includes(w) && !header.names.includes(w)));
@@ -484,6 +471,7 @@ function wordsAt(index, n, column, all, headers) {
     const header = headerOf(lib.headerLine(index, titled.header), index.languages.flags);
     if (header && header.arguments.includes(hit.word)) return answer({ markdown: `**${hit.word}**: argument of \`${header.phrase}\`.`, target: { file: index.file, line: titled.header } }, hit, true);
     if (header && header.names.includes(hit.word)) return answer({ markdown: family(header, hit.word) }, hit, true);
+    if (header && header.stableCName === hit.word) return answer({ markdown: cCall(header) }, hit, true);
     return titled.flag && header ? answer(flagWordAt(header, index.lines[n], hit.start, all, [titled.flag])) : null;
   }
   const fact = /^\s/.test(line) && factAt(index, n, line, column);
@@ -498,14 +486,9 @@ function wordsAt(index, n, column, all, headers) {
   // the kernel's tables, under the name the file's resource gives it
   const kernel = index.resources.names.map(r => /^(?:\S+\/)?kernel(?:\s+as\s+(\w+))?$/.exec(r.name)).find(Boolean);
   if (kernel && word === (kernel[1] || 'kernel') && line[hit.end] === '[') return answer({ markdown: `**${word}**: the kernel's tables, such as \`${word}["units"]["km"]\`. The name comes from this file's resource \`kernel\`.` });
-  const header = headerOf(line, index.languages.flags);
+  const header = headerOf(line, index.languages.flags) && headerOf(lib.headerLine(index, n), index.languages.flags);
   if (header) {
-    if (start < header.from && line.slice(0, start).includes('[')) {
-      const flag = flagWordAt(header, line, start, all);
-      if (flag) return answer(flag);
-      return answer(bracket(header, hit, line, column, all), hit, header.names.includes(word));
-    }
-    if (start >= header.from) {
+    if (start >= headerOf(line, index.languages.flags).from) {
       if (header.names.includes(word)) return answer({ markdown: family(header, word) }, hit, true);
       if (header.arguments.includes(word)) return answer({ markdown: `**${word}**: an argument. A word in capitals takes what is written in its place.` }, hit, true);
     }

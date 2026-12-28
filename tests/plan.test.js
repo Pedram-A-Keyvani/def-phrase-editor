@@ -414,13 +414,13 @@ test('a new word a plan proposes is a def over the program, its body what to des
     plan: 'ask for the height and the weight, and calculate the BMI', draft: '', uses: [],
     steps: [
       { step: 'ask for the height and the weight', depth: 0, found: true, lines: [{ line: 'ask for height', uses: [] }, { line: 'ask for weight', uses: [] }], left: [], phrases: [] },
-      { step: 'calculate the BMI', depth: 0, found: false, lines: [], left: ['BMI'], phrases: [], define: 'BMI of HEIGHT and WEIGHT', line_for: 'bmi is BMI of height and weight', line_uses: ['lib/language'], over_body: ['Phrase:', 'BMI is a word', 'Body:'], describe: 'describe how you want to calculate BMI' },
+      { step: 'calculate the BMI', depth: 0, found: false, lines: [], left: ['BMI'], phrases: [], define: 'BMI of HEIGHT and WEIGHT', line_for: 'bmi is BMI of height and weight', line_uses: ['lib/language'], over_body: ['BMI is a word'], describe: 'describe how you want to calculate BMI' },
       { step: 'say the BMI', depth: 0, found: true, lines: [{ line: 'say "The BMI is: " bmi', uses: ['lib/joined'] }], left: [], phrases: [] },
     ],
   });
   const planned = lib.planLines(output);
   assert.deepEqual(planned.lines, [
-    'def BMI of HEIGHT and WEIGHT', '    Phrase:', '    BMI is a word', '    Body:', '    describe how you want to calculate BMI', '    --------------------------------------', '',
+    'def BMI of HEIGHT and WEIGHT', '        BMI is a word', '    describe how you want to calculate BMI', '    --------------------------------------', '',
     'ask for height', 'ask for weight', 'bmi is BMI of height and weight', 'say "The BMI is: " bmi',
     '', 'resources', '    lib/language', '    lib/joined',
   ]);
