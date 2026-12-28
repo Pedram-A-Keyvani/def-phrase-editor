@@ -27,8 +27,15 @@ const FACTS = {
   ends: 'true: the word\'s C may end the word it is in with `END(PLACE)`, which then gives that place\'s value.',
   reads: 'who reads the lines below the header: a language with `hook read`, like `def`; `c` (`given` lines, each with its C, which the kernel reads); or `nothing`.',
   literal: 'words that are part of the phrase as written, not places (a word in capitals is otherwise a place): `add "NAMES" to WORD["literal"]`.',
-  'left out': 'a place a line may leave out, and what it is then: `WORD["left out"] is "REST is 0"`, as `REST is 0 when left out` says.',
-  'one for each': 'the line once for each item, with NAMES written as that item: `"NAMES in [a b, c d]"`, as `for each ...` says.',
+  own: 'true: only the files of the word\'s own package see it, as `only in this chapter` says.',
+  stops: 'true: the word never comes back, so what is proven of a line after it holds only where the word was not come to.',
+  outside: 'true: what the word gives or changes is outside the program (a file, the clock, what a person types), so what it said while compiling is not kept.',
+  'is the end': 'true: under the `Proofs:` of a word that holds lines, the word is when that one is done.',
+  'is changed': 'places of a def that are the names given there, which its lines set; of a word in C, the lists and tables it changes: `add "NAMES" to WORD["is changed"]`.',
+  signs: 'a sign beside a place that is a place of its own, and what that is called: `add "ⁿ N" to WORD["signs"]`.',
+  'c name': 'what other C calls the word by: `WORD["c name"] is "dl_letters"`.',
+  lines: 'the word\'s body, a line at a time, in a `hook body WORD`: `add "LINE" to WORD["lines"]`.',
+  instead: 'lines to read in the place of the word, or of the statement\'s line, each added: `add "LINE" to WORD["instead"]`. They are lines, with no dot at the end.',
   'shared c': 'true: the lines below the statement are C that every word of the library shares.',
   'hook c': 'true: the lines below the statement are C that the hooks of this file share.',
   'runs first': 'a name: the lines below the statement start what runs while compiling, in each file that uses this one as its kernel. The name stands for what that file calls the kernel.',
@@ -36,7 +43,8 @@ const FACTS = {
   prefer: 'def-phrase\'s: the files whose word the lines after this one, at its indent, take where two words are written alike: the first file first.',
   'prefer below': 'def-phrase\'s: the files whose word the lines under this one take where two words are written alike: `from lib/math:`.',
   'prefer within': 'def-phrase\'s: the files whose word a bracket on a line takes where two words are written alike: `(2 + 5 from lib/math)`. Goes with `part`.',
-  'title of': '`"proofs"`: the lines under the statement are what always holds of the word it is in, as `Proofs:` says.',
+  'title of': 'a name: the lines under the statement are kept with the word it is in, under that name. `"proofs"` is what always holds of the word, which the compiler shows.',
+  'links with': 'the name of a library of C, as the linker has it: `"sqlite3"`. The app is linked with it.',
   part: 'def-phrase\'s: the name of `words` that takes the words read in the bracket, for `prefer within`.',
 };
 
@@ -99,8 +107,8 @@ const KINDS_ANSWERED = /^(nothing|bool|int|float|text|list|table)(\s+or\s+(nothi
 
 // The name of a def-phrase hook: the word it makes, or the statement's line.
 const hookName = (moment, name) => moment === 'line'
-  ? `**${name}**: the line of this statement. \`${name}["shared c"] is true\` or \`${name}["hook c"] is true\` says what the compiler does with it, and \`${name}["runs first"] is "SELF"\` or \`${name}["runs last"] is "SELF"\` that the lines under it start or end what runs while compiling; any other fact is for the language that reads the line.`
-  : `**${name}**: the word being made. \`${name}["FACT"] is VALUE\` sets one of its facts: ${Object.keys(FACTS).filter(f => !['title of', 'shared c', 'hook c', 'runs first', 'runs last', 'prefer', 'prefer below', 'prefer within', 'part'].includes(f)).map(f => '`' + f + '`').join(', ')}.`;
+  ? `**${name}**: the line of this statement. \`${name}["shared c"] is true\` or \`${name}["hook c"] is true\` says what the compiler does with it, and \`${name}["runs first"] is "SELF"\` or \`${name}["runs last"] is "SELF"\` that the lines under it start or end what runs while compiling; \`add "LINE" to ${name}["instead"]\` writes a line in its place; any other fact is for the language that reads the line.`
+  : `**${name}**: the word being made. \`${name}["FACT"] is VALUE\` sets one of its facts: ${Object.keys(FACTS).filter(f => !['title of', 'links with', 'shared c', 'hook c', 'runs first', 'runs last', 'prefer', 'prefer below', 'prefer within', 'part'].includes(f)).map(f => '`' + f + '`').join(', ')}.`;
 
 // A fact a def-phrase hook sets: `WORD["reads"] is "def"`, `add "NAMES" to WORD["literal"]`; null elsewhere.
 function factAt(index, n, line, column) {
@@ -112,7 +120,7 @@ function factAt(index, n, line, column) {
   for (const m of line.matchAll(new RegExp('\\b' + hook[2] + '\\["([^"]+)"\\]', 'g'))) {
     if (column < m.index || column >= m.index + m[0].length) continue;
     const said = FACTS[m[1]];
-    return { markdown: said ? `**${m[1]}**: ${said}` : `**${m[1]}**: not a fact the compiler knows. A hook that sets it runs while compiling, so its file needs the resource \`kernel\`.`, start: m.index, end: m.index + m[0].length };
+    return { markdown: said ? `**${m[1]}**: ${said}` : `**${m[1]}**: a fact of the library's own: the compiler keeps it with the word, for the library to read.`, start: m.index, end: m.index + m[0].length };
   }
   if (column >= line.indexOf(hook[2]) && line.slice(column).startsWith(hook[2])) return { markdown: hookName(hook[1], hook[2]) };
   // a name of `words`: what it took is written in its place, in a text too
@@ -521,4 +529,4 @@ function wordsAt(index, n, column, all, headers) {
   return null;
 }
 
-module.exports = { explainAt, shapeAt, titledAt, cardOf, headersFor, cAt };
+module.exports = { FACTS, explainAt, shapeAt, titledAt, cardOf, headersFor, cAt };

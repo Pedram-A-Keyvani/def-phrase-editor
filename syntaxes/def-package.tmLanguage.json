@@ -28,6 +28,20 @@
           }
         },
         {
+          "match": "^(needs)\\s+(def-phrase)\\s+(v\\d+\\.\\d+\\.\\d+)\\s*$",
+          "captures": {
+            "1": {
+              "name": "keyword.control.def.package"
+            },
+            "2": {
+              "name": "entity.name.namespace.def.package"
+            },
+            "3": {
+              "name": "constant.numeric.def.package"
+            }
+          }
+        },
+        {
           "match": "^([\\w-]+)\\s+(from)\\s+(\\.\\.?/\\S*)\\s*$",
           "captures": {
             "1": {

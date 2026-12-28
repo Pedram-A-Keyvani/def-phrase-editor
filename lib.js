@@ -1528,11 +1528,13 @@ function missingPackages(app) {
 }
 
 // ---- package.txt: its lines are `start FILE`, `NAME from ADDRESS` with a `CHAPTER VERSION` line for each chapter under
-// it, `NAME from ADDRESS VERSION` for a package without chapters, `NAME from ../FOLDER`, and `replace ADDRESS => FOLDER`
+// it, `NAME from ADDRESS VERSION` for a package without chapters, `NAME from ../FOLDER`, `replace ADDRESS => FOLDER`, and
+// `needs def-phrase VERSION`
 const PACKAGE_HELP = {
   start: '**start FILE**: the file the app begins in, its story. `def-phrase run` (with no program) runs it, and it can have any name. A package without a `start` line is a library: it has words but no program.',
   from: '**NAME from ADDRESS**: a book, a git repository of chapters, and what this app calls it. Each chapter it takes is a line under it with a version of its own: `lists v0.1.0` is the resource `NAME/lists`. A package without chapters has its version on this line, and `NAME from ../FOLDER` is another app of this repository. `def-phrase add` writes these lines.',
   replace: '**replace ADDRESS => FOLDER**: an app uses the folder instead of the fetched book, to work on it. It is ignored in a package that another one uses, and the folder is written from this one.',
+  needs: '**needs def-phrase VERSION**: the oldest def-phrase this is for. An older one says that it is too old, and nothing else.',
   '=>': '**=>**: the folder after it stands in for the book before it.',
 };
 
@@ -1568,8 +1570,9 @@ function packageWordAt(line, character, book) {
     if (i === 2) return isHere(w.text) ? at('folder') : at('address', { address: w.text });
     return i === 3 ? at('version') : null;
   }
-  if (i === 0) return ['start', 'replace'].includes(w.text) ? at('keyword', { help: PACKAGE_HELP[w.text] }) : null;
+  if (i === 0) return ['start', 'replace', 'needs'].includes(w.text) ? at('keyword', { help: PACKAGE_HELP[w.text] }) : null;
   if (first === 'start' && i === 1) return at('file');
+  if (first === 'needs' && i === 2) return at('version');
   if (first === 'replace') {
     if (i === 1) return at('address', { address: w.text });
     if (i === 2 && w.text === '=>') return at('keyword', { help: PACKAGE_HELP['=>'] });

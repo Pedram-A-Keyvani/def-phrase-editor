@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const lib = require('../lib');
+const { library, noLibrary } = require('./beside');
 const { indexText, NAMES, DECLARED } = require('./declared.js');
 
 const indexFiles = files => {
@@ -95,8 +96,8 @@ test('the words the kernel reads have help where they are its words', () => {
 });
 
 // every compiler word of every library file has help, and the C bodies have none
-test('hover help covers every compiler word in the library files', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/grammar/def.def')) }, () => {
-  const folder = path.join(__dirname, '../../def-phrase-lib');
+test('hover help covers every compiler word in the library files', { skip: noLibrary }, () => {
+  const folder = library;
   const kinds = new Set(['value', 'int', 'float', 'text', 'list', 'table', 'bool', 'range', 'nothing']);
   let checked = 0;
   for (const file of lib.libraryFiles(folder)) {
@@ -117,8 +118,8 @@ test('hover help covers every compiler word in the library files', { skip: !fs.e
   assert.ok(checked > 300, `only ${checked} words checked`);
 });
 
-test('every operator of the compiler library has a definition to jump to', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/grammar/def.def')) }, () => {
-  const dir = path.join(__dirname, '../../def-phrase-lib');
+test('every operator of the compiler library has a definition to jump to', { skip: noLibrary }, () => {
+  const dir = library;
   const files = lib.libraryFiles(dir).map(f => [f, fs.readFileSync(f, 'utf8')]);
   const indexes = indexFiles(files);
   for (const op of ['+', '-', '*', '/', '=', '>=', '>', '<=', '<']) {
@@ -128,8 +129,8 @@ test('every operator of the compiler library has a definition to jump to', { ski
   }
 });
 
-test('the words a library declares are found from where they are written', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/grammar/def.def')) }, () => {
-  const dir = path.join(__dirname, '../../def-phrase-lib');
+test('the words a library declares are found from where they are written', { skip: noLibrary }, () => {
+  const dir = library;
   const files = lib.libraryFiles(dir).map(f => [f, fs.readFileSync(f, 'utf8')]);
   const indexes = indexFiles(files);
   const at = (text, needle) => lib.entryWordAt(text, text.indexOf(needle) + 1, indexes);
@@ -153,10 +154,10 @@ test('the C of an entry hook is not read as def-phrase, and a named hook is', ()
   assert.ok(!index.bodyLines.has(9), 'hook line LINE: def-phrase');
 });
 
-test('the hooks of def-phrase-lib with a NAME are def-phrase', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/grammar/def.def')) }, () => {
+test('the hooks of the library with a NAME are def-phrase', { skip: noLibrary }, () => {
   let checked = 0;
-  const folders = ['grammar'].map(name => path.join(__dirname, '../../def-phrase-lib', name));
-  for (const file of lib.libraryFiles(path.join(__dirname, '../../def-phrase-lib')).filter(f => folders.includes(path.dirname(f)))) {
+  const folders = ['grammar'].map(name => path.join(library, name));
+  for (const file of lib.libraryFiles(library).filter(f => folders.includes(path.dirname(f)))) {
     const text = fs.readFileSync(file, 'utf8');
     const index = lib.indexText(file, text, lib.languageNames([text]));
     let named = false; // under `hook line LINE`: def-phrase; under `hook line`: C
@@ -225,7 +226,7 @@ test('a {name} in a block of html leads to what fills it in', () => {
   assert.ok(lib.languageNames(['kernel["languages"]["css"] is "html"\n']).has('css'));
 });
 
-test('capital arguments and a family in brackets lead to their definition', { skip: !fs.existsSync(path.join(__dirname, '../../def-phrase-lib/grammar/def.def')) }, () => {
+test('capital arguments and a family in brackets lead to their definition', { skip: noLibrary }, () => {
   const file = path.join(__dirname, 'x.def');
   const indexes = indexFiles([[file, 'machine A SIGN B\n        for each SIGN in [>=, <]\n    given int, int, gives bool\n        return A SIGN B;\ndef PERCENT percent of WHOLE\n    PERCENT\n']]);
   for (const [line, needle, at] of [['x is a >= b', '>=', 0], ['x is a < b', '<', 0], ['say 5 percent of 80', 'percent', 4]]) {
@@ -278,6 +279,7 @@ test('the words of a package.txt line are told apart', () => {
   assert.deepEqual(at(replace, '../shapes'), ['folder', '../shapes']);
   assert.deepEqual(at(replace, '=>'), ['keyword', '=>']);
   assert.equal(at('package github.com/a/shapes', 'github'), null);
+  assert.deepEqual([at('needs def-phrase v1.0.0', 'needs'), at('needs def-phrase v1.0.0', 'v1')], [['keyword', 'needs'], ['version', 'v1.0.0']]);
 });
 test('a statement is found by its words, in brackets or at any depth', () => {
   const libText = [

@@ -16,7 +16,7 @@ It works alone. With GitHub Copilot signed in, it can also write new words for y
 3. Quit and open VS Code once.
 
 New to the language? **Get Started: Start with def-phrase** makes a first app with you, and
-[the guide](https://github.com/Pedram-A-Keyvani/def-phrase-sample/blob/main/GUIDE.md) teaches it.
+[def-phrase](https://github.com/Pedram-A-Keyvani/def-phrase#read-in-this-order) says what to read.
 
 <details>
 <summary>Other ways to install, update and uninstall</summary>

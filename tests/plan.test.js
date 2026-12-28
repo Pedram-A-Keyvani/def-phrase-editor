@@ -1,6 +1,6 @@
 // Writing from a plan: node --test tests/plan.test.js
 // The parts are tried alone; the panel is tried with the compiler and library beside this folder
-// (def-phrase and def-phrase-lib, as when working on them) and a stand-in for VS Code's webview.
+// (def-phrase and a library, as when working on them) and a stand-in for VS Code's webview.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -89,11 +89,9 @@ test('the page shows the plan it is given, and its script is JavaScript', () => 
 });
 
 // ---- the panel, with the compiler
-const compiler = path.join(__dirname, '..', '..', 'def-phrase', require('../lib').COMPILER);
-const library = path.join(__dirname, '..', '..', 'def-phrase-lib');
-const ready = fs.existsSync(compiler) && fs.existsSync(library);
+const { compiler, library, notReady } = require('./beside');
 
-test('Write from a plan: the selected plan is written a step at a time, checked, and written into the file', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+test('Write from a plan: the selected plan is written a step at a time, checked, and written into the file', { skip: notReady }, async () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-plan-'));
   fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
   const file = path.join(app, 'a.def');
@@ -175,7 +173,7 @@ test('Write from a plan: the selected plan is written a step at a time, checked,
   assert.deepEqual(logged.filter(line => /plan panel/.test(line)), [], 'nothing failed');
 });
 
-test('a plan step with no phrase gets installed phrases by meaning, checked with the compiler and its resources', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+test('a plan step with no phrase gets installed phrases by meaning, checked with the compiler and its resources', { skip: notReady }, async () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-plan-meaning-'));
   fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
   const file = path.join(app, 'a.def');
@@ -294,7 +292,7 @@ test('the lines a plan drafted: the resources they need, then the lines of each 
   assert.equal(lib.planLines('no command'), null);
 });
 
-test('Ctrl+Space on a plan written as a comment offers it written as lines, and the panel', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+test('Ctrl+Space on a plan written as a comment offers it written as lines, and the panel', { skip: notReady }, async () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-plan-'));
   fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
   const file = path.join(app, 'a.def');
@@ -359,15 +357,14 @@ test('a plan shows what it can do where the program goes on, and in a file with 
   assert.deepEqual(lib.planLenses(['Chance.', '===', '', 'say 1', '', 'resources', '    lib/console']), [], 'what the file is');
   assert.deepEqual(lib.planLenses(['say 0', 'the rest', '---', 'say 1', '']), [], 'a comment over the lines says what they do');
   // none in a library or a sample: their comments say what words and lines do
-  for (const root of [path.join(__dirname, '..', '..', 'def-phrase-lib'), path.join(__dirname, '..', '..', 'def-phrase-sample')]) {
-    if (!fs.existsSync(root)) continue;
+  for (const root of require('./beside').written) {
     for (const folder of [root, ...fs.readdirSync(root).map(d => path.join(root, d)).filter(d => fs.statSync(d).isDirectory() && !d.endsWith('.git'))])
       for (const name of fs.readdirSync(folder).filter(f => f.endsWith('.def')))
         assert.deepEqual(lib.planLenses(fs.readFileSync(path.join(folder, name), 'utf8').split('\n')), [], name);
   }
 });
 
-for (const [ends, name] of [['\n', 'LF'], ['\r\n', 'CRLF, as on Windows']]) test(`Write this plan, over a plan at the end of a file, writes its lines in its place (line ends: ${name})`, { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+for (const [ends, name] of [['\n', 'LF'], ['\r\n', 'CRLF, as on Windows']]) test(`Write this plan, over a plan at the end of a file, writes its lines in its place (line ends: ${name})`, { skip: notReady }, async () => {
   const app = fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-plan-'));
   fs.writeFileSync(path.join(app, 'package.txt'), packageText('a.def', library));
   const file = path.join(app, 'a.def');

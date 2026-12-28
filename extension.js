@@ -1181,6 +1181,8 @@ function registerPackageFiles(context) {
         text.appendMarkdown(target && fsNode.existsSync(target) ? `Kept in \`${target}\`.` : 'Not installed: run `def-phrase install`.');
       } else if (word.kind === 'name') {
         text.appendMarkdown(`**${word.value}**: what this app calls \`${word.line[2]}\`: ${word.line[3] ? `\`${word.value}\` under \`resources\` brings in all its files, and \`${word.value}/FILE\` one` : `\`${word.value}/CHAPTER\` under \`resources\` brings in a chapter of it`}.`);
+      } else if (word.kind === 'version' && word.line[0] === 'needs') {
+        text.appendMarkdown(`**${word.value}**: the oldest def-phrase this is for.`);
       } else if (word.kind === 'version') {
         text.appendMarkdown(`**${word.value}**: a version: a tag of the git repository, with the chapter's name before it (\`lists/${word.value}\`) when it is one of a chapter.`);
       } else if (word.kind === 'file') {
@@ -1204,13 +1206,13 @@ function registerPackageFiles(context) {
     provideCompletionItems: logged('package completion', (document, position) => {
       const before = document.lineAt(position.line).text.slice(0, position.character);
       if (/^\s*\w*$/.test(before)) {
-        return ['start', 'from', 'replace'].map(word => {
+        return ['start', 'needs', 'from', 'replace'].map(word => {
           const item = new vscode.CompletionItem(word, vscode.CompletionItemKind.Keyword);
           item.documentation = new vscode.MarkdownString(lib.PACKAGE_HELP[word]);
           return item;
         });
       }
-      if (/^[\w-]+\s+\w*$/.test(before) && !/^(start|replace)\s/.test(before)) return [new vscode.CompletionItem('from', vscode.CompletionItemKind.Keyword)];
+      if (/^[\w-]+\s+\w*$/.test(before) && !/^(start|replace|needs)\s/.test(before)) return [new vscode.CompletionItem('from', vscode.CompletionItemKind.Keyword)];
       return undefined;
     }),
   }));
@@ -2105,7 +2107,7 @@ async function describeCompletions(document, position, token) {
   const described = lib.describedLines(output || '');
   if (!described) { // what the compiler said instead, so that Ctrl+Space says why there is no draft
     const said = `${errors || ''}\n${output || ''}`;
-    const why = /no command `def-phrase describe`/.test(said) ? 'this library has no `def-phrase describe`: it comes with def-phrase-lib v0.21.0'
+    const why = /no command `def-phrase describe`/.test(said) ? 'the app\'s library has no `def-phrase describe`: `def-phrase add` brings a newer one'
       : (said.trim().split('\n')[0] || 'the compiler gave no draft');
     const item = new vscode.CompletionItem('Describe this def: no draft', vscode.CompletionItemKind.Snippet);
     Object.assign(item, keptAsTyped(document, position)), item.sortText = '\u0000';
@@ -2198,7 +2200,7 @@ async function writePlanBlock(args) {
     () => planOn(compiler, file, asked));
   const drafted = lib.planLines(output || '', asked.inDef);
   if (!drafted) return vscode.window.showErrorMessage(/no command `def-phrase plan`/.test(`${errors}${output}`)
-    ? 'def-phrase: this library has no `def-phrase plan`: it came with def-phrase-lib v0.18.0.' : `def-phrase plan said: ${(errors || output || '').trim()}`);
+    ? 'def-phrase: the app\'s library has no `def-phrase plan`: `def-phrase add` brings a newer one.' : `def-phrase plan said: ${(errors || output || '').trim()}`);
   await writePlanHere({ uri: args.uri, from: block.from, to: block.to, indent: block.indent, lines: drafted.lines });
 }
 
@@ -2275,7 +2277,7 @@ async function writeFromPlan(args) {
       }
       const said = `${errors || ''}${output || ''}`.trim();
       return post({ error: /no command `def-phrase plan`/.test(said)
-        ? 'This library has no `def-phrase plan`: it came with def-phrase-lib v0.18.0. Change the app\'s package.txt to need it, then install.'
+        ? 'The app\'s library has no `def-phrase plan`: `def-phrase add` brings a newer one.'
         : `def-phrase plan said:\n${said || 'nothing'}` });
     }
     if (message.take) return post({ taken: lib.withPhrase(message.take.step, message.take.phrase), at: message.at });

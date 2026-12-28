@@ -12,9 +12,7 @@ const { execFileSync } = require('node:child_process');
 const lib = require('../lib');
 const { WorkspaceEdit } = require('./edits');
 
-const compiler = path.join(__dirname, '..', '..', 'def-phrase', require('../lib').COMPILER);
-const library = path.join(__dirname, '..', '..', 'def-phrase-lib');
-const ready = fs.existsSync(compiler) && fs.existsSync(library);
+const { compiler, library, notReady } = require('./beside');
 
 const request = 'take two points from user and show him the distance between them';
 const answer = ['```def', 'The distance between two points.', '================================', '',
@@ -145,7 +143,7 @@ async function asked(replies) {
   return { sent, posted, logged, file, receive, text: () => text, write: made => { text = made; } };
 }
 
-test('Write this plan with Copilot: one answer, after the language page; the compiler and the examples check it; the words are left to describe', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+test('Write this plan with Copilot: one answer, after the language page; the compiler and the examples check it; the words are left to describe', { skip: notReady }, async () => {
   const { sent, posted, logged, file, receive, text: written } = await asked([answer]);
   const { steps, note } = posted.pop();
   assert.equal(sent.length, 1, 'one answer is taken');
@@ -176,7 +174,7 @@ test('Write this plan with Copilot: one answer, after the language page; the com
   assert.ok(logged.some(line => line.startsWith('Stand-in answered, ') && line.includes('def distance from X1 Y1 to X2 Y2')), 'the answer is in the output, as it was');
 });
 
-test('an example that gives another value is said, and the answer is kept', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+test('an example that gives another value is said, and the answer is kept', { skip: notReady }, async () => {
   const wrong = answer.replace('Example: distance from 0 0 to 3 4\n         → 5', 'Example: distance from 0 0 to 3 4\n         → 7');
   const { sent, posted } = await asked([wrong]);
   const { steps, note } = posted.pop();
@@ -185,7 +183,7 @@ test('an example that gives another value is said, and the answer is kept', { sk
   assert.match(note, /the example `distance from 0 0 to 3 4` gives 5, not 7/);
 });
 
-test('a new word whose places are in small letters is written with them in capitals, as the compiler says, not left as a comment', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+test('a new word whose places are in small letters is written with them in capitals, as the compiler says, not left as a comment', { skip: notReady }, async () => {
   const small = answer.replace('def distance from X1 Y1 to X2 Y2\n    the square root of (difference squared of X1 and X2 + difference squared of Y1 and Y2).',
     'def distance from x1 y1 to x2 y2\n    the square root of (difference squared of x1 and x2 + difference squared of y1 and y2).');
   assert.notEqual(small, answer);
@@ -205,7 +203,7 @@ function program(steps) {
 }
 
 for (const [name, reply] of [['first', first], ['later', later]]) {
-  test(`what does not read is left as a comment saying why, and the rest is kept (${name})`, { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+  test(`what does not read is left as a comment saying why, and the rest is kept (${name})`, { skip: notReady }, async () => {
     const { sent, posted, file } = await asked([reply]);
     const { steps, note } = posted.pop();
     assert.equal(sent.length, 1, 'one answer is taken');
@@ -272,7 +270,7 @@ async function wordMade(text, line, reply, part = {}) {
   return { text, said, file, edits, asked, sent };
 }
 
-test('Make a new word for this line: what Copilot writes goes into the file at once, a part that does not read as a comment of its own words', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+test('Make a new word for this line: what Copilot writes goes into the file at once, a part that does not read as a comment of its own words', { skip: notReady }, async () => {
   const start = 'Say the area of 3 by 4.\n\nresources\n    lib/grammar\n    lib/console\n';
   const good = '```def\nThe area of W by H.\nExample: area of 3 by 4\n         → 12\n-----------------------\ndef area of W by H\n    W * H.\n\nSay area of 3 by 4.\n```';
   const made = await wordMade(start, 0, good);
@@ -298,7 +296,7 @@ test('Make a new word for this line: what Copilot writes goes into the file at o
   assert.doesNotMatch(left.said.join('\n'), /does not read$/, 'no dialog to dismiss');
 });
 
-test('Make a new word keeps the other ways to say it stacked over one body', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+test('Make a new word keeps the other ways to say it stacked over one body', { skip: notReady }, async () => {
   const start = 'Say area of 3 by 4.\n\nresources\n    lib/grammar\n    lib/console\n';
   const reply = '```def\nThe area of W by H.\nExample: area of 3 by 4\n         → 12\n-----------------------\ndef area of W by H\ndef the area of W and H\n    W * H.\n\nSay area of 3 by 4.\n```';
   const made = await wordMade(start, 0, reply);
@@ -310,7 +308,7 @@ test('Make a new word keeps the other ways to say it stacked over one body', { s
   assert.match(execFileSync(compiler, ['run', made.file]).toString(), /12/);
 });
 
-test('Make a word for the selection: you say how the part is written and the word\'s line; Copilot writes its body; the rest of the line stays', { skip: !ready && 'no def-phrase and def-phrase-lib beside this folder' }, async () => {
+test('Make a word for the selection: you say how the part is written and the word\'s line; Copilot writes its body; the rest of the line stays', { skip: notReady }, async () => {
   const body = '    the square root of ((POINT1 x - POINT2 x) squared + (POINT1 y - POINT2 y) squared).';
   const start = [
     'def distance between POINT1 and POINT2', body, '-'.repeat(body.length), '',

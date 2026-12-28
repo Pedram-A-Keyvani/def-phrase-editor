@@ -42,8 +42,8 @@ test('a def-phrase line opens no body in another language', () => {
 });
 
 // every definition in another language in the libraries next to this folder
-const LIBRARIES = process.env.DEF_PHRASE_LIB || path.join(__dirname, '..', '..', 'def-phrase-lib');
-test('every such line in the libraries is recognized', { skip: !fs.existsSync(LIBRARIES) }, () => {
+const { library: LIBRARIES, noLibrary } = require('./beside');
+test('every such line in the libraries is recognized', { skip: noLibrary }, () => {
   const walk = folder => fs.readdirSync(folder, { withFileTypes: true }).flatMap(entry =>
     entry.name.startsWith('.') ? [] : entry.isDirectory() ? walk(path.join(folder, entry.name))
       : entry.name.endsWith('.def') ? [path.join(folder, entry.name)] : []);

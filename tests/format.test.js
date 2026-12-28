@@ -62,7 +62,7 @@ test('a comment and C stay as they are written', () => {
 });
 
 test('the library and the samples have this look already', () => {
-  const roots = ['def-phrase-lib', 'def-phrase-sample'].map(name => path.join(__dirname, '..', '..', name)).filter(root => fs.existsSync(root));
+  const roots = require('./beside').written;
   const files = roots.flatMap(root => fs.readdirSync(root, { recursive: true }).filter(f => f.endsWith('.def')).map(f => path.join(root, f)));
   const texts = files.map(f => fs.readFileSync(f, 'utf8')), languages = lib.languageNames(texts);
   const library = libraryOf(files.map((f, i) => lib.indexText(f, texts[i], languages)));

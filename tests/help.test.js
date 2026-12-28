@@ -1,8 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
 const lib = require('../lib');
 const { DECLARED, indexText } = require('./declared.js');
 const help = require('../help');
+const { FACTS } = help;
+const { kernel } = require('./beside');
 
 const text = `// a library
 
@@ -63,9 +66,9 @@ test('a hook in def-phrase, and the facts it sets', () => {
   assert.match(on(2, 'hook').markdown, /hook define WORD\*\*:[\s\S]*def-phrase below sets facts/);
   assert.match(on(2, 'WORD').markdown, /the word being made/);
   assert.deepStrictEqual(on(2, 'WORD').dotted, [[16, 20]]);
-  assert.match(on(3, 'one for').markdown, /\*\*one for each\*\*: the line once for each item/);
+  assert.match(on(3, 'one for').markdown, /\*\*one for each\*\*: a fact of the library's own/);
   assert.match(on(3, 'NAMES').markdown, /what `NAMES` took in `words for NAMES in ITEMS`/);
-  assert.match(on(4, 'color').markdown, /not a fact the compiler knows[\s\S]*the resource `kernel`/);
+  assert.match(on(4, 'color').markdown, /a fact of the library's own/);
   assert.match(on(6, 'LINE').markdown, /the line of this statement/);
   assert.match(on(7, 'shared').markdown, /C that every word of the library shares/);
   assert.match(on(1, 'NAMES').markdown, /takes the words written in its place/);
@@ -188,4 +191,11 @@ test('a phrase whose place may be left out is found with it and without', () => 
   const i = lib.indexText('/nowhere/left.def', own.lines.join('\n'), names);
   assert.deepStrictEqual(i.defs.map(d => d.pattern), ['A0 pounds A1', 'A0 pounds']);
   assert.strictEqual(lib.findDefinitions('say 2 pounds', 7, [i])[0].line, 4);
+});
+
+test('every fact of the kernel has help, and no other has', { skip: !fs.existsSync(kernel) && 'no def-phrase beside this folder' }, () => {
+  const page = fs.readFileSync(kernel, 'utf8');
+  const told = new Set([...page.matchAll(/^\|.*$/gm)].flatMap(([row]) => [...row.split('|')[1].matchAll(/`(?:WORD|LINE)\["([^"]+)"\]`/g)].map(m => m[1])).filter(fact => fact !== 'FACT'));
+  const ofTheLanguage = ['prefer', 'prefer below', 'prefer within', 'part'];
+  assert.deepEqual(Object.keys(FACTS).filter(fact => !ofTheLanguage.includes(fact)).sort(), [...told].filter(fact => !['text', 'phrase', 'took'].includes(fact)).sort());
 });
