@@ -7,8 +7,9 @@ const store = (globalThis.browser || globalThis.chrome).storage.local;
 const web = globalThis.content || globalThis; // Firefox: to ask as the page does, not as the extension, whom GitHub's lists refuse
 const got = async (address, how) => { const answer = await web.fetch(address); if (!answer.ok) throw new Error(`${address}: ${answer.status}`); return answer[how](); };
 // what never changes is kept: what git calls by its own hash
-const kept = async (hash, get) => (await store.get(hash))[hash] ?? get().then(async found => { await store.set({ [hash]: found }).catch(() => {}); return found; });
+const kept = async (hash, get) => !/^[0-9a-f]{40}$/.test(hash) ? get() : (await store.get(hash))[hash] ?? get().then(async found => { await store.set({ [hash]: found }).catch(() => {}); return found; });
 const missed = error => console.warn('def-phrase: some colors are missing,', error.message);
+const encoded = file => file.split('/').map(encodeURIComponent).join('/');
 
 // puts the .def files and package files of a folder of REPOSITORY, whose tree git calls HASH, in memory at `to`; those `wanted` picks
 async function bring(repository, hash, version, from, to, wanted = () => true) {
@@ -16,7 +17,7 @@ async function bring(repository, hash, version, from, to, wanted = () => true) {
     .filter(one => one.type === 'blob' && /\.def$|(^|\/)package\.(txt|sum)$/.test(one.path)).map(one => [one.path, one.sha]));
   const left = inside.filter(([file]) => wanted(file, inside));
   const next = async () => {
-    for (let one; (one = left.shift());) await kept(one[1], () => got(`https://raw.githubusercontent.com/${repository}/${version}/${(from + one[0]).split('/').map(encodeURIComponent).join('/')}`, 'text'))
+    for (let one; (one = left.shift());) await kept(one[1], () => got(`https://raw.githubusercontent.com/${repository}/${version}/${encoded(from + one[0])}`, 'text'))
       .then(text => files.set(`${to}${one[0]}`, text), missed);
   };
   await Promise.all(Array.from({ length: 8 }, next)); // no more at once, for GitHub refuses many
@@ -28,23 +29,29 @@ const chapter = line => {
   return hash && bring(repository, hash, encodeURIComponent(inside + version), inside, `/packages/github.com/${repository}${name ? '/' + name : ''}@${version}/${inside}`).catch(missed);
 };
 
-// the lines' colors of FILE of REPOSITORY as COMMIT has it, TEXT. What GitHub does not give is missing, no more: the grammar needs none of it
-async function colored(repository, commit, file, text) {
-  const top = `/repository/${repository}/${commit}/`;
-  let app = '';
-  await bring(repository, commit, commit, '', top, (one, all) => { // of its app: the nearest folder with a package.txt
-    const above = file.split('/').slice(0, -1);
-    while (above.length && !all.some(([other]) => other === [...above, 'package.txt'].join('/'))) above.pop();
-    app = above.map(part => part + '/').join('');
-    return one.startsWith(app);
-  }).catch(missed);
-  await Promise.all((files.get(`${top}${app}package.sum`) || '').split('\n').map(chapter));
-  files.set(top + file, text);
-  return colorsOf(top + file);
+// brings the app of the file at NAMES, the branch's name and then the file's, as COMMIT has it, or the branch; gives where the file is in memory
+async function brought(repository, commit, names) {
+  for (let cut = 1; cut < names.length; cut++) { // a branch may have a `/` in its name
+    const version = commit || encoded(names.slice(0, cut).join('/')), top = `/repository/${repository}/${version}/`, file = names.slice(cut).join('/');
+    let app = null;
+    await bring(repository, version, version, '', top, (one, all) => { // of its app: the nearest folder with a package.txt
+      if (app === null && all.some(([other]) => other === file)) {
+        const above = names.slice(cut, -1);
+        while (above.length && !all.some(([other]) => other === [...above, 'package.txt'].join('/'))) above.pop();
+        app = above.map(part => part + '/').join('');
+      }
+      return app !== null && one.startsWith(app);
+    }).catch(missed);
+    if (app === null) continue;
+    await Promise.all((files.get(`${top}${app}package.sum`) || '').split('\n').map(chapter));
+    return top + file;
+  }
+  throw new Error(`GitHub does not list ${names.join('/')}`);
 }
 
 let shown = null; // { place, lines: [text], colors }: the file of the page
 function paint() {
+  if (!document.adoptedStyleSheets.includes(sheet)) document.adoptedStyleSheets.push(sheet); // the page may have put its own in place of all
   const ranges = new Map();
   for (const line of shown ? document.querySelectorAll('[id^="LC"]') : []) {
     const n = Number(line.id.slice(2)) - 1;
@@ -64,14 +71,18 @@ async function look() {
   if (shown?.place === place || !place && !shown) return;
   shown = place && { place, lines: [], colors: [] };
   if (!place) return paint();
-  // what the page itself was made from: the file's path and commit, and its lines
-  const page = new DOMParser().parseFromString(await got(location.origin + place, 'text'), 'text/html');
-  const find = (one, key) => one && typeof one === 'object' ? key in one ? one : Object.values(one).map(inside => find(inside, key)).find(Boolean) : null;
-  const made = [...page.querySelectorAll('script[type="application/json"]')].map(script => { try { return JSON.parse(script.textContent); } catch { return null; } });
-  const lines = find(made, 'rawLines')?.rawLines, commit = find(made, 'refInfo'), repository = place.split('/').slice(1, 3).join('/');
-  if (!lines || !commit) return;
-  const colors = await colored(repository, commit.refInfo.currentOid, commit.path, lines.join('\n'));
-  if (shown?.place === place) shown = { place, lines, colors }, style(), paint();
+  const [, owner, name, , ...names] = place.split('/').map(decodeURIComponent), repository = `${owner}/${name}`;
+  const show = (lines, colors) => { if (shown?.place === place) shown = { place, lines, colors }, style(), paint(); };
+  // its text, or, of a repository that is not public, the lines that are on the page
+  const text = await got(`https://raw.githubusercontent.com/${repository}/${encoded(names.join('/'))}`, 'text')
+    .catch(() => [...document.querySelectorAll('[id^="LC"]')].map(line => line.textContent.replace(/\n$/, '')).join('\n'));
+  const lines = text.split(/\r?\n/), alone = `/alone/${names.at(-1)}`;
+  files.set(alone, text);
+  show(lines, colorsOf(alone)); // what the grammar knows, until its words are here
+  const commit = /"currentOid":"([0-9a-f]{40})"/.exec(await got(location.origin + place, 'text').catch(() => ''))?.[1];
+  const file = await brought(repository, commit, names);
+  files.set(file, text);
+  show(lines, colorsOf(file));
 }
 
 // the palette for the page as it is, light or dark
@@ -89,7 +100,6 @@ const changed = () => {
   soon = true;
   setTimeout(() => { soon = false; look().catch(error => console.warn('def-phrase:', error.message)); if (shown?.lines.length) paint(); }, 100);
 };
-document.adoptedStyleSheets.push(sheet);
 new MutationObserver(changed).observe(document.body, { childList: true, subtree: true });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => shown && style());
 changed();
