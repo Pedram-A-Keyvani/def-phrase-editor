@@ -24,6 +24,7 @@ class Hover {
 
 test('hovering a name with a sign does not show the phrase', async () => {
   const text = [
+    'language machine\n    hook define WORD\n        WORD["in c"] is true.',
     'statement NAME is set\n    hook define WORD\n        WORD["has its name"] is "NAME"',
     'statement for each NAMES in ITEMS\n    hook define WORD\n        WORD["one for each"] is "NAMES in ITEMS"',
     'machine NAME is VALUE\n        NAME is set\n    given value\n        SET(NAME, VALUE);', '',

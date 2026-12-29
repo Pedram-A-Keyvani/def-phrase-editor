@@ -5,7 +5,22 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const MODIFIERS = /^(?:[a-z]\w*\s+)*?(?=(?:def|machine)\b)|^/; // words in front of a definition: any, before def or machine
+// What starts the first line of a word that is no sentence, any words in front of it: `def`, and each language whose body is C, as the
+// libraries read so far declare them (the kernel's fact `in c`)
+const STARTS = new Set(['def']);
+const started = {};
+function startsWith(names) {
+  if (started.names && names.every(name => STARTS.has(name))) return;
+  for (const name of names) STARTS.add(name);
+  const any = started.names = [...STARTS].map(name => name.replace(/[^\w ]/g, '\\$&').replace(/ /g, '\\s+')).join('|');
+  started.modifiers = new RegExp(`^(?:[a-z]\\w*\\s+)*?(?=(?:${any})\\b)|^`);
+  started.header = new RegExp(`^((?:[a-z]\\w*\\s+)*?)(${any})(\\[(?:[^\\[\\]]|\\[[^\\]]*\\])*\\])?\\s+(.+?)\\s*$`);
+  started.typed = new RegExp(`^\\s*(?:${any})(?:\\s|$)`);
+  started.noSentence = new RegExp(`^(?:(?:[a-z]\\w*\\s+)*?(?:${any})[\\s[]|\\s+(?:${any})\\s(?!.*[.?:;]\\s*$)|(?:language|statement|mistake|resources)\\b)`);
+  started.lead = new RegExp(`^(?:[a-z]\\w*\\s+)*?(?:${any})(?:\\[.*?\\])?\\s+`);
+  started.arguments = new RegExp(`^\\s*(?:[\\p{L}\\p{Nd}_-]+\\s+)*(${any})(\\[[^\\]]*(?:\\[[^\\]]*\\][^\\]]*)*\\])?\\s+`, 'u');
+}
+startsWith([]);
 // a def line, after any words in front: `def area of SIZE`, `counted def area of SIZE`
 const DEF_HEAD = '^(?:[a-z]\\w*\\s+)*?def';
 const DEF_LINE = new RegExp(DEF_HEAD + '\\s'), DEF_WITH_PHRASE = new RegExp(DEF_HEAD + '\\s+\\S');
@@ -94,6 +109,36 @@ function denialsIn(text, flags) {
   return found.sort((a, b) => (length(a) === length(b) ? 0 : length(b) - length(a)));
 }
 
+// What the languages of TEXT say of the lines of their bodies: name -> { inC, words, help }. The kernel's fact `in c` says that the body is
+// C. The words of its lines that are not C are listed in the comment over the language, further in, each with two spaces or more before
+// what it means: `  WORD    what it says`.
+const saidOwn = new Map(); // text -> what it says
+function ownLines(text) {
+  if (!/^language[ \t]/m.test(text)) return [];
+  if (saidOwn.has(text)) return saidOwn.get(text);
+  const lines = text.split(/\r?\n/), comments = commentsOf(lines), found = [];
+  lines.forEach((line, n) => {
+    const head = !comments.has(n) && LANGUAGE_LINE.exec(line);
+    if (!head) return;
+    const own = { inC: false, words: new Set(), help: new Map() };
+    for (let k = n + 1; k < lines.length && !/^\S/.test(lines[k]); k++) {
+      own.inC = own.inC || /^\s+\w+\["in c"\]\s+is\s+true\.?\s*$/.test(lines[k]);
+    }
+    let last = null;
+    for (const said of commentOver(lines, comments, n)) {
+      const row = own.inC && /^\s{2,}([a-z]+)\s{2,}(\S.*)$/.exec(said);
+      if (row) own.words.add(last = row[1]), own.help.set(last, row[2].trim());
+      else if (last && /^\s{3,}\S/.test(said)) own.help.set(last, own.help.get(last) + ' ' + said.trim());
+      else last = null;
+    }
+    found.push([head[1], own]);
+  });
+  if (saidOwn.size > 500) saidOwn.clear();
+  saidOwn.set(text, found);
+  return found;
+}
+const inC = (languages, name) => !!languages.own?.get(name)?.inC;
+
 // The languages declared with `language NAME` in these texts.
 function languageNames(files) {
   const texts = [...files];
@@ -101,6 +146,8 @@ function languageNames(files) {
   // the flags go with the names, with what each says of a word, and how a question is denied
   names.flags = [];
   names.denials = [];
+  // and what each language says of its own lines: whether its body is C, the words its lines have, and what each means
+  names.own = new Map();
   // and the statements whose lines below are C (`shared c`): a fact of the kernel, `shared c` or `hook c`
   names.holdsC = new Set();
   // and the titles over a part of a word: `Proofs:` -> what its lines are, `proofs`
@@ -108,11 +155,13 @@ function languageNames(files) {
   for (const text of texts) {
     for (const m of text.matchAll(/^language[ \t]+(\w+(?:[ \t]+\w+)*)[ \t]*$/gm)) names.add(m[1]);
     names.flags.push(...flagsIn(text));
+    for (const [name, own] of ownLines(text)) names.own.set(name, own);
     // another name for a language: `kernel["languages"]["css"] is "html"`
     for (const m of text.matchAll(/^\w+\["languages"\]\["(\w+)"\][ \t]+is[ \t]+"\w+"\.?[ \t]*$/gm)) names.add(m[1]);
   }
   for (const text of texts) for (const m of text.matchAll(/^statement[ \t]+(\S.*?)[ \t]*\r?\n(?:[ \t].*\r?\n)*?[ \t]+\w+\["(shared|hook) c"\][ \t]+is[ \t]+true/gm)) names.holdsC.add(m[1]);
   for (const text of texts) for (const m of text.matchAll(/^statement[ \t]+([A-Z][a-z]+:)[ \t]*\r?\n(?:[ \t].*\r?\n)*?[ \t]+\w+\["title of"\][ \t]+is[ \t]+"(\w+)"/gm)) names.titles.set(m[1], m[2]);
+  startsWith([...names.own].filter(([, own]) => own.inC).map(([name]) => name));
   for (const text of texts) names.denials.push(...denialsIn(text, names.flags));
   return names;
 }
@@ -144,11 +193,11 @@ function familyOf(facts) {
 // the places a line may leave out: `REST` of `[REST is 0 when left out]`
 const leftOut = facts => (facts.get('left out') || []).map(said => said.replace(/\s+is\s.*$/, ''));
 
-// `def say A0`, `machine A + B`, `html greeting`: a definition line starts with
+// `def say A0`, `html greeting`: a definition line starts with
 // its language, then its flags (written under it, put in brackets by withFlags), then the pattern; a word of a def that speaks of `self` may stand in front.
 function parseDefinitionLine(text, languages) {
-  const line = text.slice(MODIFIERS.exec(text)[0].length);
-  const known = new Set(['def', 'machine', ...languages]);
+  const line = text.slice(started.modifiers.exec(text)[0].length);
+  const known = new Set(['def', ...languages]);
   const names = [...known].sort((a, b) => b.length - a.length);
   const start = new RegExp('^(' + names.map(escapeRegex).join('|') + ')(?=[\\s\\[])').exec(line);
   if (!start) return null;
@@ -411,7 +460,7 @@ function titledIn(lines, comments, languages) {
   return { titled, flags };
 }
 // how a line of a word starts: any words in front, then its language
-const wordStart = languages => new RegExp('^(?:[a-z]\\w*\\s+)*?(?:' + [...new Set(['def', 'machine', ...languages])].map(escapeRegex).join('|') + ')(?=\\s+\\S)');
+const wordStart = languages => new RegExp('^(?:[a-z]\\w*\\s+)*?(?:' + [...new Set(['def', ...languages])].map(escapeRegex).join('|') + ')(?=\\s+\\S)');
 const saidOn = text => sentencesIn(text).map(wordsOf); // `Total is set. Only in this chapter.` says two
 const saysFlag = (text, flags) => saidOn(text).every(said => flags.some(flag => flag.regex.test(said)));
 // LINE of a word with FLAGS in brackets, which the reader of a line takes in one: `def[ITEM is changed] double ITEM`
@@ -589,12 +638,12 @@ function* matches(text, def) {
 // ---- sentences: a line of def-phrase has one or more, and one may go on in the next line
 
 // a line that is no sentence, whatever signs it has: the first line of a word or of an entry
-const NO_SENTENCE = /^(?:(?:[a-z]\w*\s+)*?(?:def|machine)[\s[]|\s+(?:def|machine)\s(?!.*[.?:;]\s*$)|(?:language|statement|mistake|resources)\b)/;
+const isNoSentence = line => started.noSentence.test(line);
 // The sentences of LINE, or their parts there: [{ from, text, end }], each with its sign (`.` `?` `:` `;`) and its
 // first letter as a word's, at column FROM; END is where its words end in TEXT. A sign ends one before a space or the
 // line's end, outside texts and brackets.
 function sentencesIn(line) {
-  if (NO_SENTENCE.test(line)) return [{ from: 0, text: line, end: line.length }];
+  if (isNoSentence(line)) return [{ from: 0, text: line, end: line.length }];
   const found = [];
   let from = 0, depth = 0;
   const cut = (to, sign) => {
@@ -692,11 +741,13 @@ function definitionsAt(line, column, indexes) {
 
 // The words that hold a program together keep the color of a keyword: those of a word that decides whether
 // and how often its places run (`repeat`, `if`, `each`), that names a value (`is`), or that joins or turns
-// questions (`and`, `or`, `not`). The library says which they are: the facts of its flags, and `answers`.
+// questions (`and`, `or`, `not`). The library says which they are: the facts of its flags, and
+// a line under the proofs of a word in C that says so (`Answers and.`).
 const STEERS = ['indented', 'decides', 'ends'];
 const steers = def => STEERS.some(fact => def.facts.has(fact)) || def.facts.has('later') && def.facts.has('has its name'); // `the price of each item in basket`
-function joinsQuestions(index, header) { // `Answers and.`, under the proofs of the word
-  for (let n = header + 1; n < index.lines.length && !/^\S/.test(index.lines[n]); n++) if (/^\s+[Aa]nswers\s+(?:and|or|not)\.?\s*$/.test(index.lines[n])) return true;
+function joinsQuestions(index, header, language) {
+  if (!inC(index.languages, language)) return false;
+  for (let n = header + 1; n < index.lines.length && !/^\S/.test(index.lines[n]); n++) if (/^\s+[A-Za-z]+\s+(?:and|or|not)\.?\s*$/.test(index.lines[n])) return true;
   return false;
 }
 const syntaxOf = new WeakMap(); // index -> its words of these
@@ -704,7 +755,7 @@ function syntaxIn(index) {
   if (syntaxOf.has(index)) return syntaxOf.get(index);
   const words = new Set(), place = new RegExp('^"?A\\d+"?$');
   for (const def of index.defs) {
-    const names = namesIn(def.facts, 'has its name'), joins = joinsQuestions(index, def.line);
+    const names = namesIn(def.facts, 'has its name'), joins = joinsQuestions(index, def.line, def.language);
     if (steers(def) || joins || names.includes(def.readable.split(/\s+/)[0]))
       for (const word of def.pattern.split(/\s+/)) if (!place.test(word)) words.add(word);
     if (def.facts.has('within')) for (const { other } of index.languages.denials) for (const word of other.split(' ')) if (!/[A-Z]/.test(word)) words.add(word);
@@ -1457,7 +1508,7 @@ const phrasedAs = new WeakMap();
 function defSaid(phrase, indexes) {
   if (!phrasedAs.has(indexes)) {
     const known = new Map();
-    for (const index of indexes) for (const def of index.defs) for (const said of [def.readable, (def.flagged || def.text || '').replace(/^(?:[a-z]\w*\s+)*?(?:def|machine)(?:\[.*?\])?\s+/, '')])
+    for (const index of indexes) for (const def of index.defs) for (const said of [def.readable, (def.flagged || def.text || '').replace(started.lead, '')])
       if (said && !known.has(plainPhrase(said))) known.set(plainPhrase(said), def);
     phrasedAs.set(indexes, known);
   }
@@ -1943,7 +1994,7 @@ function findLinks(line, fromFile) {
 }
 
 // A def line is one the reader made into a definition: `def X`, but also
-// `machine X`, `html X`, and the other ways a language is written.
+// `html X`, and the other ways a language is written.
 const marginOf = line => line.length - line.trimStart().length;
 function isDefLine(index, n) {
   return n >= 0 && n < index.lines.length &&
@@ -2044,7 +2095,7 @@ function variableAt(line, column, names) {
 // What each def flag means, and the question that tells you when a def needs it.
 // The words of an entry, not library phrases: hover shows what they do.
 const KEY_HELP = {
-  'language': '**language**: a way to start a word, like `def` or `machine`. Its hooks say who reads the body of a word written with it.',
+  'language': '**language**: a way to start a word, like `def`. Its hooks say who reads the body of a word written with it.',
   'statement': '**statement**: a line of its own kind, which is not a call of a word, like `shared c`. Its `hook line` runs when the line is read.',
   'mistake': '**mistake**: how a library\'s words are often written wrong. When a line written as its `words` cannot be read, the compiler reads its `write` instead, with what the names took, and if that reads says `because`: what is meant, and why.',
   'words': '**words**: how a statement or mistake is written, when its name is not. Its names in capitals take the words in their places.',
@@ -2265,13 +2316,10 @@ function completionsFor(index, n, column, indexes) {
   return items;
 }
 
-// `resources`, which the kernel reads itself, and the `given` lines of a word whose body is C. What a
-// library declares (`def`, `machine`, the flags) says what it means in the comment over it.
+// `resources`, which the kernel reads itself, and the kinds it knows, in the lines of a word whose body is C. What a library
+// declares (a language, its words, the flags) says what it means in the comment over it.
 const COMPILER_HELP = {
   resources: 'What this file uses, a name on each line under it: the lines of this file are read with the words and entries of those files, not with what they use in turn.',
-  given: 'The kinds of value this version of the word takes, one for each argument, in order. The first version whose kinds fit runs.',
-  gives: 'The kind this version of the word gives back; `int or float` means it is one of those.',
-  or: 'In `gives`: the word gives one of these kinds.',
   value: 'A value of any kind (C: `dl_value`).',
   int: 'A whole number (C: `int64_t`).',
   float: 'A number with a fraction (C: `double`).',
@@ -2279,36 +2327,40 @@ const COMPILER_HELP = {
   list: 'A list (C: `dl_list`).',
   table: 'A table: values under names (C: `dl_table`).',
   bool: 'True or false (C: `bool`).',
-  range: 'The whole numbers from one to another, only for counting through (C: `dl_range(first, last)` after `gives`).',
-  nothing: 'No value: after `given`, the word takes nothing, or a later place is a step, run where the C puts it; after `gives`, it gives nothing.',
+  range: 'The whole numbers from one to another, only for counting through (C: `dl_range(first, last)`, where the word makes one).',
+  stream: 'Texts made one at a time (C: `dl_stream`).',
+  nothing: 'No value: the word takes or gives nothing, or a later place is a step, run where the C puts it.',
 };
 // the flags for a word whose body is C, which a def has no use for
 const C_FLAGS = /under it$|worked out later$|decides$|ends the word|can differ|c calls it|→/;
 const KIND_WORDS = new Set(['value', 'int', 'float', 'text', 'list', 'table', 'bool', 'range', 'stream', 'nothing']);
-// The compiler word under the cursor on a line of a library file, or null:
-// { word, start, end }. Definition words start a line (after any in front), `shared c`
-// is a line of its own, `given` lines and `for NAME in ...` lines are one level in,
-// and the C below them (two levels in) has no compiler words.
-function compilerWordAt(text, character) {
-  const indent = /^(\s*)/.exec(text)[1];
-  const word = /[A-Za-z_][A-Za-z_0-9]*/g;
-  let m;
-  while ((m = word.exec(text))) {
-    if (character < m.index || character > m.index + m[0].length) continue;
-    const w = m[0];
-    if (!COMPILER_HELP[w]) return null;
-    const hit = { word: w, start: m.index, end: m.index + w.length };
-    const before = text.slice(0, m.index).trim().split(/\s+/).filter(Boolean);
-    const oneIn = /^( {4}|\t)$/.test(indent);
-    if (indent === '') return w === 'resources' && text.trim() === w ? hit : null;
-    if (!oneIn) return null;
-    if (/^\s+given\b/.test(text)) { // given KINDS, gives KIND or KIND
-      if (w === 'given') return before.length === 0 ? hit : null;
-      return w === 'gives' || w === 'or' || KIND_WORDS.has(w) ? hit : null;
-    }
-    return null;
-  }
-  return null;
+// Whether line N of INDEX is a line of a language whose body is C that is no C itself: { language, own, header }, or null. Such lines are
+// a level in, with the C of each further in, and those under a title that start with a word of the language.
+function ownLineAt(index, n) {
+  const line = index.lines[n];
+  if (!/^\s+\S/.test(line || '') || isComment(index, n)) return null;
+  const inside = (index.inside || []).filter(word => word.from <= n && n < word.end).sort((a, b) => b.indent - a.indent)[0];
+  const margin = inside ? inside.indent : 0;
+  let header = n;
+  while (--header >= 0 && (!index.lines[header].trim() || marginOf(index.lines[header]) > margin || isComment(index, header)));
+  if (header < 0) return null;
+  const language = parseDefinitionLine((index.flagged.get(header) ?? index.lines[header]).slice(margin), index.languages)?.language, own = index.languages.own?.get(language);
+  if (!own?.inC) return null;
+  const titled = index.titled.get(n), first = /^\s+([^\s.,]+)/.exec(line)[1].toLowerCase();
+  if (titled ? titled.title || titled.part === 'flags' || !own.words.has(first) : !/^(?: {4}|\t)$/.test(line.slice(margin, marginOf(line)))) return null;
+  return { language, own, header };
+}
+// The words of LINE that are its language's (`own.words`), and the kinds the kernel knows: [{ word, start, end, kind }]
+const wordsOwn = (line, own) => [...line.matchAll(/[A-Za-z_][A-Za-z_0-9]*/g)].map(m => ({ word: own.words.has(m[0]) ? m[0] : m[0].toLowerCase(), start: m.index, end: m.index + m[0].length }))
+  .filter(({ word }) => own.words.has(word) || KIND_WORDS.has(word)).map(at => ({ ...at, kind: !own.words.has(at.word) }));
+// The word of the compiler or of a language's own line under the cursor, or null: { word, start, end, help }
+function compilerWordAt(index, n, character) {
+  const text = index.lines[n] || '';
+  if (/^resources\s*$/.test(text)) return character <= 9 ? { word: 'resources', start: 0, end: 9, help: COMPILER_HELP.resources } : null;
+  const at = ownLineAt(index, n), hit = at && wordsOwn(text, at.own).find(one => one.start <= character && character <= one.end);
+  if (!hit) return null;
+  const help = hit.kind ? COMPILER_HELP[hit.word] : at.own.help.get(hit.word);
+  return help ? { word: hit.word, start: hit.start, end: hit.end, help } : null;
 }
 
 // The entry word under the cursor on a line: a language at the start of a definition, a statement (`shared c`), or a flag one level in
@@ -2388,7 +2440,7 @@ function statementWordsOf(text, entries, files) {
   return found;
 }
 
-// The flags in the brackets of a definition line (`machine[BODY is under it, ITEM is set] ...`),
+// The flags in the brackets of a definition line (`NAME[BODY is under it, ITEM is set] ...`),
 // each as the library's `flag` entry it is written as: { entry, places, start, end, solid, dotted },
 // with the flag's own words solid and what fills its places dotted; places are { name, text }. A flag no entry fits is left out.
 function headerFlags(text, entries) {
@@ -2457,7 +2509,7 @@ function flagFacts(entry, indexes) {
 // and whether each is given as written (the name there, as a text) instead of a value: a place of a
 // flag whose hook puts it in the kernel's fact `is its name`, as the indexes' flag entries say.
 function headerArguments(header, indexes = []) {
-  const head = /^\s*(?:[\p{L}\p{Nd}_-]+\s+)*(def|machine)(\[[^\]]*(?:\[[^\]]*\][^\]]*)*\])?\s+/u.exec(header);
+  const head = started.arguments.exec(header);
   const rest = head ? header.slice(head[0].length) : header;
   const named = new Set();
   for (const flag of head && head[2] ? headerFlags(header, indexes.flatMap(i => i.entries || [])) : [])
@@ -2595,7 +2647,7 @@ function colorsIn(index, indexes, order) {
     }
   });
   index.lines.forEach((text, line) => {
-    if (isComment(index, line) || index.bodyLines.has(line) || index.htmlLines.has(line) || notRead(index, line) || /^\s*(def|machine)\s/.test(text)) return;
+    if (isComment(index, line) || index.bodyLines.has(line) || index.htmlLines.has(line) || notRead(index, line) || started.typed.test(text)) return;
     for (const m of text.matchAll(/[\p{L}][\p{L}\p{Nd}\p{Nl}_\u2080-\u2089-]*/gu)) {
       if (!COLOR_NAMES[m[0].toLowerCase()] && !entries.some(e => e.name === m[0])) continue;
       if (found.some(f => f.line === line && f.start <= m.index && m.index < f.end)) continue;
@@ -3414,7 +3466,7 @@ function partAt(rows, line) {
   if (header < 0 && from !== line && !/^\s/.test(rows[line])) from = line;
   const goesOn = n => { // whether the sentence of line N goes on in the next one
     const next = rows[n + 1] || '';
-    return !!rows[n].trim() && !SIGN_AT_END.test(rows[n]) && !MARKS.test(rows[n]) && /^\s*/.exec(rows[n])[0] === /^\s*/.exec(next)[0] && /^\s*[^A-Z\s=-]/.test(next) && !NO_SENTENCE.test(next.trim());
+    return !!rows[n].trim() && !SIGN_AT_END.test(rows[n]) && !MARKS.test(rows[n]) && /^\s*/.exec(rows[n])[0] === /^\s*/.exec(next)[0] && /^\s*[^A-Z\s=-]/.test(next) && !isNoSentence(next.trim());
   };
   if (header < 0) while (from > 0 && goesOn(from - 1)) from--;
   let end = (header >= 0 ? header : from) + 1;
@@ -3649,11 +3701,11 @@ module.exports = {
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription, headerFlags,
   asOpened, typedLine, COMPILER, INSTALL, installedCompiler, compilerLibraryFolders, parseWords, keepSeen, rememberMade, withMade, statementsOn, sentencesIn, plainLine, writtenAt, inLine, entriesIn, syntaxOn, factsOf, familyOf, namesIn, sayingFor, compilerFor, parseReading, parseProofs, readingAt, parseProblems, withRewrites, useInsertion, withUses, withResources, resourcesIn, resourceNames, underResources, apartFromResources,
-  COMPILER_HELP, compilerWordAt,
+  COMPILER_HELP, compilerWordAt, ownLineAt, wordsOwn, inC, started, KIND_WORDS,
   KEY_HELP, keyAt, wrapsOnLine,
   indexText, findDefinitions, findEntry, findVariable, findLinks, sourceOf, headerOf, descriptionOf, splitDescription, readableToRegex,
   appFolder, startOf, filesIn, packageWordAt, bookOver, packageTarget, PACKAGE_HELP, packageWords, packageFolder, programFolder, resolveImport, resolveImports, libraryFiles, packagesFor, packageOf, visibleIndexes, wordAt, phrasesIn, defOrder, orderStarts, structureAt,
-  wordsInside, seenAt, completionsAt, defSnippet, patternParts, importNames, allPhrases, parseDefinitionLine, ENTRY_LINE, MARKS, NO_SENTENCE, bodyLanguageAt,
+  wordsInside, seenAt, completionsAt, defSnippet, patternParts, importNames, allPhrases, parseDefinitionLine, ENTRY_LINE, MARKS, isNoSentence, bodyLanguageAt,
   variableNames, variablesIn, variableAt, namesAt, coloredOn, readingOn, defSaid, worldOf, lookingOnce, languageNames, findLanguage, isComment, MARKS, commentsOf, commentOver, toggleComment, htmlReferenceAt, resolveHtmlReference,
   referencesForPhrase, referencesForVariable, referencesForWord, referencesForHtml,
 };

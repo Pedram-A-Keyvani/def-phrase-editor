@@ -261,7 +261,7 @@ function formatParts(text, languages, library) {
     if (!indented) {
       const parsed = wordOn(content, languages);
       language = parsed && parsed.language, header = parsed && content;
-      kind = !parsed ? lib.ENTRY_LINE.test(content) ? 'kept' : 'said' : language === 'def' ? 'said' : language === 'machine' ? 'kept' : 'body';
+      kind = !parsed ? lib.ENTRY_LINE.test(content) ? 'kept' : 'said' : language === 'def' ? 'said' : lib.inC(languages, language) ? 'kept' : 'body';
       if (parsed || kind === 'kept' || own.has(n)) {
         const short = parsed && lines[n - 1] && n > 1 && /^\S/.test(lines[n - 2]); // under a word of one line, as `def one` and `def two`
         if (own.has(n) && parts.length && parts.at(-1).line !== '' && !comments.has(n - 1)) put(''); else if (!short) apart();
@@ -273,7 +273,7 @@ function formatParts(text, languages, library) {
       if (parts.length && header === null && defOver(lines, comments, n, languages)) apart();
     }
     if (own.has(n)) { put(' '.repeat(LEVEL * (levels.get(n) || 1)) + content.replace(/\s+/g, ' ')); continue; }
-    if (lib.NO_SENTENCE.test(content)) { put(line); continue; }
+    if (lib.isNoSentence(content)) { put(line); continue; }
     if (over !== '.' && over !== ';' && (width(lines[n - 1]) !== width(line) || STARTS.test(content))) over = '.'; // another sentence
     const said = sentences(spaced(content, library, names), over, header);
     over = said.at(-1).sign;

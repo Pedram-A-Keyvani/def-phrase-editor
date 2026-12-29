@@ -711,15 +711,29 @@
       "end": "^(?=\\S)",
       "patterns": [
         {
-          "begin": "^( {4}|\\t)(given)\\b(.*)$",
+          "begin": "^( {4}|\\t)((?:[Gg]iven|[Gg]ives|[Kk]ept|[Oo]f|[Oo]r|[Aa]nswers)\\b.*)$",
           "beginCaptures": {
             "2": {
-              "name": "keyword.control.def"
-            },
-            "3": {
               "patterns": [
                 {
-                  "include": "#kinds"
+                  "name": "keyword.control.def",
+                  "match": "\\b(?:[Gg]iven|[Gg]ives|[Kk]ept|[Oo]f|[Oo]r|[Aa]nswers)\\b"
+                },
+                {
+                  "name": "storage.modifier.def",
+                  "match": "\\b(?:value|int|float|text|list|table|bool|range|stream|nothing)\\b"
+                },
+                {
+                  "name": "keyword.operator.def",
+                  "match": "[-+*/%]|[<>]=?|\\b(?:and|not)\\b"
+                },
+                {
+                  "name": "punctuation.separator.def",
+                  "match": ","
+                },
+                {
+                  "name": "variable.parameter.def",
+                  "match": "\\b[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])"
                 }
               ]
             }
@@ -737,29 +751,6 @@
               ]
             }
           ]
-        },
-        {
-          "match": "^( {4}|\\t)([Aa]nswers)\\b(.*)$",
-          "captures": {
-            "2": {
-              "name": "keyword.control.def"
-            },
-            "3": {
-              "patterns": [
-                {
-                  "include": "#kinds"
-                },
-                {
-                  "name": "keyword.operator.def",
-                  "match": "[-+*/%]|[<>]=?|\\b(?:and|not)\\b"
-                },
-                {
-                  "name": "variable.parameter.def",
-                  "match": "\\b[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])"
-                }
-              ]
-            }
-          }
         },
         {
           "include": "#expression"
@@ -1060,15 +1051,29 @@
       "while": "^(?=\\1[ \\t]|\\s*$)",
       "patterns": [
         {
-          "begin": "^([ \\t]+)(given)\\b(.*)$",
+          "begin": "^([ \\t]+)((?:[Gg]iven|[Gg]ives|[Kk]ept|[Oo]f|[Oo]r|[Aa]nswers)\\b.*)$",
           "beginCaptures": {
             "2": {
-              "name": "keyword.control.def"
-            },
-            "3": {
               "patterns": [
                 {
-                  "include": "#kinds"
+                  "name": "keyword.control.def",
+                  "match": "\\b(?:[Gg]iven|[Gg]ives|[Kk]ept|[Oo]f|[Oo]r|[Aa]nswers)\\b"
+                },
+                {
+                  "name": "storage.modifier.def",
+                  "match": "\\b(?:value|int|float|text|list|table|bool|range|stream|nothing)\\b"
+                },
+                {
+                  "name": "keyword.operator.def",
+                  "match": "[-+*/%]|[<>]=?|\\b(?:and|not)\\b"
+                },
+                {
+                  "name": "punctuation.separator.def",
+                  "match": ","
+                },
+                {
+                  "name": "variable.parameter.def",
+                  "match": "\\b[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])"
                 }
               ]
             }
@@ -1120,26 +1125,6 @@
               "include": "source.c"
             }
           ]
-        }
-      ]
-    },
-    "kinds": {
-      "patterns": [
-        {
-          "name": "keyword.control.def",
-          "match": "\\b(?:gives)\\b"
-        },
-        {
-          "name": "storage.modifier.def",
-          "match": "\\b(?:value|int|float|text|list|table|bool|range|stream|nothing)\\b"
-        },
-        {
-          "name": "keyword.other.def",
-          "match": "\\bor\\b"
-        },
-        {
-          "name": "punctuation.separator.def",
-          "match": ","
         }
       ]
     },

@@ -1,6 +1,11 @@
-"""Writes syntaxes/def.tmLanguage.json. Edit this file, then run: python3 make_grammar.py"""
+"""Writes syntaxes/def.tmLanguage.json. Edit this file, then run: python3 make_grammar.py [LIBRARY]
+
+VS Code colors the C in a file by this grammar alone, before anything is read. Which languages have C in their bodies, and the words of
+their other lines, is read here from the library (the folder def-phrase-lib beside this one, unless LIBRARY says): run it again when
+that changes."""
 import json
 import re
+import sys
 from pathlib import Path
 
 # Languages the editor can color. def-phrase itself learns languages from
@@ -20,6 +25,22 @@ LANGUAGES = {  # flag word -> (VS Code grammar scope, VS Code language id)
     "yaml": ("source.yaml", "yaml"),
     "toml": ("source.toml", "toml"),
 }
+LIBRARY = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "def-phrase-lib"
+
+
+def languages_in_c(folder):
+    """The languages of the library whose body is C (the fact `in c`), and the words of their own lines, listed in the comment over each"""
+    found = {}
+    for file in sorted(folder.rglob("*.def")):
+        for over, name, below in re.findall(r"((?:.+\n)*)^language[ \t]+(\w+)[ \t]*\n((?:[ \t].*\n|\n)*)", file.read_text(encoding="utf-8"), re.M):
+            if re.search(r'\["in c"\] is true', below):
+                found[name] = re.findall(r"^ {2,}([a-z]+) {2,}\S", over, re.M)
+    return found
+
+
+IN_C = languages_in_c(LIBRARY)
+if not IN_C:
+    sys.exit(f"no language in {LIBRARY} has C in its body: give the folder of the library")
 MODIFIER = r"(?:[a-z]\w*)"  # a word in front of a definition: one of a def that speaks of `self`
 HOOKS = r"(?:define|body|line|page|read|lines|done|command)"  # hook MOMENT under an entry
 SIGNS = r"\p{Sm}⌊⌋⌈⌉"  # Unicode's signs of mathematics
@@ -57,6 +78,67 @@ def inside_rule(name, scope):
         "while": INSIDE,
         "contentName": f"meta.embedded.block.{name}",
         "patterns": [{"include": scope}],
+    }
+
+
+def capital_too(words):
+    """WORDS, each with a capital or without: one can begin a sentence"""
+    return "|".join(f"[{word[0].upper()}{word[0]}]{re.escape(word[1:])}" for word in words) or r"(?!)"
+
+
+def own_line(words):
+    """what a line of a language whose body is C has: its own words, the kinds the kernel knows, signs and places"""
+    return [
+        {"name": "keyword.control.def", "match": rf"\b(?:{capital_too(words)})\b"},
+        {"name": "storage.modifier.def", "match": r"\b(?:value|int|float|text|list|table|bool|range|stream|nothing)\b"},
+        {"name": "keyword.operator.def", "match": r"[-+*/%]|[<>]=?|\b(?:and|not)\b"},
+        {"name": "punctuation.separator.def", "match": r","},
+        {"name": "variable.parameter.def", "match": r"\b[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])"},
+    ]
+
+
+def c_rule(name, words):
+    """NAME PHRASE: lines of the language's own a level in, each with C further in; what is said of the word, and its proofs"""
+    any_word = capital_too(words)
+    return {
+        "name": f"meta.{name}.def",
+        "begin": rf"^((?:{MODIFIER}\s+)*)({name})\s+(.*)$",
+        "beginCaptures": {
+            "1": {"name": "storage.modifier.def"},
+            "2": {"name": "storage.type.def.def"},
+            "3": {"patterns": [{"include": "#pattern"}]},
+        },
+        "end": r"^(?=\S)",
+        "patterns": [
+            {
+                "begin": rf"^( {{4}}|\t)((?:{any_word})\b.*)$",
+                "beginCaptures": {"2": {"patterns": own_line(words)}},
+                "end": r"^(?! {8}|\t\t|\s*$)",
+                "patterns": [{"name": "meta.embedded.block.c", "begin": r"^(?= {8}|\t\t)", "end": r"^(?! {8}|\t\t|\s*$)",
+                              "patterns": [{"include": "source.c"}]}],
+            },
+            {"include": "#expression"},
+        ],
+    }
+
+
+def c_inside_rule(name, words):
+    any_word = capital_too(words)
+    return {
+        "name": f"meta.{name}.inside.def",
+        "begin": rf"^([ \t]+)({name})\s+(\S.*[^\s.?:;])\s*$",
+        "beginCaptures": {"2": {"name": "storage.type.def.def"}, "3": {"patterns": [{"include": "#pattern"}]}},
+        "while": INSIDE,
+        "patterns": [
+            {
+                "begin": rf"^([ \t]+)((?:{any_word})\b.*)$",
+                "beginCaptures": {"2": {"patterns": own_line(words)}},
+                "while": INSIDE,
+                "contentName": "meta.embedded.block.c",
+                "patterns": [{"include": "source.c"}],
+            },
+            {"include": "#expression"},
+        ],
     }
 
 
@@ -107,9 +189,9 @@ grammar = {
         {"match": r"^\s*(?:={3,}|-{3,})\s*$", "name": "comment.line.marks.def"},
         {"include": "#language-line"},
         *[{"include": f"#{name}-def"} for name in LANGUAGES],
-        {"include": "#machine-def"},
+        *[{"include": f"#{name}-def"} for name in IN_C],
         *[{"include": f"#{name}-inside"} for name in LANGUAGES],
-        {"include": "#machine-inside"},
+        *[{"include": f"#{name}-inside"} for name in IN_C],
         {"include": "#def-inside"},
         {"include": "#shared-c-block"},
         {"include": "#def"},
@@ -135,53 +217,9 @@ grammar = {
         "words-line": WORDS_RULE,
         **{f"{name}-def": body_rule(name, scope) for name, (scope, _) in LANGUAGES.items()},
 
-        # machine PHRASE: `given KINDS, gives KIND` lines (four spaces), each with a body in C below it
-        "machine-def": {
-            "name": "meta.machine.def",
-            "begin": rf"^((?:{MODIFIER}\s+)*)(machine)\s+(.*)$",
-            "beginCaptures": {
-                "1": {"name": "storage.modifier.def"},
-                "2": {"name": "storage.type.def.def"},
-                "3": {"patterns": [{"include": "#pattern"}]},
-            },
-            "end": r"^(?=\S)",
-            "patterns": [
-                {
-                    "begin": r"^( {4}|\t)(given)\b(.*)$",
-                    "beginCaptures": {"2": {"name": "keyword.control.def"}, "3": {"patterns": [{"include": "#kinds"}]}},
-                    "end": r"^(?! {8}|\t\t|\s*$)",
-                    "patterns": [{"name": "meta.embedded.block.c", "begin": r"^(?= {8}|\t\t)", "end": r"^(?! {8}|\t\t|\s*$)",
-                                  "patterns": [{"include": "source.c"}]}],
-                },
-                # Answers int or float. Answers and. Answers +. : under its proofs, what the compiler may work out itself
-                {
-                    "match": r"^( {4}|\t)([Aa]nswers)\b(.*)$",
-                    "captures": {"2": {"name": "keyword.control.def"}, "3": {"patterns": [
-                        {"include": "#kinds"},
-                        {"name": "keyword.operator.def", "match": r"[-+*/%]|[<>]=?|\b(?:and|not)\b"},
-                        {"name": "variable.parameter.def", "match": r"\b[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])"},
-                    ]}},
-                },
-                {"include": "#expression"},  # what is said of the word, and its proofs
-            ],
-        },
+        **{f"{name}-def": c_rule(name, words) for name, words in IN_C.items()},
         **{f"{name}-inside": inside_rule(name, scope) for name, (scope, _) in LANGUAGES.items()},
-        "machine-inside": {
-            "name": "meta.machine.inside.def",
-            "begin": r"^([ \t]+)(machine)\s+(\S.*[^\s.?:;])\s*$",
-            "beginCaptures": {"2": {"name": "storage.type.def.def"}, "3": {"patterns": [{"include": "#pattern"}]}},
-            "while": INSIDE,
-            "patterns": [
-                {
-                    "begin": r"^([ \t]+)(given)\b(.*)$",
-                    "beginCaptures": {"2": {"name": "keyword.control.def"}, "3": {"patterns": [{"include": "#kinds"}]}},
-                    "while": INSIDE,
-                    "contentName": "meta.embedded.block.c",
-                    "patterns": [{"include": "source.c"}],
-                },
-                {"include": "#expression"},
-            ],
-        },
+        **{f"{name}-inside": c_inside_rule(name, words) for name, words in IN_C.items()},
         "def-inside": {
             "match": r"^([ \t]+)(def)\s+(\S.*[^\s.?:;])\s*$",
             "captures": {"2": {"name": "storage.type.def.def"}, "3": {"patterns": [{"include": "#pattern"}]}},
@@ -195,15 +233,6 @@ grammar = {
             "patterns": [{"name": "meta.embedded.block.c", "begin": r"^(?=[ \t])", "end": r"^(?=\S)",
                           "patterns": [{"include": "source.c"}]}],
         },
-        "kinds": {
-            "patterns": [
-                {"name": "keyword.control.def", "match": r"\b(?:gives)\b"},
-                {"name": "storage.modifier.def", "match": r"\b(?:value|int|float|text|list|table|bool|range|stream|nothing)\b"},
-                {"name": "keyword.other.def", "match": r"\bor\b"},
-                {"name": "punctuation.separator.def", "match": r","},
-            ]
-        },
-
         # def ... : the indented body below is def-phrase (handled by the top-level patterns)
         "def": {
             "match": rf"^((?:{MODIFIER}\s+)*)(def)\s+(.*)$",

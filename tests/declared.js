@@ -8,6 +8,19 @@ const lib = require('../lib.js');
 
 const flag = (name, ...facts) => `statement ${name}\n    hook define WORD\n${facts.map(fact => `        ${fact}\n`).join('')}\n`;
 const DECLARED = [
+  `A word whose body is C.
+  given      the kinds the word takes
+  gives      the kind the C makes, or
+             several
+  answers    what the compiler works out
+  or         one of them
+-----------------------------------------
+language machine
+    hook define WORD
+        WORD["reads"] is "machine".
+        WORD["in c"] is true.
+
+`,
   flag('for each NAMES in ITEMS', 'WORD["one for each"] is "NAMES in ITEMS"'),
   flag('NAMES is a word', 'add "NAMES" to WORD["literal"]'),
   flag('NAME is set', 'WORD["has its name"] is "NAME"'),

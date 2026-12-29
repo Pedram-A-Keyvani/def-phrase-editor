@@ -7,8 +7,8 @@ const lib = require('./lib');
 
 const NAME = /[A-Za-z_][A-Za-z_0-9]*|\d+(?:\.\d+)?/g;
 const ARGUMENT = /^(A\d*|[A-Z][A-Z0-9_]+|[B-Z])$/;
-// `counted def phrase` (a word in front), `machine[flags] phrase` (as lib.headerLine writes the flags under it)
-const HEADER = /^((?:[a-z]\w*\s+)*?)(def|machine)(\[(?:[^\[\]]|\[[^\]]*\])*\])?\s+(.+?)\s*$/;
+// `counted def phrase` (a word in front), or a language's `NAME[flags] phrase` (as lib.headerLine writes the flags under it)
+const HEADER = { exec: line => lib.started.header.exec(line) };
 
 const HOOKS = {
   define: 'runs when a word is made with this entry, before its phrase is read. A language first, then its flags. A statement with it is a flag: it is said of a word, right under its line.',
@@ -21,7 +21,7 @@ const FACTS = {
   'has its name': 'a place that takes the name of a variable, not a value, and the variable gets what the word gives (`give weight`): `WORD["has its name"] is "NAME"`, as `NAME is set` says.',
   'is its name': 'places whose value is the name written there, as a text (`x of point` gives ITEM the text "x"): `add "NAMES" to WORD["is its name"]`, as `ITEM is taken as written` says.',
   indented: 'places that take the lines indented under the line, which the word\'s C puts where they run: `add "NAMES" to WORD["indented"]`, as `BODY is under it` says.',
-  later: 'places worked out where the word\'s C uses them, not before it runs: a question (`given bool`), a step (`given nothing`), a value it gives with `GIVE(PLACE)`, or a line it runs with `TRY(PLACE)`, which is true when nothing went wrong.',
+  later: 'places worked out where the word\'s C uses them, not before it runs: a question (a `bool`), a step (`nothing`), a value it gives with `GIVE(PLACE)`, or a line it runs with `TRY(PLACE)`, which is true when nothing went wrong.',
   decides: 'the question that picks the first later place (true) or the second (false). When its answer is known while compiling, only that place is written.',
   'is the result': 'true: under the `Proofs:` of a def, the word is what that def gives, as `is what a def gives` says.',
   ends: 'true: the word\'s C may end the word it is in with `END(PLACE)`, which then gives that place\'s value.',
@@ -64,7 +64,7 @@ function headerAbove(index, n) {
   return -1;
 }
 
-// Whether line `n` is C, and what holds it: { kind: 'shared' | 'hook' | 'word', header, given }.
+// Whether line `n` is C, and what holds it: { kind: 'shared' | 'hook' | 'word', header, opener }.
 function cAt(index, n) {
   if (!/^\s/.test(index.lines[n])) return null;
   const header = headerAbove(index, n);
@@ -79,32 +79,8 @@ function cAt(index, n) {
   const opener = index.lines[over].trim();
   if (/^hook\s+(define|body|line)$/.test(opener)) return { kind: 'hook', header };
   const parsed = HEADER.exec(top);
-  return parsed && parsed[2] === 'machine' && /^given\b/.test(opener) ? { kind: 'word', header, given: over } : null;
+  return parsed && lib.inC(index.languages, parsed[2]) && over > header ? { kind: 'word', header, opener: over } : null;
 }
-
-// What an `answers` line under the proofs of a `machine` tells the compiler: the word under the cursor, read
-// through a `[for each NAME in ...]` family (`answers SIGN` is `answers +` and `answers -`).
-const ANSWERS = {
-  kinds: 'true exactly when its argument is one of these kinds; where the compiler knows the kinds, only the part of `X if QUESTION otherwise Y` that is chosen is in the app.',
-  and: 'it joins two such questions: true when both are; the compiler answers it when it can answer them.',
-  or: 'it joins two such questions: true when either is; the compiler answers it when it can answer them.',
-  not: 'it turns such a question: true when it is false.',
-  '+': "for two whole numbers it is C's `+` with a check for overflow. Where both are sure to be small (a number written in the line, or a count that only steps by one), the compiler writes C's own `+` with no check, and GCC can run a loop several bytes at a time.",
-  '-': "for two whole numbers it is C's `-` with a check for overflow. Where both are sure to be small (a number written in the line, or a count that only steps by one), the compiler writes C's own `-` with no check, and GCC can run a loop several bytes at a time.",
-  ...Object.fromEntries(['*', '/', '%', '<', '<=', '>', '>='].map(sign => [sign, `for two numbers it is C's \`${sign}\`, which the compiler can work out: also in proofs.`])),
-};
-function answersHelp(index, n, line, hit) {
-  const said = line.trim().replace(/^answers\s+/i, '').replace(/\.$/, '');
-  let top = n;
-  while (top > 0 && /^\s/.test(index.lines[top])) top--;
-  const header = headerOf(lib.headerLine(index, top), index.languages.flags) || { names: [], items: [] };
-  const meant = header.names.includes(said) ? valuesOf(header, said) : [said];
-  const one = word => ANSWERS[word] ? `\`answers ${word}\`: ${ANSWERS[word]}` : KINDS_ANSWERED.test(said) ? `\`answers ${said}\`: ${ANSWERS.kinds}` : null;
-  const told = [...new Set(meant.map(one).filter(Boolean))];
-  if (hit && hit.word.toLowerCase() !== 'answers' && told.length) return { markdown: (header.names.includes(said) ? `**${said}** stands for ${meant.map(v => '`' + v + '`').join(', ')}.\n\n` : '') + told.join('\n\n') };
-  return { markdown: '**answers**: what the compiler may work out about this word itself. `answers int or float`: a question about the kind of its argument; `answers and`, `or`, `not`: it joins or turns such questions; `answers +` or another sign: for numbers it is that sign of C.' + (told.length ? '\n\n' + told.join('\n\n') : '') };
-}
-const KINDS_ANSWERED = /^(nothing|bool|int|float|text|list|table)(\s+or\s+(nothing|bool|int|float|text|list|table))*$/;
 
 // The name of a def-phrase hook: the word it makes, or the statement's line.
 const hookName = (moment, name) => moment === 'line'
@@ -302,10 +278,10 @@ function flagWordAt(header, line, start, all, flags) {
   return { markdown, target: { file: entry.file, line: entry.line }, start: from, end: to };
 }
 
-// How C calls a machine word that has a C name: `dl_letters(TEXT, where)`.
+// How C calls a word in C that has a C name: `dl_letters(TEXT, where)`.
 const cCall = (header) => `**${header.stableCName}**: C calls \`${header.phrase}\` as \`${header.stableCName}(${[...header.arguments, 'where'].join(', ')})\`.`;
 
-// A name in the C of a library: an argument, a helper, a machine word's C name, or the runtime's or kernel's.
+// A name in the C of a library: an argument, a helper, a word's C name, or the runtime's or kernel's.
 function cName(index, n, hit, c, all, headers) {
   const { word } = hit;
   const line = index.lines[n];
@@ -314,8 +290,7 @@ function cName(index, n, hit, c, all, headers) {
     const header = headerOf(lib.headerLine(index, c.header), index.languages.flags);
     if (header && header.names.includes(word)) return { markdown: family(header, word) };
     if (header && header.arguments.includes(word)) {
-      const given = /^\s*given\s+(.*?)(?:,?\s*gives\b|$)/.exec(index.lines[c.given]);
-      const kinds = given ? given[1].split(',').map(k => k.trim()) : [];
+      const kinds = [...index.lines[c.opener].matchAll(/[a-z]+(?:\s+of\s+[a-z]+)?/g)].map(m => m[0]).filter(said => lib.KIND_WORDS.has(said.split(/\s/)[0])); // in the order of the places
       const numbered = /^A(\d+)$/.exec(word);
       const kind = kinds[numbered ? Number(numbered[1]) : header.arguments.indexOf(word)];
       return { markdown: `**${word}**: argument of \`${header.phrase}\`${kind && kind !== 'nothing' ? `, here a \`${kind}\`` : ''}.`, target: { file: index.file, line: c.header } };
@@ -348,11 +323,11 @@ function cName(index, n, hit, c, all, headers) {
     return null;
   }
   for (const other of [index, ...all.filter(i => i !== index)]) {
-    const at = other.lines.findIndex((l, i) => { const h = /^machine\s/.test(l) && headerOf(lib.headerLine(other, i), other.languages.flags); return h && h.stableCName === word; });
+    const at = other.lines.findIndex((l, i) => { const h = !/^\s/.test(l) && lib.inC(other.languages, HEADER.exec(l)?.[2]) && headerOf(lib.headerLine(other, i), other.languages.flags); return h && h.stableCName === word; });
     if (at >= 0) return { markdown: cCall(headerOf(lib.headerLine(other, at), other.languages.flags)), target: { file: other.file, line: at } };
   }
   const places = [];
-  if (c.kind === 'word') places.push({ file: index.file, lines: index.lines, from: c.given + 1, to: n + 1 });
+  if (c.kind === 'word') places.push({ file: index.file, lines: index.lines, from: c.opener + 1, to: n + 1 });
   for (const other of [index, ...all.filter(i => i !== index)]) {
     other.lines.forEach((l, i) => {
       if (!(other.languages.holdsC || new Set()).has(l.trimEnd())) return;
@@ -436,8 +411,8 @@ function shapeAt(index, n, column, all = [index]) {
   if (statements.length) return statements.map(said => shape(said)).find(Boolean) || null;
   const words = (from, to, which) => [...line.slice(from, to).matchAll(/[^\s,\[\]()]+/g)].map(m => ({ word: m[0], span: [from + m.index, from + m.index + m[0].length], solid: which(m[0]) }));
   const split = list => ({ solid: list.filter(w => w.solid).map(w => w.span), dotted: list.filter(w => !w.solid).map(w => w.span) });
-  const given = /^\s+(given|[Aa]nswers)\b/.exec(line);
-  if (given) return shape(split(words(0, line.length, w => ['given', 'gives', 'or', 'answers', 'Answers'].includes(w))));
+  const own = lib.ownLineAt(index, n);
+  if (own) return shape(split(words(0, line.length, w => own.own.words.has(w) || own.own.words.has(w.toLowerCase()))));
   const header = headerOf(line, index.languages.flags);
   if (!header) return null;
   // the phrase being defined: on one of its arguments (its own words are looked up as a phrase)
@@ -469,9 +444,6 @@ function wordsAt(index, n, column, all, headers) {
     return { ...found, start, end, solid: dotted ? [] : [[start, end]], dotted: dotted ? [[start, end]] : [] };
   };
   if (c) return hit && !quoted && !(comment >= 0 && column >= comment) && answer(cName(index, n, hit, c, all, headers)) || { c: true };
-  const sign = /^(\s+[Aa]nswers\s+)([-+*/%]|[<>]=?)\.?\s*$/.exec(line);
-  if (sign && column >= sign[1].length && column <= sign[1].length + sign[2].length)
-    return answer({ ...answersHelp(index, n, line, { word: sign[2] }), start: sign[1].length, end: sign[1].length + sign[2].length }, { start: sign[1].length, end: sign[1].length + sign[2].length });
   if (!hit || comment >= 0 && column >= comment) return null;
   const titled = titledAt(index, n, all);
   if (titled) {
@@ -493,8 +465,8 @@ function wordsAt(index, n, column, all, headers) {
 
   if (index.resources.own.has(n) && /^\s/.test(line)) return answer(resourceLine(index, n, hit, all));
 
-  // `answers ...` under a `machine`: what the compiler may work out about the question
-  if (/^\s+[Aa]nswers\s/.test(line)) return answer(answersHelp(index, n, line, hit));
+  const own = lib.compilerWordAt(index, n, column); // a word of a line of its language
+  if (own && start) return answer({ markdown: `**${own.word}**: ${own.help}`, start: own.start, end: own.end });
   // the kernel's tables, under the name the file's resource gives it
   const kernel = index.resources.names.map(r => /^(?:\S+\/)?kernel(?:\s+as\s+(\w+))?$/.exec(r.name)).find(Boolean);
   if (kernel && word === (kernel[1] || 'kernel') && line[hit.end] === '[') return answer({ markdown: `**${word}**: the kernel's tables, such as \`${word}["units"]["km"]\`. The name comes from this file's resource \`kernel\`.` });

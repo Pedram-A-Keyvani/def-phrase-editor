@@ -68,6 +68,17 @@ test('the C of a machine word is under its given lines, and what is said of the 
   assert.deepEqual(others.slice(-1), [{ include: '#expression' }]);
 });
 
+test('the languages of the library whose body is C have their colors: run make_grammar.py when this fails', { skip: noLibrary }, () => {
+  const languages = lib.languageNames(lib.libraryFiles(LIBRARIES).map(file => fs.readFileSync(file, 'utf8')));
+  const inC = [...languages.own].filter(([, own]) => own.inC);
+  assert.ok(inC.length);
+  for (const [name, own] of inC) {
+    assert.ok(own.words.size, `the comment over ${name} lists no words of its lines`);
+    for (const word of own.words) for (const rule of [grammar.repository[name + '-def'], grammar.repository[name + '-inside']])
+      assert.ok(rule && new RegExp(rule.patterns[0].begin).test(`    ${word} int`), `${name}: ${word}`);
+  }
+});
+
 test('a hook with a name is def-phrase, one without is C', () => {
   const named = new RegExp(grammar.repository['named-hook-line'].begin);
   const c = new RegExp(grammar.repository['on-line'].begin);
@@ -82,7 +93,6 @@ test('a hook with a name is def-phrase, one without is C', () => {
 });
 
 test('an answers line under a machine is colored', () => {
-  const answers = grammar.repository['machine-def'].patterns.find(p => p.match && p.match.includes('nswers'));
-  assert.ok(answers);
-  for (const line of ['    Answers int or float.', '    Answers and.', '    Answers +.', '    answers SIGN']) assert.ok(new RegExp(answers.match).test(line), line);
+  const [answers] = grammar.repository['machine-def'].patterns;
+  for (const line of ['    Answers int or float.', '    Answers and.', '    Answers +.', '    answers SIGN']) assert.ok(new RegExp(answers.begin).test(line), line);
 });

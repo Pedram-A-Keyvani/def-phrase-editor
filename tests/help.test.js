@@ -160,14 +160,22 @@ test('an indented place is the lines below, not a word of the line', () => {
   assert.strictEqual(lib.descriptionOf(i, choice.line), 'choices');
 });
 
-test('an answers line says what the compiler works out', () => {
-  const i = indexText('/nowhere/g.def', 'machine A SIGN B\n        for each SIGN CHECK in [+ add, - sub]\n    given int, int, gives int\n        return A SIGN B;\n    Proofs:\n    Answers SIGN.\nmachine A plus B\n    given int, int, gives int\n        return A + B;\n    Proofs:\n    Answers +.\nmachine VALUE is a number\n    given value, gives bool\n        return 1;\n    Proofs:\n    Answers int or float.');
-  const on = (line, column) => help.explainAt(i, line, column, [i]);
-  const sign = on(5, i.lines[5].indexOf('SIGN'));
-  assert.match(sign.markdown, /\*\*SIGN\*\* stands for `\+`, `-`[\s\S]*`answers \+`: for two whole numbers it is C's `\+`[\s\S]*`answers -`/);
-  assert.match(on(10, i.lines[10].indexOf('+')).markdown, /^`answers \+`: [\s\S]*no check/);
-  assert.match(on(15, i.lines[15].indexOf('float')).markdown, /`answers int or float`: true exactly when its argument/);
-  assert.match(on(15, i.lines[15].indexOf('Answers')).markdown, /\*\*answers\*\*: what the compiler may work out/);
+test('a word of a line of its language says what the comment over the language says', () => {
+  const i = indexText('/nowhere/g.def', 'machine VALUE is a number\n    given value, gives bool\n        return given;\n    Proofs:\n    Answers int or float.\ndef one\n    given value');
+  const on = (n, word) => help.explainAt(i, n, i.lines[n].indexOf(word) + 1, [i]);
+  assert.equal(on(1, 'given').markdown, '**given**: the kinds the word takes');
+  assert.equal(on(1, 'gives').markdown, '**gives**: the kind the C makes, or several');
+  assert.equal(on(4, 'Answers').markdown, '**answers**: what the compiler works out');
+  assert.match(on(4, 'float').markdown, /^\*\*float\*\*: A number with a fraction/);
+  assert.ok(!/kinds the word takes/.test(JSON.stringify(on(2, 'given')))); // C
+  assert.equal(on(6, 'given'), null); // of a def
+});
+test('a language of any name whose body is C is read as its library says', () => {
+  const said = 'C, written another way.\n  takes    what comes in\n-----\nlanguage native\n    hook define WORD\n        WORD["in c"] is true.\n\n';
+  const i = lib.indexText('/nowhere/n.def', said + 'native half of X\n    takes int\n        return X / 2;', lib.languageNames([said]));
+  const at = i.lines.indexOf('    takes int');
+  assert.equal(help.explainAt(i, at, 5, [i]).markdown, '**takes**: what comes in');
+  assert.match(help.explainAt(i, at + 1, i.lines[at + 1].indexOf('X'), [i]).markdown, /argument of `half of X`, here a `int`/);
 });
 test('a folder among the resources lists its files and their entries', () => {
   const fs = require('fs'), os = require('os'), path = require('path');

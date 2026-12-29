@@ -28,8 +28,11 @@ The extension knows no word of a library: it reads them. The facts of a word (`l
 `has its name`), which its flags set, say how it is written and colored and which place is a name, `not` says how a question
 is denied, statements like `NAME is always VALUE` are offered from their own declaration, and a phrase
 that a line writes another way (`until it QUESTION`) is in the chapter's `find.index`. What it does
-know is what the kernel reads (`resources`, the facts of a word), and how a definition is written:
-`def`, and `machine` with its `given` and `answers` lines, because VS Code colors the C under them before any file is read.
+know is what the kernel reads (`resources`, the facts of a word, the kinds of values), and that `def` starts a definition.
+
+A language whose body is C (`WORD["in c"]`) lists the words of its other lines in the comment over it: they are colored, and a hover
+shows what is said there. VS Code colors C before any file is read, so `make_grammar.py` reads those languages from def-phrase-lib
+beside this folder, and writes their colors into `syntaxes/`. Run it when one changes; a test says so.
 
 Python 3 builds the `.vsix`; Node.js runs the tests. The extension runs the compiler that
 `def-phrase.compiler` names, or the one on your PATH.

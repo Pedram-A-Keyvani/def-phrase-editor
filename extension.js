@@ -524,8 +524,7 @@ function activate(context) {
       const current = all.find(i => i.file === document.uri.fsPath);
       const ownLine = !current || (!lib.isComment(current, position.line) &&
         !current.bodyLines.has(position.line) && !current.htmlLines.has(position.line));
-      // a word of the compiler (machine, shared c, given, int, ...): what it means; the lines
-      // under a ccode count as another language, but its given lines are the compiler's
+      // a word of a library's entry, of a line its language has in a body of C, or of the compiler: what it means
       if (document.languageId === 'def-phrase' && current && ownLine) {
         const entryWord = entryAt(document, position, await visibleTo(document, all), await readingAt(document, position));
         if (entryWord) {
@@ -535,8 +534,8 @@ function activate(context) {
         }
       }
       if (document.languageId === 'def-phrase' && (!current || (!lib.isComment(current, position.line) && !current.htmlLines.has(position.line)))) {
-        const word = lib.compilerWordAt(document.lineAt(position.line).text, position.character);
-        if (word) return marked(`**${word.word}**: ${lib.COMPILER_HELP[word.word]}`, word.start, word.end);
+        const word = current && lib.compilerWordAt(current, position.line, position.character);
+        if (word) return marked(`**${word.word}**: ${word.help}`, word.start, word.end);
       }
       // a language key (an entry kind, a field, or a cycle/phase in a hook): its own help
       if (document.languageId === 'def-phrase' && ownLine) {
@@ -686,6 +685,12 @@ function activate(context) {
           continue;
         }
         // def lines and `resources` are colored by the grammar; other bodies by their language
+        // a line of a language whose body is C: the words the language says are its own
+        const own = lib.ownLineAt(current, n);
+        if (own) {
+          for (const word of lib.wordsOwn(line, own.own)) if (!word.kind) tokens.push(n, word.start, word.end - word.start, 4, 0);
+          continue;
+        }
         if (current.bodyLines.has(n) || current.definitionLines.has(n) ||
             current.resources.own.has(n) || /^\s*def\s/.test(line) || /^\s+on\s+\w+\s+in\s+c\s*$/.test(line)) continue;
         const titled = help.titledAt(current, n, visible);
@@ -876,7 +881,7 @@ function activate(context) {
       let found = lib.completionsAt(current, position.line, position.character, all);
       const text = document.lineAt(position.line).text, place = lib.writtenAt(text, position.character);
       const typed = text.slice(place.from, position.character).trim(); // of the sentence being written
-      const header = /^(\/\/|def\b|machine\b|statement\b|language\b|mistake\b)/;
+      const header = { test: said => lib.started.typed.test(said) || /^(\/\/|statement\b|language\b|mistake\b)/.test(said) };
       // Ctrl+Space on a line of code: the find index ranks the phrases that fit what was typed,
       // instead of listing the whole library. An empty line has nothing to rank yet.
       const codeLine = invoked && !header.test(typed) &&
@@ -934,7 +939,7 @@ function activate(context) {
       const text = document.lineAt(position.line).text, place = lib.writtenAt(text, position.character);
       const typed = text.slice(place.from, position.character).trim(); // of the sentence being written
       // two words at least, and not a comment, a header, a resource or a body in another language
-      if (typed.split(/\s+/).length < 2 || /^(\/\/|def\b|machine\b|statement\b|language\b|mistake\b)/.test(typed)) return [];
+      if (typed.split(/\s+/).length < 2 || lib.started.typed.test(typed) || /^(\/\/|statement\b|language\b|mistake\b)/.test(typed)) return [];
       const all = await indexes(document);
       const current = all.find(i => i.file === document.uri.fsPath);
       if (current && (lib.bodyLanguageAt(current, position.line) || lib.isComment(current, position.line) || lib.underResources(current.lines, position.line))) return [];

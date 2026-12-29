@@ -88,11 +88,12 @@ test('an HTML field: its uses and where it gets its value', () => {
 });
 
 test('the words the kernel reads have help where they are its words', () => {
-  for (const [line, column, word] of [['resources', 3, 'resources'], ['    given int, int, gives bool', 6, 'given'],
-    ['    given int, int, gives bool', 22, 'gives']])
-    assert.equal((lib.compilerWordAt(line, column) || {}).word, word, line);
-  for (const [line, column] of [['say shared c', 6], ['def A0 given', 8], ['        return gives;', 11], ['resources x', 3], ['machine A0 + A1', 2]])
-    assert.equal(lib.compilerWordAt(line, column), null, line);
+  const at = (text, n, column) => lib.compilerWordAt(indexText('/w.def', text), n, column);
+  const word = 'machine A0 + A1\n    given int, int, gives bool\n        return gives;';
+  for (const [text, n, column, said] of [['resources\n    lib/a', 0, 3, 'resources'], [word, 1, 6, 'given'], [word, 1, 22, 'gives']])
+    assert.equal((at(text, n, column) || {}).word, said, text);
+  for (const [text, n, column] of [['say shared c', 0, 6], ['def A0 given', 0, 8], [word, 2, 16], ['resources x', 0, 3], [word, 0, 2]])
+    assert.equal(at(text, n, column), null, text);
 });
 
 // every compiler word of every library file has help, and the C bodies have none
@@ -100,19 +101,21 @@ test('hover help covers every compiler word in the library files', { skip: noLib
   const folder = library;
   const kinds = new Set(['value', 'int', 'float', 'text', 'list', 'table', 'bool', 'range', 'nothing']);
   let checked = 0;
-  for (const file of lib.libraryFiles(folder)) {
-    for (const [n, line] of fs.readFileSync(file, 'utf8').split('\n').entries()) {
+  const files = lib.libraryFiles(folder).map(file => [file, fs.readFileSync(file, 'utf8')]), languages = lib.languageNames(files.map(f => f[1]));
+  for (const [file, text] of files) {
+    const index = lib.indexText(file, text, languages);
+    for (const [n, line] of index.lines.entries()) {
       const where = `${file}:${n + 1}: ${line}`;
       const words = [...line.matchAll(/[A-Za-z_][A-Za-z_0-9]*/g)];
       const expect = [];
-      if (/^ {4}given\b/.test(line)) for (const m of words) if (['given', 'gives', 'or'].includes(m[0]) || kinds.has(m[0])) expect.push(m[0]);
+      if (!index.commentLines.has(n) && /^ {4}given\b/.test(line)) for (const m of words) if (['given', 'gives', 'or'].includes(m[0]) || kinds.has(m[0])) expect.push(m[0]);
       for (const w of expect) {
         const at = words.find(m => m[0] === w);
-        const found = lib.compilerWordAt(line, at.index + 1);
-        assert.ok(found && found.word === w && lib.COMPILER_HELP[w], `no help for ${w} at ${where}`);
+        const found = lib.compilerWordAt(index, n, at.index + 1);
+        assert.ok(found && found.word === w && found.help, `no help for ${w} at ${where}`);
         checked++;
       }
-      if (/^ {8}/.test(line)) for (const m of words) assert.equal(lib.compilerWordAt(line, m.index + 1), null, `help inside C at ${where}`);
+      if (/^ {8}/.test(line)) for (const m of words) assert.equal(lib.compilerWordAt(index, n, m.index + 1), null, `help inside C at ${where}`);
     }
   }
   assert.ok(checked > 300, `only ${checked} words checked`);
