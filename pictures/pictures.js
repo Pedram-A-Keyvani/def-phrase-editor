@@ -96,9 +96,9 @@ const wordsIn = folder => fs.readdirSync(folder, { withFileTypes: true }).flatMa
   return one.name.startsWith('.') ? [] : one.isDirectory() ? wordsIn(at) : one.name.endsWith('.def') ? [at] : [];
 });
 
-// draws FOLDER of ROOT: an app has its packages installed first, and is read there
+// draws FOLDER of ROOT: one with a package.txt has its packages installed first, and is read there
 async function draw(root, folder, out) {
-  const from = path.join(root, folder), home = live.apps.includes(from) ? live.asInstalled(from) : from;
+  const from = path.join(root, folder), home = fs.existsSync(path.join(from, 'package.txt')) ? live.asInstalled(from) : from;
   const files = wordsIn(home), drawn = await colored(files);
   files.forEach((file, i) => {
     const at = path.join(out, folder, path.relative(home, file));
