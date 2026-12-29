@@ -340,3 +340,9 @@ test('a variable name is one word, whatever is in it', () => {
       [`main.def:${['a+b', 'a/b', 'a!~;b'].indexOf(name) + 1}:0`, `main.def:4:${column}`]);
   }
 });
+
+test('a name said once, as the word of a phrase too: its uses have it, and the phrase is found with and without a value', () => {
+  const indexes = indexFiles([['main.def', ['bet is 1', 'say odds with bet BET', 'say odds with bet', 'say odds with bet 5', '', 'def odds with bet BET and more', '    BET', '', 'def odds with bet BET', '    BET'].join('\n')], ['names.def', NAMES]]);
+  assert.deepEqual(places(lib.referencesForVariable('bet', 'main.def', indexes)), ['main.def:1:0', 'main.def:3:14']);
+  for (const line of ['say odds with bet', 'say odds with bet 5', 'say odds with bet and more']) assert.ok(lib.phrasesIn(line, indexes).some(([start, end]) => start === 4 && end >= 17), line);
+});

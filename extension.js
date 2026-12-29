@@ -213,7 +213,8 @@ async function lookup(document, position) {
   if (def) {
     const spans = list => list.map(([start, end]) => range(start, end)), own = lib.joinedSpans(said.solid, text);
     const [start, end] = own.find(([a, b]) => a <= position.character && position.character < b);
-    return { all, hits: [{ ...def, def, line: def.group ?? def.line }], range: range(start, end), solid: spans(own), dotted: spans(said.dotted) };
+    const both = named && said.dotted.some(([a, b]) => a <= position.character && position.character < b); // `with bet`: the phrase's word, and the name
+    return { all, hits: [{ ...def, def, line: def.group ?? def.line }], also: both ? { name: named.text, found: names.get(named.text) } : null, range: range(start, end), solid: spans(own), dotted: spans(said.dotted) };
   }
   const covers = named && (said ? !!said.phrase : lib.phrasesIn(text, visible).some(([start, end]) => start <= named.start && named.start + named.text.length <= end));
   if (named && !covers) {
@@ -591,11 +592,13 @@ function activate(context) {
         const { name, def, index, parts } = found.made;
         text.appendMarkdown(`**${name}** is a ${def.pattern.split(/\s+/)[0]}, what this word makes: its parts are ${parts.map(p => `\`"${p}"\``).join(', ')}.\n\n`);
         describe(text, index, def.line);
-      } else {
-        const index = found.all.find(x => x.file === found.found.file);
-        text.appendMarkdown(`**${found.name}** gets its first value here:\n\n`);
-        text.appendCodeblock(index.lines[found.found.line].trim(), 'def-phrase');
-        text.appendMarkdown(where(found.found.file, found.found.line));
+      }
+      const named = found.also || (found.found ? found : null);
+      if (named) {
+        const index = found.all.find(x => x.file === named.found.file);
+        text.appendMarkdown(found.also ? `\n\n---\n\nIts value is **${named.name}**, which gets its first value here:\n\n` : `**${named.name}** gets its first value here:\n\n`);
+        text.appendCodeblock(index.lines[named.found.line].trim(), 'def-phrase');
+        text.appendMarkdown(where(named.found.file, named.found.line));
       }
       await underlineAt(document, position, found.solid, found.dotted);
       return new vscode.Hover(text, found.range);

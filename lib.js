@@ -232,7 +232,9 @@ function deniedVerb(word, denials) {
 
 // A pattern as a regular expression: its words in capitals (A0, A1, ...) take anything. Fixed words become
 // named groups k0, k1, ... so we know where each one matched.
-function readableToRegex(text, argumentName, wholeLine = false, signs = new Set(), denials = []) {
+function readableToRegex(text, argumentName, wholeLine = false, signs = new Set(), denials = [], readable = '') {
+  // a place with the name of the word before it may be left to that word: `with bet BET` is said `with bet`
+  const words = text.split(/\s+/), names = readable.split(/\s+/), once = i => names.length === words.length && i > 0 && names[i] !== words[i] && names[i].toLowerCase() === words[i - 1].toLowerCase();
   const argument = new RegExp('^' + escapeRegex(argumentName) + '\\d+$');
   const tokens = []; // [isSymbol, regex, isArgument]
   let keywords = 0;
@@ -266,8 +268,8 @@ function readableToRegex(text, argumentName, wholeLine = false, signs = new Set(
   }
   let source = '';
   tokens.forEach(([isSymbol, part], i) => {
-    if (i) source += (isSymbol || tokens[i - 1][0]) ? '\\s*' : '\\s+';
-    source += part;
+    const before = !i ? '' : (isSymbol || tokens[i - 1][0]) ? '\\s*' : '\\s+';
+    source += part === '[\\s\\S]+' && once(i) ? `(?:${before}${part})?` : before + part;
   });
   // only arguments and texts (like joined text, `A0 "A1"`): no words to show
   if (!source || tokens.every(([, part, , kind]) => part === '[\\s\\S]+' || kind === 'text')) return null;
@@ -553,7 +555,7 @@ function indexLines(file, text, languages) {
         // `it did not work?`: a line of its own, which asks about the line before it
         const asks = t.pattern.endsWith('?');
         if (asks) t.pattern = t.pattern.slice(0, -1).trim();
-        const pattern = readableToRegex(t.pattern, argumentName, asks, signsOf(t.readable), languages.denials);
+        const pattern = readableToRegex(t.pattern, argumentName, asks, signsOf(t.readable), languages.denials, t.readable);
         if (pattern) defs.push({ file, line: number, text: line.trim(), flagged: whole.trim(), pattern: t.pattern, readable: t.readable, argumentName, group, facts, below: parsed.below, language, ...(asks && { asksBefore: true }), ...pattern });
       }
       return;
@@ -1041,6 +1043,21 @@ function namesAt(index, n, indexes) {
   return out;
 }
 
+// Where a word of a phrase stands for the name NAME too, as [start, end]: `bet` in `a player with bet and chips 5`
+function saidOnce(line, name, indexes) {
+  const found = [];
+  for (const { start, end, def } of allPhrases(line, indexes)) {
+    const words = def.readable.split(/\s+/);
+    for (const m of line.slice(start, end).matchAll(/[^\s"()[\]{},]+/g)) {
+      if (m[0].toLowerCase() !== name.toLowerCase()) continue;
+      const place = words.findIndex((word, i) => i > 0 && words[i - 1] === m[0] && word !== m[0] && word.toLowerCase() === words[i - 1].toLowerCase());
+      if (place < 0) continue;
+      const from = start + m.index, rest = plainLine(line).slice(from + m[0].length).trim(), next = words[place + 1];
+      if (next ? rest.split(/\s+/)[0] === next : !rest || /^[),;.?:\]]/.test(rest)) found.push([from, from + m[0].length]);
+    }
+  }
+  return found;
+}
 // The words of a line, each with its column, as names are written: `player` in `(the hand of player).`
 function* namesWritten(line) {
   for (const m of withoutRaised(maskStrings(plainLine(line))).matchAll(/[^\s"()[\]{},|√\u0001]+/gu)) yield { text: m[0], start: m.index, end: m.index + m[0].length };
@@ -1191,7 +1208,8 @@ function referencesForVariable(name, currentFile, indexes, n = null) {
       const same = owns.get(owner);
       if (!same || same.file !== declared.file || same.line !== declared.line) return;
       const phrases = phrasesIn(line, seenAt(index.file, at, indexes));
-      for (const [start, end] of variablesIn(line, new Set([name]), phrases)) found.push({ file: index.file, line: at, start, end });
+      const uses = [...variablesIn(line, new Set([name]), phrases), ...saidOnce(line, name, seenAt(index.file, at, indexes))];
+      for (const [start, end] of uses) found.push({ file: index.file, line: at, start, end });
     });
   }
   return uniqueLocations(found);
@@ -1284,7 +1302,7 @@ function withMade(index, made) {
     if (!phrases) return;
     sequence.push(['def', line]);
     for (const readable of phrases) {
-      const pattern = numbered(readable), made = readableToRegex(pattern, 'A', false, signsOf(readable), index.languages.denials);
+      const pattern = numbered(readable), made = readableToRegex(pattern, 'A', false, signsOf(readable), index.languages.denials, readable);
       if (made) defs.push({ file: index.file, line, text: text.trim(), pattern, readable, argumentName: 'A', group: line, facts: new Map(), language: 'def', ...made });
     }
   });
