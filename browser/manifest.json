@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "def-phrase",
   "description": "Colors .def files on GitHub, as the def-phrase extension for VS Code does.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "icons": { "256": "icon.png" },
   "permissions": ["storage"],
   "host_permissions": ["https://github.com/*"],

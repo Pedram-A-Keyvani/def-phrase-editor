@@ -30,10 +30,10 @@ async function shown(github, kept = {}) {
   const elements = lines.map((text, n) => ({ id: `LC${n + 1}`, textContent: text, node: { text, length: text.length } }));
   const made = JSON.stringify({ payload: { route: { path: 'shop/shop.def', refInfo: { currentOid: hash('a') } }, blob: { rawLines: lines } } });
   const page = {
-    location: { pathname: place }, console: { warn() {} }, setTimeout, URL, NodeFilter: { SHOW_TEXT: 4 },
+    location: { origin: 'https://github.com', pathname: place }, console: { warn() {} }, setTimeout, URL, NodeFilter: { SHOW_TEXT: 4 },
     chrome: { storage: { local: { get: async key => (key in kept ? { [key]: kept[key] } : {}), set: async more => { Object.assign(kept, more); } } } },
     fetch: async address => {
-      if (address === place) return { ok: true, text: async () => made };
+      if (address === 'https://github.com' + place) return { ok: true, text: async () => made };
       const at = address.replace('https://', ''), found = github[at];
       asked.push(at);
       return { ok: found !== undefined, status: 404, text: async () => found, json: async () => found };

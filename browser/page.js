@@ -4,7 +4,8 @@ const { files } = require('./files.js');
 const { colorsOf, palette } = require('./colors.js');
 const store = (globalThis.browser || globalThis.chrome).storage.local;
 
-const got = async (address, how) => { const answer = await fetch(address); if (!answer.ok) throw new Error(`${address}: ${answer.status}`); return answer[how](); };
+const web = globalThis.content || globalThis; // Firefox: to ask as the page does, not as the extension, whom GitHub's lists refuse
+const got = async (address, how) => { const answer = await web.fetch(address); if (!answer.ok) throw new Error(`${address}: ${answer.status}`); return answer[how](); };
 // what never changes is kept: what git calls by its own hash
 const kept = async (hash, get) => (await store.get(hash))[hash] ?? get().then(async found => { await store.set({ [hash]: found }).catch(() => {}); return found; });
 const missed = error => console.warn('def-phrase: some colors are missing,', error.message);
@@ -64,7 +65,7 @@ async function look() {
   shown = place && { place, lines: [], colors: [] };
   if (!place) return paint();
   // what the page itself was made from: the file's path and commit, and its lines
-  const page = new DOMParser().parseFromString(await got(place, 'text'), 'text/html');
+  const page = new DOMParser().parseFromString(await got(location.origin + place, 'text'), 'text/html');
   const find = (one, key) => one && typeof one === 'object' ? key in one ? one : Object.values(one).map(inside => find(inside, key)).find(Boolean) : null;
   const made = [...page.querySelectorAll('script[type="application/json"]')].map(script => { try { return JSON.parse(script.textContent); } catch { return null; } });
   const lines = find(made, 'rawLines')?.rawLines, commit = find(made, 'refInfo'), repository = place.split('/').slice(1, 3).join('/');
