@@ -1,0 +1,40 @@
+# Draws the .def files of the repository that calls this as the extension colors them, on its branch `colors`: GitHub loads no
+# extension, and shows pictures. That branch is made anew each time, from what is on main.
+name: Pictures
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: colors-${{ github.repository }}
+  cancel-in-progress: true
+
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: This repository, and what it is read with, beside each other
+        run: |
+          for name in def-phrase def-phrase-lib def-phrase-editor "${GITHUB_REPOSITORY#*/}"; do
+            [ -d "$name" ] || git clone --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY_OWNER/$name"
+          done
+          make -C def-phrase
+          cd def-phrase-editor/pictures && npm ci --ignore-scripts
+      - run: node def-phrase-editor/pictures/pictures.js "${GITHUB_REPOSITORY#*/}" colors
+      - name: Put them on the branch `colors`
+        working-directory: colors
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --quiet --initial-branch colors
+          git add .
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit --quiet -m "The code of main, in color"
+          git push --quiet --force "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" colors
