@@ -81,7 +81,7 @@ function cAt(index, n) {
   return parsed && parsed[2] === 'machine' && /^given\b/.test(opener) ? { kind: 'word', header, given: over } : null;
 }
 
-// What an `answers` line under a `machine` tells the compiler: the word under the cursor, read
+// What an `answers` line under the proofs of a `machine` tells the compiler: the word under the cursor, read
 // through a `[for each NAME in ...]` family (`answers SIGN` is `answers +` and `answers -`).
 const ANSWERS = {
   kinds: 'true exactly when its argument is one of these kinds; where the compiler knows the kinds, only the part of `X if QUESTION otherwise Y` that is chosen is in the app.',
@@ -93,14 +93,14 @@ const ANSWERS = {
   ...Object.fromEntries(['*', '/', '%', '<', '<=', '>', '>='].map(sign => [sign, `for two numbers it is C's \`${sign}\`, which the compiler can work out: also in proofs.`])),
 };
 function answersHelp(index, n, line, hit) {
-  const said = line.trim().replace(/^answers\s+/, '');
+  const said = line.trim().replace(/^answers\s+/i, '').replace(/\.$/, '');
   let top = n;
   while (top > 0 && /^\s/.test(index.lines[top])) top--;
   const header = headerOf(lib.headerLine(index, top), index.languages.flags) || { names: [], items: [] };
   const meant = header.names.includes(said) ? valuesOf(header, said) : [said];
   const one = word => ANSWERS[word] ? `\`answers ${word}\`: ${ANSWERS[word]}` : KINDS_ANSWERED.test(said) ? `\`answers ${said}\`: ${ANSWERS.kinds}` : null;
   const told = [...new Set(meant.map(one).filter(Boolean))];
-  if (hit && hit.word !== 'answers' && told.length) return { markdown: (header.names.includes(said) ? `**${said}** stands for ${meant.map(v => '`' + v + '`').join(', ')}.\n\n` : '') + told.join('\n\n') };
+  if (hit && hit.word.toLowerCase() !== 'answers' && told.length) return { markdown: (header.names.includes(said) ? `**${said}** stands for ${meant.map(v => '`' + v + '`').join(', ')}.\n\n` : '') + told.join('\n\n') };
   return { markdown: '**answers**: what the compiler may work out about this word itself. `answers int or float`: a question about the kind of its argument; `answers and`, `or`, `not`: it joins or turns such questions; `answers +` or another sign: for numbers it is that sign of C.' + (told.length ? '\n\n' + told.join('\n\n') : '') };
 }
 const KINDS_ANSWERED = /^(nothing|bool|int|float|text|list|table)(\s+or\s+(nothing|bool|int|float|text|list|table))*$/;
@@ -435,8 +435,8 @@ function shapeAt(index, n, column, all = [index]) {
   if (statements.length) return statements.map(said => shape(said)).find(Boolean) || null;
   const words = (from, to, which) => [...line.slice(from, to).matchAll(/[^\s,\[\]()]+/g)].map(m => ({ word: m[0], span: [from + m.index, from + m.index + m[0].length], solid: which(m[0]) }));
   const split = list => ({ solid: list.filter(w => w.solid).map(w => w.span), dotted: list.filter(w => !w.solid).map(w => w.span) });
-  const given = /^\s+(given|answers)\b/.exec(line);
-  if (given) return shape(split(words(0, line.length, w => ['given', 'gives', 'or', 'answers'].includes(w))));
+  const given = /^\s+(given|[Aa]nswers)\b/.exec(line);
+  if (given) return shape(split(words(0, line.length, w => ['given', 'gives', 'or', 'answers', 'Answers'].includes(w))));
   const header = headerOf(line, index.languages.flags);
   if (!header) return null;
   // the phrase being defined: on one of its arguments (its own words are looked up as a phrase)
@@ -468,7 +468,7 @@ function wordsAt(index, n, column, all, headers) {
     return { ...found, start, end, solid: dotted ? [] : [[start, end]], dotted: dotted ? [[start, end]] : [] };
   };
   if (c) return hit && !quoted && !(comment >= 0 && column >= comment) && answer(cName(index, n, hit, c, all, headers)) || { c: true };
-  const sign = /^(\s+answers\s+)([-+*/%]|[<>]=?)\s*$/.exec(line);
+  const sign = /^(\s+[Aa]nswers\s+)([-+*/%]|[<>]=?)\.?\s*$/.exec(line);
   if (sign && column >= sign[1].length && column <= sign[1].length + sign[2].length)
     return answer({ ...answersHelp(index, n, line, { word: sign[2] }), start: sign[1].length, end: sign[1].length + sign[2].length }, { start: sign[1].length, end: sign[1].length + sign[2].length });
   if (!hit || comment >= 0 && column >= comment) return null;
@@ -493,7 +493,7 @@ function wordsAt(index, n, column, all, headers) {
   if (index.resources.own.has(n) && /^\s/.test(line)) return answer(resourceLine(index, n, hit, all));
 
   // `answers ...` under a `machine`: what the compiler may work out about the question
-  if (/^\s+answers\s/.test(line)) return answer(answersHelp(index, n, line, hit));
+  if (/^\s+[Aa]nswers\s/.test(line)) return answer(answersHelp(index, n, line, hit));
   // the kernel's tables, under the name the file's resource gives it
   const kernel = index.resources.names.map(r => /^(?:\S+\/)?kernel(?:\s+as\s+(\w+))?$/.exec(r.name)).find(Boolean);
   if (kernel && word === (kernel[1] || 'kernel') && line[hit.end] === '[') return answer({ markdown: `**${word}**: the kernel's tables, such as \`${word}["units"]["km"]\`. The name comes from this file's resource \`kernel\`.` });

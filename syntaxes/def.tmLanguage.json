@@ -739,7 +739,7 @@
           ]
         },
         {
-          "match": "^( {4}|\\t)(answers)\\b(.*)$",
+          "match": "^( {4}|\\t)([Aa]nswers)\\b(.*)$",
           "captures": {
             "2": {
               "name": "keyword.control.def"
@@ -751,7 +751,7 @@
                 },
                 {
                   "name": "keyword.operator.def",
-                  "match": "[+-]|\\b(?:and|not)\\b"
+                  "match": "[-+*/%]|[<>]=?|\\b(?:and|not)\\b"
                 },
                 {
                   "name": "variable.parameter.def",

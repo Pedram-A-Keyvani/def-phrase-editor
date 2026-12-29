@@ -42,7 +42,7 @@ test('the phrases a line of the program makes are those the compiler lists, also
 });
 
 test('the words that hold a program together are those whose flags or `answers` say so', () => {
-  const words = indexText('/l/words.def', 'machine say VALUE\n    given value\n        SAY(VALUE);\n\nmachine both ONE and OTHER\n    answers and\n    given value, value, gives bool\n        return ONE;\n');
+  const words = indexText('/l/words.def', 'machine say VALUE\n    given value\n        SAY(VALUE);\n\nmachine both ONE and OTHER\n    given value, value, gives bool\n        return ONE;\n    Proofs:\n    Answers and.\n');
   const colored = line => lib.syntaxOn(line, [forms, words]).map(([a, b, steers]) => [line.slice(a, b), steers]);
   assert.deepEqual(colored('say 1 when both a and b'), [['when', true], ['both', false], ['and', false]]);
   const choice = indexText('/l/if.def', 'machine if QUESTION THEN otherwise ELSE\n        THEN is under it\n        ELSE is under it\n        QUESTION decides\n    given bool\n        if (QUESTION) THEN else ELSE\n');

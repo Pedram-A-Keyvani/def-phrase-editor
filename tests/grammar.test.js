@@ -82,7 +82,7 @@ test('a hook with a name is def-phrase, one without is C', () => {
 });
 
 test('an answers line under a machine is colored', () => {
-  const answers = grammar.repository['machine-def'].patterns.find(p => p.match && p.match.includes('answers'));
+  const answers = grammar.repository['machine-def'].patterns.find(p => p.match && p.match.includes('nswers'));
   assert.ok(answers);
-  for (const line of ['    answers int or float', '    answers and', '    answers +', '    answers SIGN']) assert.ok(new RegExp(answers.match).test(line), line);
+  for (const line of ['    Answers int or float.', '    Answers and.', '    Answers +.', '    answers SIGN']) assert.ok(new RegExp(answers.match).test(line), line);
 });

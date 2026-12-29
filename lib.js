@@ -695,12 +695,16 @@ function definitionsAt(line, column, indexes) {
 // questions (`and`, `or`, `not`). The library says which they are: the facts of its flags, and `answers`.
 const STEERS = ['indented', 'decides', 'ends'];
 const steers = def => STEERS.some(fact => def.facts.has(fact)) || def.facts.has('later') && def.facts.has('has its name'); // `the price of each item in basket`
+function joinsQuestions(index, header) { // `Answers and.`, under the proofs of the word
+  for (let n = header + 1; n < index.lines.length && !/^\S/.test(index.lines[n]); n++) if (/^\s+[Aa]nswers\s+(?:and|or|not)\.?\s*$/.test(index.lines[n])) return true;
+  return false;
+}
 const syntaxOf = new WeakMap(); // index -> its words of these
 function syntaxIn(index) {
   if (syntaxOf.has(index)) return syntaxOf.get(index);
   const words = new Set(), place = new RegExp('^"?A\\d+"?$');
   for (const def of index.defs) {
-    const names = namesIn(def.facts, 'has its name'), joins = /^\s+answers\s+(?:and|or|not)\s*$/.test(index.lines[def.line + 1] || '');
+    const names = namesIn(def.facts, 'has its name'), joins = joinsQuestions(index, def.line);
     if (steers(def) || joins || names.includes(def.readable.split(/\s+/)[0]))
       for (const word of def.pattern.split(/\s+/)) if (!place.test(word)) words.add(word);
     if (def.facts.has('within')) for (const { other } of index.languages.denials) for (const word of other.split(' ')) if (!/[A-Z]/.test(word)) words.add(word);

@@ -161,13 +161,13 @@ test('an indented place is the lines below, not a word of the line', () => {
 });
 
 test('an answers line says what the compiler works out', () => {
-  const i = indexText('/nowhere/g.def', 'machine A SIGN B\n        for each SIGN CHECK in [+ add, - sub]\n    answers SIGN\n    given int, int, gives int\n        return A SIGN B;\nmachine A plus B\n    answers +\n    given int, int, gives int\n        return A + B;\nmachine VALUE is a number\n    answers int or float\n    given value, gives bool\n        return 1;');
+  const i = indexText('/nowhere/g.def', 'machine A SIGN B\n        for each SIGN CHECK in [+ add, - sub]\n    given int, int, gives int\n        return A SIGN B;\n    Proofs:\n    Answers SIGN.\nmachine A plus B\n    given int, int, gives int\n        return A + B;\n    Proofs:\n    Answers +.\nmachine VALUE is a number\n    given value, gives bool\n        return 1;\n    Proofs:\n    Answers int or float.');
   const on = (line, column) => help.explainAt(i, line, column, [i]);
-  const sign = on(2, i.lines[2].indexOf('SIGN'));
+  const sign = on(5, i.lines[5].indexOf('SIGN'));
   assert.match(sign.markdown, /\*\*SIGN\*\* stands for `\+`, `-`[\s\S]*`answers \+`: for two whole numbers it is C's `\+`[\s\S]*`answers -`/);
-  assert.match(on(6, i.lines[6].indexOf('+')).markdown, /^`answers \+`: [\s\S]*no check/);
-  assert.match(on(10, i.lines[10].indexOf('float')).markdown, /`answers int or float`: true exactly when its argument/);
-  assert.match(on(10, i.lines[10].indexOf('answers')).markdown, /\*\*answers\*\*: what the compiler may work out/);
+  assert.match(on(10, i.lines[10].indexOf('+')).markdown, /^`answers \+`: [\s\S]*no check/);
+  assert.match(on(15, i.lines[15].indexOf('float')).markdown, /`answers int or float`: true exactly when its argument/);
+  assert.match(on(15, i.lines[15].indexOf('Answers')).markdown, /\*\*answers\*\*: what the compiler may work out/);
 });
 test('a folder among the resources lists its files and their entries', () => {
   const fs = require('fs'), os = require('os'), path = require('path');
