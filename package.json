@@ -2,7 +2,7 @@
   "name": "def-phrase",
   "displayName": "def-phrase",
   "description": "Code like a story: write programs in plain English with def-phrase. Colors, completion, hovers, problems, plans, and running them.",
-  "version": "0.99.73",
+  "version": "0.99.74",
   "publisher": "def-phrase",
   "license": "MIT",
   "icon": "icon.png",
@@ -401,12 +401,12 @@
         "def-phrase.planLens": {
           "type": "boolean",
           "default": true,
-          "description": "Show **Write this plan** over a plan written as a comment at the end of a file, and **Write from a plan…** in a file with only its `resources`."
+          "description": "Show **Write this plan** over a plan written as a comment at the end of a file, and **Write from a plan\u2026** in a file with only its `resources`."
         },
         "def-phrase.copilotModel": {
           "type": "string",
           "default": "",
-          "description": "The GitHub Copilot model that writes def-phrase: its id, family or name (**def-phrase: Choose the Copilot model…** lists them). Empty: the first Copilot lists."
+          "description": "The GitHub Copilot model that writes def-phrase: its id, family or name (**def-phrase: Choose the Copilot model\u2026** lists them). Empty: the first Copilot lists."
         },
         "def-phrase.suggestLines": {
           "type": "boolean",
@@ -506,6 +506,12 @@
           "format": "color-hex",
           "description": "Color of the badge `not proven`, in dark themes, as #rrggbb. Clear it to use the default."
         },
+        "def-phrase.colors.dark.takenAsTrue": {
+          "type": "string",
+          "default": "#9DB4CC",
+          "format": "color-hex",
+          "description": "Color of the badge `taken as true`, of a line of a word in C, in dark themes, as #rrggbb. Clear it to use the default."
+        },
         "def-phrase.colors.light.keyword": {
           "type": "string",
           "default": "#2E5A9C",
@@ -583,18 +589,24 @@
           "default": "#A8432C",
           "format": "color-hex",
           "description": "Color of the badge `not proven`, in light themes, as #rrggbb. Clear it to use the default."
+        },
+        "def-phrase.colors.light.takenAsTrue": {
+          "type": "string",
+          "default": "#4A6180",
+          "format": "color-hex",
+          "description": "Color of the badge `taken as true`, of a line of a word in C, in light themes, as #rrggbb. Clear it to use the default."
         }
       }
     },
     "commands": [
       {
         "command": "def-phrase.installCompiler",
-        "title": "Install def-phrase…",
+        "title": "Install def-phrase\u2026",
         "category": "def-phrase"
       },
       {
         "command": "def-phrase.makeWordForPart",
-        "title": "Make a word for the selection with Copilot…",
+        "title": "Make a word for the selection with Copilot\u2026",
         "category": "def-phrase"
       },
       {
@@ -604,7 +616,7 @@
       },
       {
         "command": "def-phrase.chooseModel",
-        "title": "Choose the Copilot model…",
+        "title": "Choose the Copilot model\u2026",
         "category": "def-phrase"
       },
       {
@@ -615,12 +627,12 @@
       },
       {
         "command": "def-phrase.newApp",
-        "title": "New app…",
+        "title": "New app\u2026",
         "category": "def-phrase"
       },
       {
         "command": "def-phrase.addPackage",
-        "title": "Add package…",
+        "title": "Add package\u2026",
         "category": "def-phrase"
       },
       {
@@ -630,12 +642,12 @@
       },
       {
         "command": "def-phrase.writeLine",
-        "title": "Write a line from words…",
+        "title": "Write a line from words\u2026",
         "category": "def-phrase"
       },
       {
         "command": "def-phrase.writeFromPlan",
-        "title": "Write from a plan…",
+        "title": "Write from a plan\u2026",
         "category": "def-phrase"
       },
       {
@@ -645,7 +657,7 @@
       },
       {
         "command": "def-phrase.pickColors",
-        "title": "Pick colors…",
+        "title": "Pick colors\u2026",
         "category": "def-phrase"
       },
       {
@@ -676,7 +688,7 @@
           {
             "id": "install",
             "title": "Install def-phrase",
-            "description": "The compiler, which runs programs. You see the line that installs it before it runs.\n[Install def-phrase…](command:def-phrase.installCompiler)",
+            "description": "The compiler, which runs programs. You see the line that installs it before it runs.\n[Install def-phrase\u2026](command:def-phrase.installCompiler)",
             "media": {
               "markdown": "walkthrough/install.md"
             },
@@ -687,7 +699,7 @@
           {
             "id": "app",
             "title": "Make an app",
-            "description": "A folder with a package.txt and a program.\n[New app…](command:def-phrase.newApp)",
+            "description": "A folder with a package.txt and a program.\n[New app\u2026](command:def-phrase.newApp)",
             "media": {
               "markdown": "walkthrough/app.md"
             },
@@ -698,7 +710,7 @@
           {
             "id": "plan",
             "title": "Write it from a plan",
-            "description": "Say what it does, a step to a line, with --- under it (a comment). **Write this plan** over it, or Ctrl+Space in them, writes the sentences.\n[Write from a plan…](command:def-phrase.writeFromPlan)",
+            "description": "Say what it does, a step to a line, with --- under it (a comment). **Write this plan** over it, or Ctrl+Space in them, writes the sentences.\n[Write from a plan\u2026](command:def-phrase.writeFromPlan)",
             "media": {
               "markdown": "walkthrough/plan.md"
             },

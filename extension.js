@@ -94,7 +94,7 @@ const made = new Map(); // the words that lines of the program make, as the comp
 // "def-phrase.colors.dark.underlineWord" and "def-phrase.colors.dark.underlineArgument", and the light ones).
 let underline = null;
 let dotted = null; // the argument line
-let badges = null; // the ends of the lines under `Proofs:`: `proven` and `not proven`
+let badges = null; // the ends of the lines under `Proofs:`: `proven`, `not proven` and `taken as true`
 let underlined = null; // the editor that has the underline now
 
 function showUnderline(document, solidRanges, dottedRanges = []) {
@@ -400,7 +400,7 @@ function activate(context) {
     if (!same(before, t)) await editor.update('tokenColorCustomizations', Object.keys(t).length ? t : undefined, vscode.ConfigurationTarget.Global);
     if (!same(beforeSemantic, m)) await editor.update('semanticTokenColorCustomizations', Object.keys(m).length ? m : undefined, vscode.ConfigurationTarget.Global);
   };
-  // a line under `Proofs:` ends with a badge, whether it is proven: the hover on the line says why not
+  // a line under `Proofs:` ends with a badge, whether it is proven or taken as true: the hover on the line says why it is not proven
   const badge = (text, name) => {
     const style = mode => {
       const color = colorOf(mode, name), faint = alpha => color.startsWith('#') ? color + alpha : 'transparent';
@@ -419,7 +419,8 @@ function activate(context) {
     const { document } = editor, told = [...await seenProofs(document) || []].filter(([n]) => n < document.lineCount);
     const at = n => { const text = document.lineAt(n).text; return new vscode.Range(n, text.length - text.trimStart().length, n, text.trimEnd().length); };
     const proofs = told.filter(([, line]) => line.proof);
-    editor.setDecorations(badges.proven, proofs.filter(([, line]) => line.shown).map(([n]) => at(n)));
+    editor.setDecorations(badges.proven, proofs.filter(([, line]) => line.shown && !line.taken).map(([n]) => at(n)));
+    editor.setDecorations(badges.taken, proofs.filter(([, line]) => line.taken).map(([n]) => ({ range: at(n), hoverMessage: 'taken as true: the word is in C, which the compiler does not read' })));
     editor.setDecorations(badges.unproven, proofs.filter(([, line]) => !line.shown).map(([n, line]) => ({ range: at(n), hoverMessage: line.why })));
     needed.set(document.uri, told.filter(([, line]) => !line.proof).map(([n, line]) => {
       const mark = new vscode.Diagnostic(at(n), line.why.join('\n'), vscode.DiagnosticSeverity.Hint);
@@ -434,7 +435,7 @@ function activate(context) {
     underline = line('word');
     dotted = line('argument');
     if (badges) Object.values(badges).forEach(one => one.dispose());
-    badges = { proven: badge('proven', 'proven'), unproven: badge('not proven', 'notProven') };
+    badges = { proven: badge('proven', 'proven'), unproven: badge('not proven', 'notProven'), taken: badge('taken as true', 'takenAsTrue') };
     vscode.window.visibleTextEditors.forEach(showProofs);
   };
   makeLines();

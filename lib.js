@@ -1329,16 +1329,16 @@ function parseReading(output) {
   return said;
 }
 
-// What `def-phrase proofs FILE` says of the lines of the file: line (from 0) -> { proof, shown, why }: whether it is
-// a proof (else a line that uses a word), whether all of it is shown, and what is not, a sentence each. A row
+// What `def-phrase proofs FILE` says of the lines of the file: line (from 0) -> { proof, shown, taken, why }: whether it is
+// a proof (else a line that uses a word), whether all of it is shown, whether it is taken as true, and what is not shown, a sentence each. A row
 // `line 7: share AMOUNT among PEOPLE` starts what is said of a def, one with a file before `line` a def of another file
 function parseProofs(output) {
   const told = new Map();
   let here = false;
   for (const row of output.split('\n')) {
-    const said = /^ {4}line (\d+): (?:`.*` is (proven|not proven: (.*))|`.*?` (needs .*))$/.exec(row);
+    const said = /^ {4}line (\d+): (?:`.*` is (proven|taken as true|not proven: (.*))|`.*?` (needs .*))$/.exec(row);
     if (said && here) {
-      const n = Number(said[1]) - 1, line = told.get(n) || { proof: !!said[2], shown: true, why: [] }, why = (said[3] || said[4] || '').replace(/`/g, '');
+      const n = Number(said[1]) - 1, line = told.get(n) || { proof: !!said[2], shown: true, ...(said[2] === 'taken as true' && { taken: true }), why: [] }, why = (said[3] || said[4] || '').replace(/`/g, '');
       told.set(n, line);
       if (why) line.shown = false;
       if (why && !line.why.includes(why)) line.why.push(why); // a def with a place that may be left out is told of with it and without

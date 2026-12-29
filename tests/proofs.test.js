@@ -11,10 +11,10 @@ test('what `def-phrase proofs` says of each line, in a few words', () => {
   const told = lib.parseProofs(['line 7: share AMOUNT among PEOPLE', '    line 12: `the result is at least 0` is proven', '    line 13: `the result > 1` is not proven: it can give `0`',
     '    line 8: `A / B` needs `not (B = 0)`, and nothing before it shows that', '    line 8: `C / B` needs `not (B = 0)`, and nothing before it shows that', '    with `A = B`',
     'line 20: half of A', '    line 24: `the result > 0` is proven', 'line 20: half of', '    line 24: `the result > 0` is proven',
-    '/l/b.def, line 7: half of B', '    line 9: `the result > 0` is proven', "the program's lines", '    line 20: `share 1 among n` needs `n > 0`, and nothing before it shows that', 'not proven: 4', ''].join('\n'));
+    '/l/b.def, line 7: half of B', '    line 9: `the result > 0` is proven', "the program's lines", '    line 20: `share 1 among n` needs `n > 0`, and nothing before it shows that', 'line 30: twice N', '    line 34: `the result > N` is taken as true', 'taken as true: 1, of words in C, which the compiler does not read', 'not proven: 4', ''].join('\n'));
   const proven = { proof: true, shown: true, why: [] }, needs = (...why) => ({ proof: false, shown: false, why });
   assert.deepEqual([...told], [[11, proven], [12, { proof: true, shown: false, why: ['it can give 0'] }],
-    [7, needs('needs not (B = 0), and nothing before it shows that')], [23, proven], [19, needs('needs n > 0, and nothing before it shows that')]]);
+    [7, needs('needs not (B = 0), and nothing before it shows that')], [23, proven], [19, needs('needs n > 0, and nothing before it shows that')], [33, { proof: true, shown: true, taken: true, why: [] }]]);
 });
 
 const compiler = path.join(__dirname, '..', '..', 'def-phrase', lib.COMPILER);
@@ -47,7 +47,7 @@ test('a proof says at its end whether it is proven, and a line that uses a word 
   const extension = require('../extension');
   Module.prototype.require = original;
   extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
-  for (let wait = 0; wait < 100 && !(marks.length && badges.size === 2); wait++) await new Promise(done => setTimeout(done, 50));
+  for (let wait = 0; wait < 100 && !(marks.length && badges.size === 3); wait++) await new Promise(done => setTimeout(done, 50));
   const drawn = [...badges.values()].flat();
   const at = (text, nth = 0) => drawn.filter(badge => lines[badge.line].trim().toLowerCase() === text + '.').sort((a, b) => a.line - b.line)[nth];
   assert.equal(at('the result is at most 100').label, 'proven');

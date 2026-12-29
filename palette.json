@@ -13,7 +13,8 @@
       "underlineWord": "#88A9D8",
       "underlineArgument": "#E8C27A",
       "proven": "#7FC98B",
-      "notProven": "#E39A86"
+      "notProven": "#E39A86",
+      "takenAsTrue": "#9DB4CC"
     },
     "light": {
       "keyword": "#2E5A9C",
@@ -28,7 +29,8 @@
       "underlineWord": "#2E5A9C",
       "underlineArgument": "#8A6210",
       "proven": "#2F7A3A",
-      "notProven": "#A8432C"
+      "notProven": "#A8432C",
+      "takenAsTrue": "#4A6180"
     }
   },
   "scopes": [
@@ -123,6 +125,7 @@
     "underlineWord": "the hover underline under a def's fixed words",
     "underlineArgument": "the hover underline (dashes) under the parts that fill a def's arguments",
     "proven": "the badge `proven` at the end of a line under Proofs:",
-    "notProven": "the badge `not proven`"
+    "notProven": "the badge `not proven`",
+    "takenAsTrue": "the badge `taken as true`, of a line of a word in C"
   }
 }

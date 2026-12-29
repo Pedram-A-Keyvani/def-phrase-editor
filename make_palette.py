@@ -66,6 +66,7 @@ for _mode in PALETTES:
 # the badges at the end of the lines under `Proofs:`
 PALETTES["dark"]["proven"], PALETTES["light"]["proven"] = "#7FC98B", "#2F7A3A"
 PALETTES["dark"]["notProven"], PALETTES["light"]["notProven"] = "#E39A86", "#A8432C"
+PALETTES["dark"]["takenAsTrue"], PALETTES["light"]["takenAsTrue"] = "#9DB4CC", "#4A6180"
 
 # the settings def-phrase.colors.dark.NAME and def-phrase.colors.light.NAME, one per color
 LABELS = {
@@ -82,6 +83,7 @@ LABELS = {
     "underlineArgument": "the hover underline (dashes) under the parts that fill a def's arguments",
     "proven": "the badge `proven` at the end of a line under Proofs:",
     "notProven": "the badge `not proven`",
+    "takenAsTrue": "the badge `taken as true`, of a line of a word in C",
 }
 
 SCOPES = [
