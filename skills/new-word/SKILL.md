@@ -6,8 +6,7 @@ description: Writes a new word of def-phrase, a def with its comment, a run exam
 # A new word of def-phrase
 
 Read the language first, as the write-def-phrase skill says (`def-phrase index --models FILE`).
-There, KERNEL.md says what a comment is, MODELS.md says how a new word is written and how its sentences
-are grouped, and the list after them is every phrase its body may use. Look for a phrase with
+It says how a new word is written, how its sentences are grouped and what a comment is, and the list after them is every phrase its body may use. Look for a phrase with
 `def-phrase find "WORDS" FILE` before writing a word: a word is written only where none says it.
 
 ## Its line
@@ -71,7 +70,7 @@ example is wrong; work out which, and say so rather than changing the example to
     def-phrase kinds FILE
 
 says the kinds the compiler worked out for it, as `area of (int) and (int) gives int`: see that it
-takes and gives the kinds you meant (MODELS.md says what each kind is).
+takes and gives the kinds you meant (the page says what each kind is).
 
     def-phrase describe LINE FILE
 

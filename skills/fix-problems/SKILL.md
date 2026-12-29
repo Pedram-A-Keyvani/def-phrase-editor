@@ -19,7 +19,7 @@ fix it when there are any. Without `--json` it says them as `FILE LINE MESSAGE F
   as given, keeping its indentation and its sign at the end.
 - Read the message: it says what is wrong and how it is written. Do what it says, the way it says.
   A resource it names is added under the file's `resources`, at its end.
-- The language is as `def-phrase index --models FILE` says (KERNEL.md, then MODELS.md, then the
+- The language is as `def-phrase index --models FILE` says (how a program is written, then the
   phrases), not as another language is: do not add brackets around values, `=`, `#` comments,
   `.` for parts, or words no phrase has.
 - `def-phrase find "THE SENTENCE" FILE` writes it as the phrases say it, and lists the closest phrases.

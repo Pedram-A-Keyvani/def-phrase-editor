@@ -16,19 +16,12 @@ The compiler is `def-phrase`. When it is not on the PATH, it is where the VS Cod
 
     def-phrase index --models FILE
 
-FILE is the .def file. It prints three pages, in this order:
+FILE is the .def file. It prints how a program and a new word are written, how a sentence is grouped, where a comment goes,
+and some requests with what is written for each; then every phrase of every library the app uses, under the
+resource it needs.
 
-- `KERNEL.md`, beside the compiler: what every language of def-phrase shares. It covers its four
-  words (`resources`, `language`, `statement` and `mistake`), comments with `---` and `===` under them, a word's facts, and how a
-  word is turned into C.
-- `MODELS.md`, of the language `def` in the library (`grammar/def/MODELS.md`): how a program and a
-  new word are written in it, how a sentence is grouped, where a comment goes, and the requests it
-  answers, with what is written for each.
-- Every phrase of every library the app uses, each under the resource it needs.
-
-Read all of it before writing a sentence: KERNEL.md is what the rest is built on. When `index` cannot
-run, read the two files themselves. Read them again only when the compiler or the app's library
-changes.
+Read all of it before writing a sentence, and again only when the compiler or the app's library changes.
+To add to the language itself (a flag, a statement, a language, a word in C), read `def-phrase index --kernel FILE` too.
 
 ## 2. Work out what is asked
 

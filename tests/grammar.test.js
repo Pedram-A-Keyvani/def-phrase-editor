@@ -53,7 +53,7 @@ test('every such line in the libraries is recognized', { skip: noLibrary }, () =
   for (const [file, text] of files) {
     const index = lib.indexText(file, text, languages);
     for (const def of index.defs) {
-      if (def.language === 'def') continue;
+      if (!bodies.some(([language]) => language === def.language)) continue; // `def`, and one with no colors of its own
       found++;
       assert.deepEqual(bodyOf(index.lines[def.line]), [def.language], `${file}:${def.line + 1}`);
     }

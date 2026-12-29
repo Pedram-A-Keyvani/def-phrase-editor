@@ -148,7 +148,7 @@ test('Write this plan with Copilot: one answer, after the language page; the com
   const { steps, note } = posted.pop();
   assert.equal(sent.length, 1, 'one answer is taken');
   assert.equal(note, '', 'it all reads');
-  assert.match(sent[0][0].user, /^# The kernel\n[\s\S]*\n# Writing def-phrase\n[\s\S]*\n# Phrases\n/, 'the kernel\'s page, the language\'s and the phrases come first');
+  assert.match(sent[0][0].user, /^# Writing def-phrase\n[\s\S]*\n# Phrases\n/, 'the page on how to write and the phrases come first');
   const shown = lib.requestsOf(sent[0][0].user);
   assert.equal(shown.length, 4, 'the page answers four requests');
   assert.deepEqual(sent[0].slice(1, 9), shown.flatMap(one => [{ user: `# Write\n${one.request}` }, { model: '```def\n' + one.program + '```' }]), 'asked and answered, before this request');

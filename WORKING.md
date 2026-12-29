@@ -41,7 +41,8 @@ Python 3 builds the `.vsix`; Node.js runs the tests. The extension runs the comp
 | `help.js` | the hover help for library files: keys, facts and the names in C bodies |
 | `format.js` | Format Document: how a file reads best |
 | `plan.js` | the page of the plan panel (**Write from a plan…**): it shows and edits; the extension runs the compiler |
-| `tests/` | Node tests for the reference finder, the grammar, hover help, and the commands (with a stand-in for VS Code) |
+| `tests/` | Node tests, with a stand-in for VS Code. `beside.js` finds the compiler and a library beside this folder; a test that needs them is skipped without |
+| `skills/` | what **Add the skills to this folder** gives AI agents |
 | `make_grammar.py` | writes `syntaxes/def.tmLanguage.json`, the coloring grammar; to color another language's bodies, add it to `LANGUAGES` |
 | `make_palette.py` | checks the colors' contrast (4.5 or more; 3 for flags and comments) and writes them into `package.json` |
 | `palette.json` | the colors, for light and dark themes |

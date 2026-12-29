@@ -135,7 +135,8 @@ file's libraries.
 The colors work with light and dark themes. Your own
 `editor.tokenColorCustomizations` replace them.
 
-To build the extension, or change it, see [WORKING.md](https://github.com/Pedram-A-Keyvani/def-phrase-editor/blob/main/WORKING.md).
+To build the extension, or change it, see [WORKING.md](https://github.com/Pedram-A-Keyvani/def-phrase-editor/blob/main/WORKING.md); an AI agent
+starts at [AGENTS.md](https://github.com/Pedram-A-Keyvani/def-phrase-editor/blob/main/AGENTS.md).
 
 ## License
 

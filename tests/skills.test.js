@@ -40,3 +40,11 @@ test('the skills are written for Copilot and Claude Code, and again only when th
     fs.rmSync(workspace, { recursive: true, force: true });
   }
 });
+
+test('the skills in the folders beside this one are these', () => {
+  const ours = lib.skillsIn(path.join(__dirname, '..'));
+  for (const folder of require('./beside').written) for (const place of ['.claude', '.github']) for (const skill of ours) {
+    const copy = path.join(folder, place, 'skills', skill.name, 'SKILL.md');
+    if (fs.existsSync(copy)) assert.equal(fs.readFileSync(copy, 'utf8'), fs.readFileSync(path.join(__dirname, '..', 'skills', skill.name, 'SKILL.md'), 'utf8'), copy);
+  }
+});
