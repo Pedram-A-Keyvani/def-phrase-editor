@@ -502,4 +502,46 @@ function wordsAt(index, n, column, all, headers) {
   return null;
 }
 
-module.exports = { FACTS, explainAt, shapeAt, titledAt, cardOf, headersFor, cAt };
+// The colors of a file, over those of the grammar: [line, start, length, kind], the kinds as extension.js names them.
+// VISIBLE are the indexes it sees, and READING is how the compiler reads its lines, when that is known.
+function tokensOf(current, visible, reading) {
+  const KIND = { phrase: 0, name: 1, control: 4, joining: 5 };
+  const entries = lib.entriesIn(visible), files = lib.filesNamed(current.lines.join('\n'), current.file), found = [];
+  for (const [n, line] of current.lines.entries()) {
+    // in a view's HTML, {name} is a variable
+    if (current.htmlLines.has(n)) {
+      for (const m of line.matchAll(/\{(\w+)\}/g)) found.push([n, m.index + 1, m[1].length, 1]);
+      continue;
+    }
+    if (lib.isComment(current, n)) {
+      const start = line.length - line.trimStart().length;
+      found.push([n, start, line.trimEnd().length - start, 2]);
+      continue;
+    }
+    // def lines and `resources` are colored by the grammar; other bodies by their language
+    // a line of a language whose body is C: the words the language says are its own
+    const own = lib.ownLineAt(current, n);
+    if (own) {
+      for (const word of lib.wordsOwn(line, own.own)) if (!word.kind) found.push([n, word.start, word.end - word.start, 4]);
+      continue;
+    }
+    if (current.bodyLines.has(n) || current.definitionLines.has(n) ||
+        current.resources.own.has(n) || /^\s*def\s/.test(line) || /^\s+on\s+\w+\s+in\s+c\s*$/.test(line)) continue;
+    const titled = titledAt(current, n, visible);
+    if (titled) { // a flag: its own words, and what fills them; or a title
+      if (titled.title) found.push([n, titled.start, titled.end - titled.start, 3]);
+      const flags = titled.flags || [];
+      for (const [start, end, type] of [...flags.flatMap(flag => flag.solid.map(s => [...s, 3])), ...flags.flatMap(flag => flag.dotted.map(s => [...s, 1]))].sort((a, b) => a[0] - b[0])) found.push([n, start, end - start, type]);
+      continue;
+    }
+    if (!line.trim()) continue;
+    const said = lib.statementWordsIn(line, entries, files).map(w => [w.start, w.end, 3]);
+    const apart = ([start, end]) => !said.some(([s, e]) => start < e && s < end); // a statement's word is not a phrase's
+    const colored = lib.coloredOn(line, n, reading, visible, lib.seenAt(current.file, n, visible), lib.namesAt(current, n, visible));
+    const items = [...said, ...colored.filter(apart).map(([start, end, kind]) => [start, end, KIND[kind]])];
+    for (const [start, end, type] of items.sort((a, b) => a[0] - b[0])) found.push([n, start, end - start, type]);
+  }
+  return found;
+}
+
+module.exports = { FACTS, tokensOf, explainAt, shapeAt, titledAt, cardOf, headersFor, cAt };

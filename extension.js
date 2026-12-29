@@ -669,44 +669,8 @@ function activate(context) {
       const tokens = new vscode.SemanticTokensBuilder(legend);
       // only the defs this file sees, and the variables of the files it uses
       const visible = await visibleTo(document, all);
-      const reading = await readLines(document), entries = lib.entriesIn(visible);
-      const KIND = { phrase: 0, name: 1, control: 4, joining: 5 };
-      const files = lib.filesNamed(textOf(document), document.uri.fsPath);
-      for (let n = 0; n < document.lineCount; n++) {
-        const line = document.lineAt(n).text;
-        // in a view's HTML, {name} is a variable
-        if (current.htmlLines.has(n)) {
-          for (const m of line.matchAll(/\{(\w+)\}/g)) tokens.push(n, m.index + 1, m[1].length, 1, 0);
-          continue;
-        }
-        if (lib.isComment(current, n)) {
-          const start = line.length - line.trimStart().length;
-          tokens.push(n, start, line.trimEnd().length - start, 2, 0);
-          continue;
-        }
-        // def lines and `resources` are colored by the grammar; other bodies by their language
-        // a line of a language whose body is C: the words the language says are its own
-        const own = lib.ownLineAt(current, n);
-        if (own) {
-          for (const word of lib.wordsOwn(line, own.own)) if (!word.kind) tokens.push(n, word.start, word.end - word.start, 4, 0);
-          continue;
-        }
-        if (current.bodyLines.has(n) || current.definitionLines.has(n) ||
-            current.resources.own.has(n) || /^\s*def\s/.test(line) || /^\s+on\s+\w+\s+in\s+c\s*$/.test(line)) continue;
-        const titled = help.titledAt(current, n, visible);
-        if (titled) { // a flag: its own words, and what fills them; or a title
-          if (titled.title) tokens.push(n, titled.start, titled.end - titled.start, 3, 0);
-          const flags = titled.flags || [];
-          for (const [start, end, type] of [...flags.flatMap(flag => flag.solid.map(s => [...s, 3])), ...flags.flatMap(flag => flag.dotted.map(s => [...s, 1]))].sort((a, b) => a[0] - b[0])) tokens.push(n, start, end - start, type, 0);
-          continue;
-        }
-        if (!line.trim()) continue;
-        const said = lib.statementWordsIn(line, entries, files).map(w => [w.start, w.end, 3]);
-        const apart = ([start, end]) => !said.some(([s, e]) => start < e && s < end); // a statement's word is not a phrase's
-        const colored = lib.coloredOn(line, n, reading, visible, lib.seenAt(document.uri.fsPath, n, visible), lib.namesAt(current, n, visible));
-        const items = [...said, ...colored.filter(apart).map(([start, end, kind]) => [start, end, KIND[kind]])];
-        for (const [start, end, type] of items.sort((a, b) => a[0] - b[0])) tokens.push(n, start, end - start, type, 0);
-      }
+      const reading = await readLines(document);
+      for (const token of help.tokensOf(current, visible, reading)) tokens.push(...token, 0);
       return tokens.build();
     }),
   }, legend));

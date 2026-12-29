@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "def-phrase",
+  "description": "Colors .def files on GitHub, as the def-phrase extension for VS Code does.",
+  "version": "0.1.0",
+  "icons": { "128": "icon.png" },
+  "permissions": ["storage"],
+  "host_permissions": ["https://github.com/*"],
+  "content_scripts": [{ "matches": ["https://github.com/*"], "js": ["def-phrase.js"] }],
+  "minimum_chrome_version": "125",
+  "browser_specific_settings": { "gecko": { "id": "browser@def-phrase", "strict_min_version": "140.0" } }
+}
