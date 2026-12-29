@@ -105,8 +105,8 @@ for (const folder of notReady ? [] : live.apps) {
           hovers.push(Date.now() - from), asked++;
           const text = hover ? String(hover.contents.value) : '';
           const named = /gets its first value here/.test(text);
-          if (phrase) {
-            if (named) wrong.push(`${at} is of the phrase \`${phrase}\`, and the hover says it is a name`);
+          if (phrase) { // a value said once, `with bet`, is a word of the phrase and a name: the hover says both
+            if (named && !text.includes(phrase) && !/Its value is \*\*/.test(text)) wrong.push(`${at} is of the phrase \`${phrase}\`, and the hover says it is a name`);
             else if (!text) wrong.push(`${at} is of the phrase \`${phrase}\`, and has no hover`);
             else if (!text.includes(phrase) && !(await fits(editor, document, line, column, phrase))) wrong.push(`${at} is of the phrase \`${phrase}\`, and the hover is of another: ${text.slice(0, 90).replace(/\s+/g, ' ')}`);
           } else if (!number && text && !named && !/^\*\*[^*]+\*\* is what \w+ is given/.test(text) && !text.startsWith(`**${word}**: argument of`) && !text.includes(`\`${word}\``)) wrong.push(`${at} is a name or a value, and the hover is of a phrase: ${text.slice(0, 90).replace(/\s+/g, ' ')}`);
