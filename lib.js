@@ -2265,7 +2265,7 @@ function completionsFor(index, n, column, indexes) {
   return items;
 }
 
-// The words the kernel reads itself in a file: `resources`, and the `given` lines of a word whose body is C. What a
+// `resources`, which the kernel reads itself, and the `given` lines of a word whose body is C. What a
 // library declares (`def`, `machine`, the flags) says what it means in the comment over it.
 const COMPILER_HELP = {
   resources: 'What this file uses, a name on each line under it: the lines of this file are read with the words and entries of those files, not with what they use in turn.',
