@@ -39,7 +39,6 @@ Python 3 builds the `.vsix`; Node.js runs the tests. The extension runs the comp
 
 | File | Is |
 |---|---|
-| `pictures/` | draws `.def` files in color for GitHub, which loads no extension; `pictures.yml` runs it for a repository, on its branch `colors`. It is not in the `.vsix` |
 | `extension.js` | connects everything to VS Code: commands, hover, Ctrl+click, Find All References, colors, IntelliSense, errors |
 | `lib.js` | reads `.def` files: definitions, phrases, variables, libraries, references (no VS Code in it) |
 | `help.js` | the hover help for library files: keys, facts and the names in C bodies |
