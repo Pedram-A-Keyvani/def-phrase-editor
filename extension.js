@@ -7,47 +7,84 @@ const lib = require('./lib');
 const format = require('./format');
 const help = require('./help');
 
-let cache = null; // file path -> index of every .def file in the workspace
-let texts = null; // file path -> text, to learn the languages (`language NAME`) first
 let log = null;   // the "def-phrase" panel in View > Output
-const listings = new Map(); // file -> what the compiler said it sees
 
 // The text of a document, or of a part of it, with a line end of one letter: a file made on Windows has
 // two. VS Code writes every edit with the line ends of the file it goes in.
 const textOf = (document, range) => document.getText(range).replace(/\r\n/g, '\n');
 
-// Asks the compiler about a saved file. Asking loads the file, which runs the C of its
-// libraries' hooks, so only in a trusted workspace. null: nothing to go by.
-function askCompiler(document, args, parse) {
-  const file = document.uri.fsPath;
-  if (!vscode.workspace.isTrusted || document.languageId !== 'def-phrase' || document.isDirty) return Promise.resolve(null);
-  const key = args.join(' ') + '\n' + file;
-  if (!listings.has(key)) {
+// What the compiler says of a saved file: a question and a file -> { answer, output, asked }. Nothing waits for it: an
+// answer that comes later colors the file again, and until the next one the last one holds.
+const listings = new Map();
+let forgetAll = () => {}; // set by activate: files changed
+let told = () => {}; // set by activate: an answer is new
+// One compiler runs at a time: the first use on a computer makes it ready, and others beside it would each do the same.
+let turn = Promise.resolve();
+const inTurn = work => { const done = turn.then(work, work); turn = done.catch(() => {}); return done; };
+const FIRST_USE = 180000; // the time the first use may take on a slow computer
+
+// Asking loads the file, which runs the C of its libraries' hooks, so only in a trusted workspace.
+// Gives what is known now; with WAIT, waits that many milliseconds for more. null: nothing to go by.
+async function askCompiler(document, args, parse, wait = 0) {
+  const file = document.uri.fsPath, key = args.join(' ') + '\n' + file;
+  if (!vscode.workspace.isTrusted || document.languageId !== 'def-phrase') return null;
+  if (!listings.has(key)) listings.set(key, { answer: null, output: null, asked: null });
+  const known = listings.get(key);
+  if (!known.asked && !document.isDirty) {
     const compiler = compilerOf(file);
-    listings.set(key, !compiler ? Promise.resolve(null) : new Promise(done => {
-      require('child_process').execFile(compiler, [args[0], file, ...args.slice(1)], { timeout: 20000, maxBuffer: 4e6 }, (error, output, errors) => {
+    if (!compiler) return null;
+    const asked = known.asked = inTurn(() => new Promise(done => {
+      if (known.asked !== asked) return done(); // asked again since
+      require('child_process').execFile(compiler, [args[0], file, ...args.slice(1)], { timeout: FIRST_USE, maxBuffer: 16e6 }, (error, output, errors) => {
         if (error) log.appendLine(`${args[0]} of ${file}: ${errors || error}`);
-        done(error ? null : parse(output));
+        else if (known.asked === asked && output !== known.output) {
+          known.answer = parse(output), known.output = output;
+          told();
+        }
+        done();
       });
     }));
   }
-  return listings.get(key);
+  if (wait && known.asked && known.waited !== known.asked) { // one that took too long is not waited for again
+    known.waited = known.asked;
+    let late;
+    await Promise.race([known.asked, new Promise(done => { late = setTimeout(done, wait); })]);
+    clearTimeout(late);
+  }
+  return known.answer;
 }
-// which words the file sees (else: follow `resources`), and how each of its lines is read
-const seenWords = document => askCompiler(document, ['words', '--tabs'], lib.parseWords);
-const readLines = document => askCompiler(document, ['read'], lib.parseReading);
+// what a compiler says it is, asked once for as long as its file is the same
+const versions = new Map();
+function versionOf(compiler) {
+  let key = compiler;
+  try { key += fsNode.statSync(compiler).mtimeMs; } catch { /* a name on the PATH */ }
+  if (!versions.has(key)) versions.set(key, inTurn(() => run(compiler, ['--version'], pathNode.dirname(compiler))).then(({ output }) => output || ''));
+  return versions.get(key);
+}
+const askAgain = () => { for (const known of listings.values()) known.asked = null; };
+// which words the file sees (else: follow `resources`), and how each of its sentences is read
+const seenWords = (document, wait) => askCompiler(document, ['words', '--tabs'], lib.parseWords, wait);
+const readLines = (document, wait) => askCompiler(document, ['read'], lib.parseReading, wait);
 // whether the lines under `Proofs:` are proved, or checked while running
-const seenProofs = document => askCompiler(document, ['proofs'], lib.parseProofs);
+const seenProofs = document => (document.isDirty ? null : askCompiler(document, ['proofs'], lib.parseProofs, FIRST_USE));
+const SOON = 400; // what a hover waits for the compiler
 async function readingAt(document, position) {
-  return lib.readingAt(await readLines(document), position.line, document.lineAt(position.line).text, position.character);
+  return lib.readingAt(await readLines(document, SOON), position.line, document.lineAt(position.line).text, position.character);
 }
 
-async function visibleTo(document, all) {
-  const visible = lib.visibleIndexes(document.uri.fsPath, all);
-  const seen = await seenWords(document);
-  if (!seen) return visible;
-  lib.rememberMade(made, all, seen);
-  return lib.keepSeen(all.map(index => lib.withMade(index, made)), visible, seen);
+// What the file sees of ALL, worked out once for what is known
+const visibles = new WeakMap(); // indexes -> a file -> { seen, visible, dirty }
+async function visibleTo(document, all, wait) {
+  const changed = new Set([document, ...vscode.workspace.textDocuments].filter(one => one.isDirty).map(one => one.uri.fsPath)), dirty = [...changed].join('\n');
+  const seen = await seenWords(document, wait), of = visibles.get(all) || visibles.set(all, new Map()).get(all), kept = of.get(document.uri.fsPath);
+  if (kept && kept.seen === seen && kept.dirty === dirty) return kept.visible;
+  let visible = lib.visibleIndexes(document.uri.fsPath, all);
+  if (seen) {
+    if (!changed.size) lib.rememberMade(made, all, seen);
+    visible = lib.keepSeen(all.map(index => lib.withMade(index, made)), visible, seen, changed);
+  }
+  of.set(document.uri.fsPath, { seen, visible, dirty });
+  return visible;
 }
 const made = new Map(); // the words that lines of the program make, as the compiler told them (lib.rememberMade)
 
@@ -77,36 +114,40 @@ function clearUnderline() {
   underlined = null;
 }
 
+// The files a document is read with (lib.worldOf), by the app they are in: { files: file -> { text, said, index }, languages }
+const worlds = new Map();
+const read = file => { try { return fsNode.readFileSync(file, 'utf8'); } catch (error) { log.appendLine(`could not read ${file}: ${error}`); return null; } };
+const saidOf = languages => JSON.stringify([[...languages], languages.flags.map(flag => [flag.regex.source, flag.facts]), languages.denials, [...languages.holdsC], [...languages.titles]]);
 async function indexes(document) {
-  const open = document.languageId === 'def-phrase' ? textOf(document) : '';
-  if (!cache) {
-    texts = new Map();
-    for (const uri of await vscode.workspace.findFiles('**/*.def', '**/node_modules/**', 5000)) {
-      try {
-        texts.set(uri.fsPath, Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8'));
-      } catch (error) { log.appendLine(`could not read ${uri.fsPath}: ${error}`); }
+  const file = document.uri.fsPath, text = document.languageId === 'def-phrase' ? textOf(document) : null;
+  const app = lib.appFolder(file);
+  let world = worlds.get(app);
+  if (!world) worlds.set(app, world = { files: new Map(), stale: true });
+  if (world.stale || text !== null && !world.files.has(file)) {
+    const files = new Map();
+    for (const one of new Set([...lib.worldOf(file).files, ...(text === null ? [] : [file])])) {
+      const now = read(one);
+      if (now !== null || one === file) files.set(one, { ...world.files.get(one), text: now ?? '' });
     }
-    // the packages an app is built with (package.txt, package.sum): the words its files are read with
-    const starts = [...(vscode.workspace.workspaceFolders || []).map(f => pathNode.join(f.uri.fsPath, 'x.def')),
-      ...(document.uri.scheme === 'file' ? [document.uri.fsPath] : [])];
-    for (const uri of await vscode.workspace.findFiles('**/package.txt', '**/node_modules/**', 500)) starts.push(pathNode.join(pathNode.dirname(uri.fsPath), lib.startOf(pathNode.dirname(uri.fsPath)) || 'x.def'));
-    for (const start of starts) {
-      for (const folder of lib.compilerLibraryFolders(start)) {
-        for (const file of lib.libraryFiles(folder)) {
-          if (!texts.has(file)) {
-            try { texts.set(file, fsNode.readFileSync(file, 'utf8')); } catch (error) { log.appendLine(`could not read ${file}: ${error}`); }
-          }
-        }
-      }
-    }
-    const languages = lib.languageNames(texts.values());
-    cache = new Map([...texts].map(([file, text]) => [file, lib.indexText(file, text, languages)]));
-    log.appendLine(`found ${cache.size} .def files, ${[...cache.values()].reduce((n, i) => n + i.defs.length, 0)} definitions, languages: ${[...languages].join(', ')}`);
+    Object.assign(world, { files, stale: false, languages: null, last: null });
+    log.appendLine(`${app}: ${files.size} .def files`);
   }
-  // an open .def file as it is now, saved or not
-  const all = new Map(cache);
-  if (open) all.set(document.uri.fsPath, lib.indexText(document.uri.fsPath, open, lib.languageNames([...texts.values(), open])));
-  return [...all.values()].map(index => lib.withMade(index, made));
+  // the files that are open, as they are now, saved or not
+  for (const open of new Set([document, ...vscode.workspace.textDocuments])) {
+    const here = open.languageId === 'def-phrase' && world.files.get(open.uri.fsPath), now = here && textOf(open);
+    if (!here || here.text === now) continue;
+    const speaks = said => /^(?:language|statement)\b|\["languages"\]| → /m.test(said);
+    if (speaks(now) || speaks(here.text)) world.languages = null; // it may say how words are written
+    here.text = now, world.last = null;
+  }
+  if (world.last && world.madeThen === made.size) return world.last;
+  if (!world.languages) world.languages = lib.languageNames([...world.files.values()].map(one => one.text)), world.said = saidOf(world.languages);
+  for (const [name, one] of world.files) if (!one.index || one.index.text !== one.text || one.said !== world.said) {
+    one.index = lib.indexText(name, one.text, world.languages);
+    one.index.text = one.text, one.said = world.said;
+  }
+  world.madeThen = made.size;
+  return world.last = [...world.files.values()].map(one => lib.withMade(one.index, made));
 }
 
 // What is under the mouse: a phrase with its defs, or a variable with its first value.
@@ -133,6 +174,12 @@ async function explain(document, position) {
   return found ? { ...found, all } : null;
 }
 
+// The entry of a library whose word is there; one that a sentence has as a phrase's word is no flag of a definition (`for each`)
+function entryAt(document, position, visible, said) {
+  const word = lib.entryWordAt(document.lineAt(position.line).text, position.character, visible, lib.filesNamed(textOf(document), document.uri.fsPath));
+  return word && !(word.entry.kind === 'flag' && said && said.phrase) ? word : null;
+}
+
 async function lookup(document, position) {
   const line = document.lineAt(position.line).text;
   const text = line;
@@ -153,16 +200,26 @@ async function lookup(document, position) {
 
   const range = (start, end) => new vscode.Range(position.line, start, position.line, end);
   // only the defs this file sees, as the compiler says
-  const visible = lib.seenAt(document.uri.fsPath, position.line, await visibleTo(document, all));
+  const sees = await visibleTo(document, all, SOON), visible = lib.seenAt(document.uri.fsPath, position.line, sees);
   // a word a library declares with `language` or `statement`: its declaration
-  const entryWord = document.languageId === 'def-phrase' && lib.entryWordAt(text, position.character, visible, lib.filesNamed(textOf(document), document.uri.fsPath));
+  const said = document.languageId === 'def-phrase' ? await readingAt(document, position) : null;
+  const entryWord = document.languageId === 'def-phrase' && entryAt(document, position, visible, said);
   if (entryWord) return { all, hits: [{ ...entryWord.entry }], range: range(entryWord.start, entryWord.end), solid: [range(entryWord.start, entryWord.end)], dotted: [] };
-  // a variable name wins over a phrase whose signs happen to spell the same text:
-  // `a+b` is one name, while `a + b` is the plus phrase.
-  const named = lib.variableAt(text, position.character, visible);
-  const variable = named && lib.findVariable(named.text, document.uri.fsPath, visible);
-  const namedRange = named && range(named.start, named.start + named.text.length);
-  if (variable) return { all, found: variable, name: named.text, range: namedRange, solid: [namedRange], dotted: [] };
+  // The compiler says whether a word is a phrase's or a name: in `and bet bet` the first is one, the second the other.
+  // Where it does not, a phrase that has the whole word wins; `a+b` is one name, while `a + b` is the plus phrase.
+  const names = current ? lib.namesAt(current, position.line, sees) : new Map();
+  const named = lib.variableAt(text, position.character, names);
+  const def = said && said.phrase && lib.defSaid(said.phrase, visible);
+  if (def) {
+    const spans = list => list.map(([start, end]) => range(start, end)), own = lib.joinedSpans(said.solid, text);
+    const [start, end] = own.find(([a, b]) => a <= position.character && position.character < b);
+    return { all, hits: [{ ...def, def, line: def.group ?? def.line }], range: range(start, end), solid: spans(own), dotted: spans(said.dotted) };
+  }
+  const covers = named && (said ? !!said.phrase : lib.phrasesIn(text, visible).some(([start, end]) => start <= named.start && named.start + named.text.length <= end));
+  if (named && !covers) {
+    const namedRange = range(named.start, named.start + named.text.length);
+    return { all, found: names.get(named.text), name: named.text, range: namedRange, solid: [namedRange], dotted: [] };
+  }
 
   const hits = lib.findDefinitions(text, position.character, visible);
   if (hits.length) {
@@ -181,7 +238,7 @@ async function lookup(document, position) {
   if (hits.length === 0 && document.languageId === 'def-phrase') {
     const order = lib.defOrder(lib.orderStarts(document.uri.fsPath), all);
     const argument = lib.argumentAt(text, column, visible, order);
-    if (argument && (argument.written || !lib.findVariable(argument.word, document.uri.fsPath, visible))) {
+    if (argument && (argument.written || !names.has(argument.word))) {
       const spans = list => list.map(([start, end]) => range(start, end));
       const color = argument.written ? lib.colorNamed(argument.word, argument.name, lib.colorEntries(visible)) : null;
       return { all, hits: [argument.hit], argument: { ...argument, color: color && /colou?r|background/i.test(argument.name) ? color : null },
@@ -201,8 +258,7 @@ async function lookup(document, position) {
   }
   const made = document.languageId === 'def-phrase' && lib.madeBy(word.text, visible); // `POINT1`, named after `point at X and Y`
   if (made) return { all, made: { ...made, name: word.text }, range: wordRange, solid: [wordRange], dotted: [] };
-  const found = lib.findVariable(word.text, document.uri.fsPath, visible);
-  return found ? { all, found, name: word.text, range: wordRange, solid: [wordRange], dotted: [] } : null;
+  return null;
 }
 
 function lineRange(all, file, line) {
@@ -210,14 +266,14 @@ function lineRange(all, file, line) {
 }
 
 // The symbol under the cursor, as found by lookup(), and every place it is used.
-function referencesOf(found, file) {
+function referencesOf(found, file, line) {
   if (found.html && found.html.kind !== 'language') return lib.referencesForHtml(found.html, file, found.all);
   if (found.hits) {
     const hit = found.hits[0];
     return hit.pattern === undefined ? lib.referencesForWord(hit.name, found.all)
       : lib.referencesForPhrase(hit, found.all);
   }
-  if (found.found) return lib.referencesForVariable(found.name, file, found.all);
+  if (found.found) return lib.referencesForVariable(found.name, file, found.all, line);
   return [];
 }
 
@@ -396,12 +452,19 @@ function activate(context) {
   const selector = { language: 'def-phrase' };
   const watcher = vscode.workspace.createFileSystemWatcher('**/*.def');
   const recolor = new vscode.EventEmitter();
-  const forget = () => { cache = null; listings.clear(); recolor.fire(); };
+  let soon = null; // many files changed at once are one change
+  told = () => { clearTimeout(soon); soon = setTimeout(() => recolor.fire(), 50); };
+  const forget = () => { for (const world of worlds.values()) world.stale = true; askAgain(); told(); };
   context.subscriptions.push(recolor);
   watcher.onDidChange(forget);
   watcher.onDidCreate(forget);
   watcher.onDidDelete(forget);
-  context.subscriptions.push(watcher);
+  const packages = vscode.workspace.createFileSystemWatcher('**/package.{txt,sum}');
+  packages.onDidChange(forget);
+  packages.onDidCreate(forget);
+  packages.onDidDelete(forget);
+  forgetAll = forget;
+  context.subscriptions.push(watcher, packages);
 
   context.subscriptions.push(vscode.languages.registerDefinitionProvider(selector, {
     provideDefinition: logged('Ctrl+click', async (document, position) => {
@@ -433,7 +496,7 @@ function activate(context) {
     provideReferences: logged('Find All References', async (document, position) => {
       const found = await lookup(document, position);
       if (!found) return [];
-      return referencesOf(found, document.uri.fsPath).map(ref =>
+      return referencesOf(found, document.uri.fsPath, position.line).map(ref =>
         new vscode.Location(vscode.Uri.file(ref.file),
           new vscode.Range(ref.line, ref.start, ref.line, ref.end)));
     }),
@@ -462,7 +525,7 @@ function activate(context) {
       // a word of the compiler (machine, shared c, given, int, ...): what it means; the lines
       // under a ccode count as another language, but its given lines are the compiler's
       if (document.languageId === 'def-phrase' && current && ownLine) {
-        const entryWord = lib.entryWordAt(document.lineAt(position.line).text, position.character, lib.visibleIndexes(document.uri.fsPath, all), lib.filesNamed(textOf(document), document.uri.fsPath));
+        const entryWord = entryAt(document, position, await visibleTo(document, all), await readingAt(document, position));
         if (entryWord) {
           const owner = all.find(i => i.file === entryWord.entry.file);
           const help = owner ? lib.entryDescription(owner, entryWord.entry.line) : '';
@@ -603,7 +666,8 @@ function activate(context) {
       const tokens = new vscode.SemanticTokensBuilder(legend);
       // only the defs this file sees, and the variables of the files it uses
       const visible = await visibleTo(document, all);
-      const names = lib.variableNames(visible);
+      const reading = await readLines(document), entries = lib.entriesIn(visible);
+      const KIND = { phrase: 0, name: 1, control: 4, joining: 5 };
       const files = lib.filesNamed(textOf(document), document.uri.fsPath);
       for (let n = 0; n < document.lineCount; n++) {
         const line = document.lineAt(n).text;
@@ -627,12 +691,11 @@ function activate(context) {
           for (const [start, end, type] of [...flags.flatMap(flag => flag.solid.map(s => [...s, 3])), ...flags.flatMap(flag => flag.dotted.map(s => [...s, 1]))].sort((a, b) => a[0] - b[0])) tokens.push(n, start, end - start, type, 0);
           continue;
         }
-        const seen = lib.seenAt(document.uri.fsPath, n, visible);
-        const phrases = lib.phrasesIn(line, seen);
-        const syntax = lib.syntaxOn(line, seen);
-        const said = lib.statementWordsIn(line, visible.flatMap(index => index.entries || []), files).map(w => [w.start, w.end, 3]);
+        if (!line.trim()) continue;
+        const said = lib.statementWordsIn(line, entries, files).map(w => [w.start, w.end, 3]);
         const apart = ([start, end]) => !said.some(([s, e]) => start < e && s < end); // a statement's word is not a phrase's
-        const items = [...said, ...phrases.filter(apart).map(p => [...p, 0]), ...syntax.filter(apart).map(([start, end, steers]) => [start, end, steers ? 4 : 5]), ...lib.variablesIn(line, names, [...phrases, ...syntax]).filter(apart).map(v => [...v, 1])];
+        const colored = lib.coloredOn(line, n, reading, visible, lib.seenAt(document.uri.fsPath, n, visible), lib.namesAt(current, n, visible));
+        const items = [...said, ...colored.filter(apart).map(([start, end, kind]) => [start, end, KIND[kind]])];
         for (const [start, end, type] of items.sort((a, b) => a[0] - b[0])) tokens.push(n, start, end - start, type, 0);
       }
       return tokens.build();
@@ -961,13 +1024,14 @@ function watchProblems(context) {
     if (document.languageId !== 'def-phrase' || document.uri.scheme !== 'file' || document.isDirty || !vscode.workspace.isTrusted) return;
     const compiler = compilerOf(file);
     if (!compiler) return;
-    const problem = await new Promise(done => {
+    const old = await notReady(document, compiler);
+    const problem = old ? { file: '', line: 0, message: old, fixes: [] } : await inTurn(() => new Promise(done => {
       // exit 1 is "there is an error", with the record on stdout; any other failure says nothing
-      require('child_process').execFile(compiler, ['problems', file], { cwd: pathNode.dirname(file), timeout: 20000, maxBuffer: 4e6 }, (error, output, errors) => {
+      require('child_process').execFile(compiler, ['problems', file], { cwd: pathNode.dirname(file), timeout: FIRST_USE, maxBuffer: 4e6 }, (error, output, errors) => {
         if (error && error.code !== 1) log.appendLine(`problems of ${file}: ${errors || error}`);
         done(error && error.code !== 1 ? null : lib.parseProblems(output));
       });
-    });
+    }));
     if (!problem) { diagnostics.delete(document.uri); return; }
     // an error in another file (a library) is shown at the top of this one, naming where it is
     const here = !problem.file || lib.asOpened(pathNode.resolve(pathNode.dirname(file), problem.file)) === lib.asOpened(file);
@@ -980,6 +1044,31 @@ function watchProblems(context) {
     diagnostics.set(document.uri, [error]);
     if (here) fixesOf.set(keyOf(document.uri, line, message), problem.fixes); else fixesOf.delete(keyOf(document.uri, line, message));
   });
+  // What an app waits for is one message with the button that does it, once: packages not fetched, or a compiler older
+  // than they are for, which is given back as the problem.
+  const asked = new Set();
+  const once = async (key, message, button, act) => {
+    if (asked.has(key)) return;
+    asked.add(key);
+    if (await vscode.window.showInformationMessage(message, button, 'Not now') === button) await act();
+  };
+  async function notReady(document, compiler) {
+    const app = lib.packageFolder(document.uri.fsPath);
+    if (!app) return null;
+    const name = pathNode.basename(app), missing = lib.missingPackages(app);
+    if (missing.length) {
+      once(`${app} ${missing}`, `def-phrase: ${name} uses ${missing.length === 1 ? 'a package that is' : `${missing.length} packages that are`} not on this computer yet. Until then its words cannot be explained.`, 'Fetch them',
+        () => vscode.commands.executeCommand('def-phrase.installAndCheck', document.uri.toString(), app)).catch(error => log.appendLine(String(error)));
+      return null;
+    }
+    const needed = lib.neededCompiler(app);
+    if (!needed) return null;
+    const mine = /v\d+\.\d+\.\d+(?![-\w])/.exec(await versionOf(compiler)); // one built from its source is not a version
+    if (!mine || !isNewer(needed, mine[0])) return null;
+    const message = `${name} is for def-phrase ${needed} or newer, and this one is ${mine[0]}`;
+    once(`${app} ${needed}`, `def-phrase: ${message} (${compiler}).`, INSTALL_IT, installCompiler).catch(error => log.appendLine(String(error)));
+    return `${message}: install the newer one (${compiler})`;
+  }
   checkOpen = () => { for (const open of vscode.workspace.textDocuments) check(open); };
   const timers = new Map();
   const later = document => { // a saved file is checked once a moment after the save
@@ -1053,12 +1142,15 @@ function watchProblems(context) {
         log.appendLine(`${chapter ? `adding ${chapter} to` : 'install of'} ${folder}: ${done.errors || done.error}`);
         return vscode.window.showErrorMessage(`def-phrase: ${chapter ? `adding ${chapter}` : 'install'} failed: ${(done.errors || String(done.error)).trim().split('\n').pop()}`);
       }
-      listings.clear(); // what files see may have changed
+      forgetAll(); // what files see may have changed
       checkOpen();
     })),
     vscode.workspace.onDidOpenTextDocument(later),
     vscode.workspace.onDidSaveTextDocument(later),
-    vscode.workspace.onDidCloseTextDocument(document => diagnostics.delete(document.uri)),
+    vscode.workspace.onDidCloseTextDocument(document => {
+      diagnostics.delete(document.uri);
+      if (document.languageId === 'def-phrase') forgetAll(); // what was typed in it may not be saved
+    }),
   );
   vscode.workspace.textDocuments.forEach(later);
 }
@@ -1124,6 +1216,7 @@ async function installCompiler() {
     const version = await new Promise(done => childProcess.execFile(file, ['--version'], { timeout: 20000 }, (error, output) => done(error ? null : output.trim())));
     if (!version) continue; // still being written
     listings.clear();
+    forgetAll();
     checkOpen();
     const used = compilerOf(currentFile());
     if (used !== file) return vscode.window.showWarningMessage(`${version} is installed, but the extension uses another one: ${used || 'what `def-phrase.compiler` says, which is not there'}.`);

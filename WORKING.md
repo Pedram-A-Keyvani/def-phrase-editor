@@ -41,7 +41,7 @@ Python 3 builds the `.vsix`; Node.js runs the tests. The extension runs the comp
 | `help.js` | the hover help for library files: keys, facts and the names in C bodies |
 | `format.js` | Format Document: how a file reads best |
 | `plan.js` | the page of the plan panel (**Write from a plan…**): it shows and edits; the extension runs the compiler |
-| `tests/` | Node tests, with a stand-in for VS Code. `beside.js` finds the compiler and a library beside this folder; a test that needs them is skipped without |
+| `tests/` | Node tests, with a stand-in for VS Code. `beside.js` finds the compiler and a library beside this folder; a test that needs them is skipped without. `live.js` starts the extension on real files, with their packages installed |
 | `skills/` | what **Add the skills to this folder** gives AI agents |
 | `make_grammar.py` | writes `syntaxes/def.tmLanguage.json`, the coloring grammar; to color another language's bodies, add it to `LANGUAGES` |
 | `make_palette.py` | checks the colors' contrast (4.5 or more; 3 for flags and comments) and writes them into `package.json` |
@@ -64,5 +64,16 @@ Run the tests:
 ```console
 node --test tests/*.test.js
 ```
+
+`tests/right.test.js` is what a release rests on. It opens every app beside this folder with its packages installed, as a
+person has them, and compares the hover and the color of every word with what the compiler says of it, also while the file is
+typed in. It also has the limits for how long a key, a hover and opening a file may take. See the times with:
+
+```console
+TIMES=1 node --test tests/right.test.js
+```
+
+The Release workflow runs all of them with the compiler, the library and the samples beside it, and stops when one of those is
+not there.
 
 Then build and install the `.vsix` and reload VS Code: **Developer: Reload Window**.

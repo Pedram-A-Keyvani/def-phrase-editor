@@ -53,7 +53,7 @@ test('two defs with almost the same name do not share references', () => {
 
 test('a variable: where it gets its value and where it is used', () => {
   const indexes = indexFiles([
-    ['main.def', ['shared port is 8000', 'say port', 'port is 9000', '', 'port is a comment', '---'].join('\n')],
+    ['main.def', ['shared port is 8000', 'say port', 'port is 9000', '', 'port is a comment', '---'].join('\n')], ['names.def', NAMES + '\nstatement shared NAME\n'],
   ]);
   assert.deepEqual(places(lib.referencesForVariable('port', 'main.def', indexes)),
     ['main.def:1:7', 'main.def:2:4', 'main.def:3:0']);
@@ -334,7 +334,7 @@ test('a variable name is one word, whatever is in it', () => {
   const math = indexFiles([['math.def', ['machine A SIGN B\n        for each SIGN CHECK in [+ add, - sub]'].join('\n')]]);
   assert.deepEqual(lib.findDefinitions('a + b', 2, math).map(def => def.pattern), ['A0 + A1'], 'spaces make the plus phrase');
   for (const [name, column] of [['a+b', 4], ['a/b', 8], ['a!~;b', 12]]) {
-    assert.equal(lib.variableAt(indexes[0].lines[3], column, indexes).text, name);
+    assert.equal(lib.variableAt(indexes[0].lines[3], column, lib.namesAt(indexes[0], 3, indexes)).text, name);
     assert.deepEqual(lib.findVariable(name, 'main.def', indexes), { file: 'main.def', line: ['a+b', 'a/b', 'a!~;b'].indexOf(name) });
     assert.deepEqual(places(lib.referencesForVariable(name, 'main.def', indexes)),
       [`main.def:${['a+b', 'a/b', 'a!~;b'].indexOf(name) + 1}:0`, `main.def:4:${column}`]);

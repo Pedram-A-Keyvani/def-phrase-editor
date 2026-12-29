@@ -53,10 +53,12 @@ test('formatting keeps what is said of a word where it is', () => {
   const text = 'html a page of N\n        N is under it\n    <p>x</p>\n\ndef twice N\n        N is at least 0\n    N * 2\n';
   assert.equal(formatText(text, lib.languageNames([DECLARED, 'language html\n', flags.lines.join('\n')])), text);
 });
-test('a name that a def of another file sets is not offered', () => {
+test('a name is known where it is set, and nowhere else', () => {
   const { NAMES } = require('./declared.js'), languages = lib.languageNames([DECLARED, NAMES]);
   const set = lib.indexText('/l/names.def', NAMES, languages), now = lib.indexText('/l/n.def', 'cost is 2\n', languages);
   const other = lib.indexText('/l/o.def', 'def the double of N\n    twin is N * 2\n    twin\n\nrate is 3\n', languages);
-  assert.deepEqual([...lib.variableNames([now, other, set], now)], ['cost', 'rate']);
-  assert.deepEqual([...lib.variableNames([now, other, set])], ['cost', 'twin', 'rate']);
+  const all = [now, other, set], names = (index, n) => [...lib.namesAt(index, n, all).keys()];
+  assert.deepEqual(names(now, 0), ['cost']);
+  assert.deepEqual(names(other, 1), ['twin'], 'a name of a word is its own');
+  assert.deepEqual(names(other, 4), ['rate'], 'and one of the story the story\'s');
 });

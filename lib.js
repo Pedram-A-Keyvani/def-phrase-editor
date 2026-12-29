@@ -236,7 +236,7 @@ function readableToRegex(text, argumentName, wholeLine = false, signs = new Set(
   const argument = new RegExp('^' + escapeRegex(argumentName) + '\\d+$');
   const tokens = []; // [isSymbol, regex, isArgument]
   let keywords = 0;
-  let sure = ''; // the longest word it always has: a sentence without it is not looked at
+  const sure = []; // the words it always has: a sentence without one of them is not looked at
   let pos = 0;
   while (pos < text.length) {
     if (/\s/.test(text[pos])) { pos++; continue; }
@@ -259,7 +259,7 @@ function readableToRegex(text, argumentName, wholeLine = false, signs = new Set(
       const other = tokens.length ? deniedVerb(word, denials) : null, next = text.slice(pos).trim().split(/\s+/)[0];
       const adds = other && other.startsWith(word + ' '); // `is not`: the word stays, and one comes after it
       const denied = other && (adds ? next && next !== other.split(' ')[1] && !argument.test(next) : tokens[tokens.length - 1][2]) ? other : null;
-      if (!denied && word.length > sure.length) sure = word;
+      if (!denied) sure.push(word);
       const said = denied ? `(?:${denied.split(' ').map(escapeRegex).join('\\s+')}|${escapeRegex(word)})` : escapeRegex(word);
       tokens.push([sign || !letter.test(word), before + '(?<k' + keywords++ + '>' + said + ')' + after, false]);
     }
@@ -280,14 +280,17 @@ function readableToRegex(text, argumentName, wholeLine = false, signs = new Set(
     : { source: '(?<![\\p{L}\\p{Nd}\\p{Nl}\\u2080-\\u2089-])(?<k0>' + source + ')(?![\\p{L}\\p{Nd}\\p{Nl}\\u2080-\\u2089-])', keywords: 0 };
 }
 
-function compile(made) {
-  if (!made) return null;
-  try {
-    // greedy arguments find the last place a phrase fits, lazy ones the first;
-    // both are searched so every use of a phrase on a line is found
-    const lazy = made.source.replace(/\[\\s\\S\]\+/g, '[\\s\\S]+?');
-    return { ...made, regex: new RegExp(made.source, 'gdu'), lazy: new RegExp(lazy, 'gdu') };
-  } catch { return null; }
+// The regular expressions of a pattern, made when a line first has its words: a file has hundreds, and a line needs few.
+// Greedy arguments find the last place a phrase fits, lazy ones the first; both are searched so every use on a line is found.
+const compiled = new Map();
+function regexesOf(source) {
+  if (!compiled.has(source)) {
+    if (compiled.size > 20000) compiled.clear();
+    let both = [];
+    try { both = [new RegExp(source, 'gdu'), new RegExp(source.replace(/\[\\s\\S\]\+/g, '[\\s\\S]+?'), 'gdu')]; } catch { /* no pattern: it is nowhere */ }
+    compiled.set(source, both);
+  }
+  return compiled.get(source);
 }
 
 // Everything a file defines: def lines in any language, entries, and which lines are bodies
@@ -550,7 +553,7 @@ function indexLines(file, text, languages) {
         // `it did not work?`: a line of its own, which asks about the line before it
         const asks = t.pattern.endsWith('?');
         if (asks) t.pattern = t.pattern.slice(0, -1).trim();
-        const pattern = compile(readableToRegex(t.pattern, argumentName, asks, signsOf(t.readable), languages.denials));
+        const pattern = readableToRegex(t.pattern, argumentName, asks, signsOf(t.readable), languages.denials);
         if (pattern) defs.push({ file, line: number, text: line.trim(), flagged: whole.trim(), pattern: t.pattern, readable: t.readable, argumentName, group, facts, below: parsed.below, language, ...(asks && { asksBefore: true }), ...pattern });
       }
       return;
@@ -571,8 +574,8 @@ const headerLine = (index, n) => index.flagged.get(n) ?? index.lines[n];
 
 // Every match of a def on a line, with greedy and with lazy arguments.
 function* matches(text, def) {
-  if (def.sure && !text.includes(def.sure)) return;
-  for (const regex of [def.regex, def.lazy]) {
+  if (def.sure && !def.sure.every(word => text.includes(word))) return;
+  for (const regex of regexesOf(def.source)) {
     regex.lastIndex = 0;
     for (const m of text.matchAll(regex)) {
       if (!m[0]) break;
@@ -760,7 +763,8 @@ function phrasesOf(line, indexes) {
 
 // The order in which a program makes its defs: follow its `resources` like the compiler
 // does (a used file runs first). Earlier defs bind looser.
-function defOrder(startFiles, indexes) {
+const defOrder = (startFiles, indexes) => lookingOnce(() => orderFrom(startFiles, indexes));
+function orderFrom(startFiles, indexes) {
   const byFile = new Map(indexes.map(index => [index.file, index]));
   const order = new Map();
   const visited = new Set();
@@ -779,7 +783,8 @@ function defOrder(startFiles, indexes) {
 
 // The files whose defs `file` can use: the files its program uses (from its start file) and
 // the file itself, like the compiler sees them.
-function visibleIndexes(file, indexes) {
+const visibleIndexes = (file, indexes) => lookingOnce(() => visibleFrom(file, indexes));
+function visibleFrom(file, indexes) {
   const byFile = new Map(indexes.map(index => [index.file, index]));
   const seen = new Set();
   function walk(f) {
@@ -953,14 +958,12 @@ function namesSetOn(line, patterns, entries) {
 }
 const entriesIn = indexes => indexes.flatMap(index => index.entries || []);
 
-// Every variable name a program gives a value to, for coloring; with OWN, those a line of that file can use: a name
-// that a def of another file sets is that def's own
-function variableNames(indexes, own = null) {
+// Every name these files give a value to, wherever: for the formatter, which only asks which signs are part of a name
+function variableNames(indexes) {
   const names = new Set(), patterns = namingLines(indexes), entries = entriesIn(indexes), syntax = syntaxWords(indexes);
   for (const index of indexes) {
     index.lines.forEach((line, n) => {
       if (index.bodyLines.has(n) || index.commentLines.has(n) || index.definitionLines.has(n) || notRead(index, n)) return;
-      if (own && index !== own && /^\s/.test(line) && !(index.resources && index.resources.own.has(n))) return;
       if (index.resources && index.resources.own.has(n)) {
         const used = /^\s+(?:\S+\s+as\s+)?(\S+)\s+from\s+\S+\s*$/.exec(line);
         if (used) names.add(used[1]);
@@ -972,19 +975,80 @@ function variableNames(indexes, own = null) {
   return names;
 }
 
-// Where variables are used on a line, as [start, end]: names from variableNames(),
-// outside text and outside def phrases.
-function variablesIn(line, names, phrases) {
-  const masked = maskStrings(plainLine(line));
-  const found = [];
-  for (const m of masked.matchAll(/[^\s"]+/gu)) {
-    const [start, end] = [m.index, m.index + m[0].length];
-    if (!names.has(m[0])) continue;
-    // a phrase can spell only part of a name (`a+b` has `+` in it); the whole name wins
-    if (phrases.some(([s, e]) => s <= start && end <= e)) continue;
-    found.push([start, end]);
+// ---- whose a name is. A name that a word sets is that word's alone, and one the story sets is the story's. The lines of a
+// file share what a statement of a library sets at the margin (`buy-in is always 100`), and what `resources` brings
+// (`NAME from FILE`).
+
+// For each line of INDEX, the first line of the word it is in, or -1
+const ownersOf = new WeakMap();
+function ownerAt(index, n) {
+  if (!ownersOf.has(index)) {
+    const owners = [];
+    let owner = -1, head = false;
+    index.lines.forEach((line, at) => {
+      if (/^\S/.test(line) && !index.commentLines.has(at)) {
+        const defines = index.definitionLines.has(at);
+        if (!(defines && head)) owner = defines ? at : -1; // stacked lines of one word are one
+        head = defines;
+      } else if (line.trim() && !index.commentLines.has(at)) head = false;
+      owners.push(owner);
+    });
+    for (const word of [...index.inside || []].sort((x, y) => x.indent - y.indent)) owners.fill(word.from, word.from, word.end);
+    ownersOf.set(index, owners);
   }
-  return found;
+  return ownersOf.get(index)[n] ?? -1;
+}
+// How the libraries of INDEXES say that a name is set
+const sayersOf = new WeakMap();
+function sayersIn(indexes) {
+  if (!sayersOf.has(indexes)) {
+    const patterns = namingLines(indexes), entries = entriesIn(indexes).filter(entry => entry.kind === 'statement' && (entry.words || entry.name).split(/\s+/).includes('NAME'));
+    sayersOf.set(indexes, { patterns, entries, syntax: syntaxWords(indexes), key: [...patterns.map(p => p.source), ...entries.map(e => e.words || e.name)].join('\n') });
+  }
+  return sayersOf.get(indexes);
+}
+// The names INDEX sets, each with the line of its first value: { shared, own: the first line of a word (or -1) -> its names }
+const namesOf = new WeakMap();
+function namesSetIn(index, indexes) {
+  const { patterns, entries, key } = sayersIn(indexes), kept = namesOf.get(index);
+  if (kept && kept.key === key) return kept;
+  const shared = new Map(), own = new Map();
+  index.lines.forEach((line, n) => {
+    if (!line.trim() || index.bodyLines.has(n) || index.commentLines.has(n) || index.definitionLines.has(n) || index.resources?.own.has(n) || notRead(index, n)) return;
+    const owner = ownerAt(index, n), said = new Set(statementsOn(line, entries).map(one => one.name));
+    if (!own.has(owner)) own.set(owner, new Map());
+    for (const name of namesSetOn(line, patterns, entries)) {
+      const into = said.has(name) ? shared : own.get(owner);
+      if (!into.has(name)) into.set(name, n);
+    }
+  });
+  const made = { key, shared, own };
+  namesOf.set(index, made);
+  return made;
+}
+// The names that line N of INDEX can use: name -> { file, line } of its first value
+function namesAt(index, n, indexes) {
+  const { shared, own } = namesSetIn(index, indexes), { syntax } = sayersIn(indexes), out = new Map();
+  const add = (names, file) => { for (const [name, line] of names || []) if (!syntax.has(name)) out.set(name, { file, line }); };
+  add(own.get(ownerAt(index, n)), index.file);
+  add(shared, index.file); // a name the file shares is the same one wherever it is set again
+  if (index.resources) for (const at of index.resources.own) {
+    const used = /^\s+(?:(\S+)\s+as\s+)?(\S+)\s+from\s+(\S+)\s*$/.exec(index.lines[at]);
+    if (!used) continue;
+    const from = resolveImports(used[3], index.file).map(file => indexes.find(one => one.file === file)).find(one => one && namesSetIn(one, indexes).shared.has(used[1] || used[2]));
+    out.set(used[2], from ? { file: from.file, line: namesSetIn(from, indexes).shared.get(used[1] || used[2]) } : { file: index.file, line: at });
+  }
+  return out;
+}
+
+// The words of a line, each with its column, as names are written: `player` in `(the hand of player).`
+function* namesWritten(line) {
+  for (const m of withoutRaised(maskStrings(plainLine(line))).matchAll(/[^\s"()[\]{},|√\u0001]+/gu)) yield { text: m[0], start: m.index, end: m.index + m[0].length };
+}
+// Where the names NAMES are used on a line, as [start, end]: outside text and outside phrases.
+function variablesIn(line, names, phrases) {
+  // a phrase can spell only part of a name (`a+b` has `+` in it); the whole name wins
+  return [...namesWritten(line)].filter(({ text, start, end }) => names.has(text) && !phrases.some(([s, e]) => s <= start && end <= e)).map(({ start, end }) => [start, end]);
 }
 
 // Where an entry (`statement comment`, ...) is declared. Its
@@ -1028,19 +1092,17 @@ function madeBy(word, indexes) {
   return null;
 }
 
-function findVariable(word, currentFile, indexes) {
+// Where a name gets its first value, for line N of a file: what that line can use. Without N (a view's `{name}`), any
+// line of the file, or of its app. Never inside a library.
+function findVariable(word, currentFile, indexes, n = null) {
   if (!/^[^\s"]+$/.test(word)) return null;
-  const patterns = namingLines(indexes), entries = entriesIn(indexes);
-  // the current file first, then the rest of its package, then everything else
-  const home = packageFolder(currentFile);
-  const rank = index => index.file === currentFile ? 0 : home && index.file.startsWith(home + path.sep) ? 1 : 2;
-  const ordered = [...indexes].sort((a, b) => rank(a) - rank(b));
-  for (const index of ordered) {
-    for (let n = 0; n < index.lines.length; n++) {
-      if (index.bodyLines.has(n)) continue;
-      const line = index.lines[n];
-      if (line.toLowerCase().includes(word.toLowerCase()) && namesSetOn(line, patterns, entries).includes(word)) return { file: index.file, line: n };
-    }
+  const current = indexes.find(index => index.file === currentFile);
+  if (current && n !== null) return namesAt(current, n, indexes).get(word) || null;
+  const home = appFolder(currentFile);
+  for (const index of [current, ...indexes.filter(one => one !== current && one.file.startsWith(home + path.sep))].filter(Boolean)) {
+    const { shared, own } = namesSetIn(index, indexes);
+    const lines = [shared, ...own.values()].filter(names => names.has(word)).map(names => names.get(word));
+    if (lines.length) return { file: index.file, line: Math.min(...lines) };
   }
   return null;
 }
@@ -1115,27 +1177,21 @@ function referencesForPhrase(def, indexes) {
   return uniqueLocations(found);
 }
 
-// Where a variable is named: where it gets its value and every line that uses it.
-function referencesForVariable(name, currentFile, indexes) {
-  const found = [];
-  const declaration = findVariable(name, currentFile, indexes);
-  if (declaration) {
-    const index = indexes.find(i => i.file === declaration.file);
-    if (index) found.push(locationAt(index, declaration.line, name));
-  }
-  const phraseCache = new Map();
+// Every line that uses the name NAME of line N of a file: those that can use the same one.
+function referencesForVariable(name, currentFile, indexes, n = null) {
+  const found = [], declared = findVariable(name, currentFile, indexes, n);
+  if (!declared) return found;
   for (const index of indexes) {
-    index.lines.forEach((line, n) => {
-      if (!isDefPhraseLine(index, n)) return;
-      const key = index.file + ':' + n;
-      if (!phraseCache.has(key)) phraseCache.set(key, phrasesIn(line, seenAt(index.file, n, indexes)).map(([start, end]) => [start, end]));
-      const phrases = phraseCache.get(key);
-      for (const m of maskStrings(plainLine(line)).matchAll(wordPattern(name))) {
-        const start = m.index;
-        const end = start + m[0].length;
-        if (phrases.some(([from, to]) => start < to && from < end)) continue;
-        found.push({ file: index.file, line: n, start, end });
-      }
+    if (index.file !== declared.file && !index.lines.some(line => line.includes(name))) continue;
+    const owns = new Map(); // the names of a word are asked for once
+    index.lines.forEach((line, at) => {
+      if (!line.toLowerCase().includes(name.toLowerCase()) || !isDefPhraseLine(index, at)) return;
+      const owner = ownerAt(index, at);
+      if (!owns.has(owner)) owns.set(owner, namesAt(index, at, indexes).get(name));
+      const same = owns.get(owner);
+      if (!same || same.file !== declared.file || same.line !== declared.line) return;
+      const phrases = phrasesIn(line, seenAt(index.file, at, indexes));
+      for (const [start, end] of variablesIn(line, new Set([name]), phrases)) found.push({ file: index.file, line: at, start, end });
     });
   }
   return uniqueLocations(found);
@@ -1228,7 +1284,7 @@ function withMade(index, made) {
     if (!phrases) return;
     sequence.push(['def', line]);
     for (const readable of phrases) {
-      const pattern = numbered(readable), made = compile(readableToRegex(pattern, 'A', false, signsOf(readable), index.languages.denials));
+      const pattern = numbered(readable), made = readableToRegex(pattern, 'A', false, signsOf(readable), index.languages.denials);
       if (made) defs.push({ file: index.file, line, text: text.trim(), pattern, readable, argumentName: 'A', group: line, facts: new Map(), language: 'def', ...made });
     }
   });
@@ -1330,28 +1386,92 @@ function withUses(text, uses) {
 
 // What the compiler says of the place under the cursor, column COLUMN of line N: { grouped, phrase, solid, dotted },
 // the phrase and spans of the word whose own words are there (none elsewhere in the sentence); or null.
-function readingAt(reading, n, lineText, column) {
-  for (const { text, grouped, pieces, words } of reading || []) for (const [i, piece] of pieces.entries()) {
-    if (piece.line !== n || !words.length) continue;
-    const to = i + 1 < pieces.length ? pieces[i + 1].from : text.length, part = text.slice(piece.from, to).trimEnd();
-    const at = piece.at === null ? lineText.indexOf(part) : piece.at + /^\s*/.exec(lineText)[0].length; // as saved: the line may be another by now
-    if (at < 0 || lineText.slice(at, at + part.length).toLowerCase() !== part.toLowerCase()) continue;
-    if (column < at || column >= at + part.length) continue;
-    const here = list => list.filter(([a, b]) => a < to && b > piece.from).map(([a, b]) => [Math.max(a, piece.from) - piece.from + at, Math.min(b, to) - piece.from + at]);
-    const word = words.find(w => here(w.own).some(([a, b]) => a <= column && column < b));
-    return { grouped: words.length > 1 ? grouped : '', phrase: word ? word.phrase : '', solid: word ? here(word.own) : [], dotted: word ? here(word.parts) : [] };
+// The sentences of a line as the compiler reads them: [{ from, to, grouped, words: [{ phrase, solid, dotted }] }], the
+// spans as columns of the line. A sentence is found by its words, so what is known of it holds while the file is
+// changed around it; one that is new, or changed, is not there. Of two that say the same, the nearest to line N.
+const partsOf = new WeakMap(); // a reading -> the text of each part of a sentence on a line -> where it is
+const askedAs = text => text.replace(/\s*[?.]?\s*$/, '').trim().toLowerCase(); // a sentence without its sign
+function readingOn(reading, n, line) {
+  if (!reading) return [];
+  if (!partsOf.has(reading)) {
+    const parts = new Map();
+    for (const sentence of reading) for (const [i, piece] of sentence.pieces.entries()) {
+      const to = i + 1 < sentence.pieces.length ? sentence.pieces[i + 1].from : sentence.text.length;
+      const text = askedAs(sentence.text.slice(piece.from, to));
+      if (!text || !sentence.words.length) continue;
+      if (!parts.has(text)) parts.set(text, []);
+      parts.get(text).push({ sentence, line: piece.line, from: piece.from + /^\s*/.exec(sentence.text.slice(piece.from))[0].length, to });
+    }
+    partsOf.set(reading, parts);
   }
-  return null;
+  const out = [];
+  for (const { from, text, end } of sentencesIn(line)) {
+    const said = text.slice(0, end).trim(), at = from + text.length - text.trimStart().length;
+    const known = partsOf.get(reading).get(askedAs(said));
+    if (!known) continue;
+    const { sentence, from: start, to } = known.reduce((best, one) => (Math.abs(one.line - n) < Math.abs(best.line - n) ? one : best));
+    const here = spans => spans.filter(([a, b]) => a < to && b > start).map(([a, b]) => [Math.max(a, start) - start + at, Math.min(b, to) - start + at]);
+    out.push({ from: at, to: at + said.length, grouped: sentence.grouped, words: sentence.words.map(word => ({ phrase: word.phrase, solid: here(word.own), dotted: here(word.parts) })) });
+  }
+  return out;
+}
+// What is at COLUMN of a line, as the compiler reads it: { grouped, phrase, solid, dotted }, with no phrase where a value is;
+// or null when it does not say: a part of several words that it reads later is only a part to it.
+function readingAt(reading, n, line, column) {
+  const said = readingOn(reading, n, line).find(one => one.from <= column && column < one.to);
+  if (!said) return null;
+  const word = said.words.find(one => one.solid.some(([a, b]) => a <= column && column < b));
+  if (!word && !leafAt(said, line, column)) return null;
+  return { grouped: said.words.length > 1 ? said.grouped : '', phrase: word ? word.phrase : '', solid: word ? word.solid : [], dotted: word ? word.dotted : [] };
+}
+// Whether the smallest part of the sentence SAID at COLUMN is one word, a name or a value; `a, b, c` of a list too
+function leafAt(said, line, column) {
+  const parts = said.words.flatMap(one => one.dotted).filter(([a, b]) => a <= column && column < b).sort(([a, b], [c, d]) => b - a - (d - c));
+  const [start, end] = parts[0] || [said.from, said.to];
+  return !/[^\s,]\s+[^\s,]/.test(line.slice(start, end).replace(/"[^"]*"/g, '""').replace(/,\s+/g, ','));
+}
+// The definition of a phrase as the compiler writes it, among INDEXES; or null
+const phrasedAs = new WeakMap();
+function defSaid(phrase, indexes) {
+  if (!phrasedAs.has(indexes)) {
+    const known = new Map();
+    for (const index of indexes) for (const def of index.defs) for (const said of [def.readable, (def.flagged || def.text || '').replace(/^(?:[a-z]\w*\s+)*?(?:def|machine)(?:\[.*?\])?\s+/, '')])
+      if (said && !known.has(plainPhrase(said))) known.set(plainPhrase(said), def);
+    phrasedAs.set(indexes, known);
+  }
+  return phrasedAs.get(indexes).get(plainPhrase(phrase)) || null;
+}
+const plainPhrase = phrase => phrase.replace(/[.;?]\s*$/, '').replace(/\s+/g, ' ').trim();
+// How a line is colored: [start, end, 'phrase' | 'control' | 'joining' | 'name'], from what the compiler says of its sentences,
+// and what the words of its libraries look like for the rest. NAMES: those the line can use.
+function coloredOn(line, n, reading, indexes, seen, names) {
+  const said = readingOn(reading, n, line), out = [];
+  const syntax = syntaxWords(indexes), plain = plainLine(line);
+  const known = at => said.some(one => one.from <= at && at < one.to && (leafAt(one, line, at) || one.words.some(word => word.solid.some(([a, b]) => a <= at && at < b))));
+  for (const { words } of said) for (const word of words) {
+    const def = defSaid(word.phrase, indexes);
+    for (const [start, end] of joinedSpans(word.solid, line)) {
+      if (!/[\p{L}\p{Nd}]/u.test(line.slice(start, end)) && isSyntax(plain.slice(start, end), syntax)) continue; // a sign alone keeps the grammar's color
+      out.push([start, end, isSyntax(plain.slice(start, end), syntax) ? (def && steers(def) ? 'control' : 'joining') : 'phrase']);
+    }
+  }
+  if (said.length < sentencesIn(line).length || said.some(one => [...line.slice(one.from, one.to).matchAll(/\S+/g)].some(word => !known(one.from + word.index)))) {
+    out.push(...phrasesIn(line, seen).filter(([start]) => !known(start)).map(p => [...p, 'phrase']));
+    out.push(...syntaxOn(line, seen).filter(([start]) => !known(start)).map(([start, end, steered]) => [start, end, steered ? 'control' : 'joining']));
+  }
+  out.push(...variablesIn(line, names, out).map(v => [...v, 'name']));
+  return out.sort((x, y) => x[0] - y[0]);
 }
 
 // The indexes with only the definitions the compiler says the file sees. Files that were
 // visible keep their variables and entries; files only the compiler names are added.
-function keepSeen(all, visible, seen) {
-  const out = [];
+function keepSeen(all, visible, seen, changed = new Set()) { // CHANGED: files that are not as they were when the compiler was asked
+  const out = [], follows = new Set(visible.map(index => index.file));
   for (const index of all) {
+    if (changed.has(index.file) && follows.has(index.file)) { out.push(index); continue; }
     const lines = seen.get(realFile(index.file));
-    if (!lines && !visible.includes(index)) continue;
-    out.push({ ...index, defs: index.defs.filter(def => def.within ? visible.includes(index) : lines && lines.has(def.line)) }); // the compiler lists none that is inside another
+    if (!lines && !follows.has(index.file)) continue;
+    out.push({ ...index, defs: index.defs.filter(def => def.within ? follows.has(index.file) : lines && lines.has(def.line)) }); // the compiler lists none that is inside another
   }
   return out;
 }
@@ -1404,6 +1524,40 @@ function typedLine(shell, words) {
 // is kept in ~/.def-phrase/pkg/BOOK/CHAPTER@VERSION, with its whole book as it was then, or its book is `replace`d
 // by a folder. A book without chapters is one package.
 const packageCache = () => asOpened(process.env.DEF_PHRASE_PKG || path.join(os.homedir(), '.def-phrase', 'pkg'));
+
+// One question asks for the same files many times. What is found on disk is kept while WORK runs, and no longer.
+let onDisk = null;
+function lookingOnce(work) {
+  if (onDisk) return work();
+  onDisk = new Map();
+  try { return work(); } finally { onDisk = null; }
+}
+function once(key, look) {
+  if (!onDisk) return look();
+  if (!onDisk.has(key)) onDisk.set(key, look());
+  return onDisk.get(key);
+}
+
+// The files a file is read with: those of its app, but not of the apps inside it, and of the packages its app is built with.
+// What another app says (a language, a flag, a name) is nothing to it.
+function worldOf(file) {
+  return lookingOnce(() => {
+    const app = appFolder(file), files = new Set();
+    const walk = (folder, depth) => {
+      let inside;
+      try { inside = fs.readdirSync(folder, { withFileTypes: true }); } catch { return; }
+      for (const one of inside) if (one.name.endsWith('.def') && !one.isDirectory()) files.add(path.join(folder, one.name));
+      for (const one of inside) {
+        const at = path.join(folder, one.name);
+        if (one.isDirectory() && depth < 8 && files.size < 5000 && !one.name.startsWith('.') && one.name !== 'node_modules' && !fs.existsSync(path.join(at, 'package.txt'))) walk(at, depth + 1);
+      }
+    };
+    // a file of no app is read with those beside it: the folders below may be anything
+    if (fs.existsSync(path.join(app, 'package.txt'))) walk(app, 0); else for (const one of filesIn(app)) files.add(one);
+    for (const folder of compilerLibraryFolders(file)) for (const one of libraryFiles(folder)) files.add(one);
+    return { app, files: [...files] };
+  });
+}
 
 // The file a package starts in: its package.txt's `start FILE` line, or null (a library).
 function startOf(folder) {
@@ -1466,7 +1620,8 @@ const keptIn = need => path.join(packageCache(), `${addressOf(need.book, need.ch
 
 // What the app is built with: [{ address, book, chapter, version, folder, needs: [package], names }], the app's own
 // first. What a package may use goes by the names in `names`: a chapter knows those beside it by their own.
-function packagesFor(file) {
+const packagesFor = file => once('packages ' + path.dirname(file), () => packagesOf(file));
+function packagesOf(file) {
   const app = appFolder(file);
   const m = manifestOf(app);
   if (!m) return [];
@@ -1525,6 +1680,19 @@ function missingPackages(app) {
   for (const need of [...m.needs, ...sumOf(app)])
     if (!replaced.has(need.book) && !fs.existsSync(keptIn(need))) missing.add(`${addressOf(need.book, need.chapter)} ${need.version}`);
   return [...missing];
+}
+
+// The oldest compiler an app and its installed packages are for, as `v0.59.0`; or null
+function neededCompiler(app) {
+  const m = manifestOf(app) || { needs: [] }, parts = version => version.slice(1).split('.').map(Number);
+  let newest = null;
+  for (const folder of [app, ...[...m.needs, ...sumOf(app)].map(keptIn)])
+    for (const [word, what, version] of readLines(path.join(folder, 'package.txt')) || []) {
+      if (word !== 'needs' || what !== 'def-phrase' || !isVersion(version)) continue;
+      const a = parts(version), b = newest && parts(newest);
+      if (!b || (a[0] - b[0] || a[1] - b[1] || a[2] - b[2]) > 0) newest = version;
+    }
+  return newest;
 }
 
 // ---- package.txt: its lines are `start FILE`, `NAME from ADDRESS` with a `CHAPTER VERSION` line for each chapter under
@@ -1627,7 +1795,8 @@ function libraryFiles(folder) {
 // The files a resource NAME brings in, as the compiler finds them: NAME.def, or every file of the folder
 // NAME, beside the file or at the top of its package; or a package that its own package uses, by its name
 // there (`lib/lists`), for every file at its top, and NAME/FILE for one of them.
-function resolveImports(name, fromFile) {
+const resolveImports = (name, fromFile) => once(`${name} from ${fromFile}`, () => importsOf(name, fromFile));
+function importsOf(name, fromFile) {
   const packages = packagesFor(fromFile);
   const owner = packageOf(fromFile, packages);
   const found = [];
@@ -1842,16 +2011,11 @@ function wordAt(line, column) {
   return null;
 }
 
-// A variable name under the cursor, even when it has signs in it: { text, start } or null.
-// Unlike wordAt, this knows the names the program declared, so `a+b` can be one name
+// The name under the cursor, one of NAMES, even when it has signs in it: { text, start } or null.
+// Unlike wordAt, this knows the names the line can use, so `a+b` can be one name
 // while `+` on its own is still a phrase's sign.
-function variableAt(line, column, indexes) {
-  const masked = maskStrings(plainLine(line));
-  for (const name of variableNames(indexes)) {
-    for (const m of masked.matchAll(wordPattern(name))) {
-      if (m.index <= column && column < m.index + m[0].length) return { text: name, start: m.index };
-    }
-  }
+function variableAt(line, column, names) {
+  for (const word of namesWritten(line)) if (word.start <= column && column < word.end) return names.has(word.text) ? { text: word.text, start: word.start } : null;
   return null;
 }
 
@@ -1980,7 +2144,8 @@ function bodyLanguageAt(index, n) {
 
 // What to suggest at `column` of line `n`: [{ label, kind, insert, filter, detail, documentation, sort }].
 // kind: statement | phrase | follow | variable | import.
-function completionsAt(index, n, column, indexes) {
+const completionsAt = (index, n, column, indexes) => lookingOnce(() => completionsFor(index, n, column, indexes));
+function completionsFor(index, n, column, indexes) {
   const line = index.lines[n] || '';
   const before = line.slice(0, column);
   const items = [];
@@ -2074,7 +2239,7 @@ function completionsAt(index, n, column, indexes) {
         { filter: snippet.filter, detail: path.basename(other.file), sort: snippet.leading ? '1' : '2' });
     }
   }
-  for (const name of variableNames(visible, index)) add('variable', name, name, 'A variable of the program.', { sort: '0' });
+  for (const name of namesAt(index, n, visibleIndexes(index.file, indexes)).keys()) add('variable', name, name, 'A name of the program.', { sort: '0' });
   return items;
 }
 
@@ -3458,7 +3623,7 @@ function joinedSpans(spans, line) {
 module.exports = {
   skillsIn, addSkills, joinedSpans, tidyComment,
   headerArguments, headerLine, titledIn, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
-  missingPackages, parseFind, parseFindJson, phraseDefinition, findSnippet, findCandidates, useNameFor, phrasePickPrompt, phrasesFromReply, usableFindLines, phrasePlacement, lineWithPhrase, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, phraseOfCall, partBodyPrompt, wordLineProblem, withPart, wordFromReply, withWord, defPlace,
+  missingPackages, neededCompiler, parseFind, parseFindJson, phraseDefinition, findSnippet, findCandidates, useNameFor, phrasePickPrompt, phrasesFromReply, usableFindLines, phrasePlacement, lineWithPhrase, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, phraseOfCall, partBodyPrompt, wordLineProblem, withPart, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription, headerFlags,
   asOpened, typedLine, COMPILER, INSTALL, installedCompiler, compilerLibraryFolders, parseWords, keepSeen, rememberMade, withMade, statementsOn, sentencesIn, plainLine, writtenAt, inLine, entriesIn, syntaxOn, factsOf, familyOf, namesIn, sayingFor, compilerFor, parseReading, parseProofs, readingAt, parseProblems, withRewrites, useInsertion, withUses, withResources, resourcesIn, resourceNames, underResources, apartFromResources,
@@ -3467,6 +3632,6 @@ module.exports = {
   indexText, findDefinitions, findEntry, findVariable, findLinks, sourceOf, headerOf, descriptionOf, splitDescription, readableToRegex,
   appFolder, startOf, filesIn, packageWordAt, bookOver, packageTarget, PACKAGE_HELP, packageWords, packageFolder, programFolder, resolveImport, resolveImports, libraryFiles, packagesFor, packageOf, visibleIndexes, wordAt, phrasesIn, defOrder, orderStarts, structureAt,
   wordsInside, seenAt, completionsAt, defSnippet, patternParts, importNames, allPhrases, parseDefinitionLine, ENTRY_LINE, MARKS, NO_SENTENCE, bodyLanguageAt,
-  variableNames, variablesIn, variableAt, languageNames, findLanguage, isComment, MARKS, commentsOf, commentOver, toggleComment, htmlReferenceAt, resolveHtmlReference,
+  variableNames, variablesIn, variableAt, namesAt, coloredOn, readingOn, defSaid, worldOf, lookingOnce, languageNames, findLanguage, isComment, MARKS, commentsOf, commentOver, toggleComment, htmlReferenceAt, resolveHtmlReference,
   referencesForPhrase, referencesForVariable, referencesForWord, referencesForHtml,
 };

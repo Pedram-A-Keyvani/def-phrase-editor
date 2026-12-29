@@ -33,7 +33,16 @@ jobs:
           found=$(git ls-remote --tags origin "refs/tags/$version")
           [ -z "$found" ] || { echo "::error::$version is tagged already: put a new version in package.json"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
-      - run: node --test tests/*.test.js
+      - name: The compiler, the library and the samples, beside it as the tests look for them
+        run: |
+          for name in def-phrase def-phrase-lib def-phrase-sample; do
+            git clone --depth 1 "https://github.com/$GITHUB_REPOSITORY_OWNER/$name" "../$name"
+          done
+          make -C ../def-phrase
+      - name: Tests, and none is skipped for what is not there
+        run: node --test tests/*.test.js
+        env:
+          NOTHING_SKIPPED: 1
       - run: python3 build_vsix.py && python3 build_vsix.py --marketplace
       - uses: actions/upload-artifact@v4
         with:
