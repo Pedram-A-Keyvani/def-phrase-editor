@@ -37,6 +37,7 @@ const FACTS = {
   'c name': 'what other C calls the word by: `WORD["c name"] is "dl_letters"`.',
   lines: 'the word\'s body, a line at a time, in a `hook body WORD`: `add "LINE" to WORD["lines"]`.',
   instead: 'lines to read in the place of the word, or of the statement\'s line, each added: `add "LINE" to WORD["instead"]`. They are lines, with no dot at the end.',
+  'is not mine': 'true: the line only looks like the statement, and is read as if this one was not there.',
   'shared c': 'true: the lines below the statement are C that every word of the library shares.',
   'hook c': 'true: the lines below the statement are C that the hooks of this file share.',
   'runs first': 'a name: the lines below the statement start what runs while compiling, in each file that uses this one as its kernel. The name stands for what that file calls the kernel.',
