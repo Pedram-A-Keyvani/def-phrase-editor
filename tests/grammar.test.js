@@ -42,7 +42,7 @@ test('a def-phrase line opens no body in another language', () => {
 });
 
 // every definition in another language in the libraries next to this folder
-const { library: LIBRARIES, noLibrary } = require('./beside');
+const { library: LIBRARIES, noLibrary, filesOf } = require('./beside');
 test('every such line in the libraries is recognized', { skip: noLibrary }, () => {
   const walk = folder => fs.readdirSync(folder, { withFileTypes: true }).flatMap(entry =>
     entry.name.startsWith('.') ? [] : entry.isDirectory() ? walk(path.join(folder, entry.name))
@@ -69,7 +69,7 @@ test('the C of a machine word is under its given lines, and what is said of the 
 });
 
 test('the languages of the library whose body is C have their colors: run make_grammar.py when this fails', { skip: noLibrary }, () => {
-  const languages = lib.languageNames(lib.libraryFiles(LIBRARIES).map(file => fs.readFileSync(file, 'utf8')));
+  const languages = lib.languageNames(filesOf(LIBRARIES).map(file => fs.readFileSync(file, 'utf8')));
   const inC = [...languages.own].filter(([, own]) => own.inC);
   assert.ok(inC.length);
   for (const [name, own] of inC) {

@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const lib = require('../lib');
-const { library, noLibrary } = require('./beside');
+const { library, noLibrary, filesOf } = require('./beside');
 const { indexText, NAMES, DECLARED } = require('./declared.js');
 
 const indexFiles = files => {
@@ -101,7 +101,7 @@ test('hover help covers every compiler word in the library files', { skip: noLib
   const folder = library;
   const kinds = new Set(['value', 'int', 'float', 'text', 'list', 'table', 'bool', 'range', 'nothing']);
   let checked = 0;
-  const files = lib.libraryFiles(folder).map(file => [file, fs.readFileSync(file, 'utf8')]), languages = lib.languageNames(files.map(f => f[1]));
+  const files = filesOf(folder).map(file => [file, fs.readFileSync(file, 'utf8')]), languages = lib.languageNames(files.map(f => f[1]));
   for (const [file, text] of files) {
     const index = lib.indexText(file, text, languages);
     for (const [n, line] of index.lines.entries()) {
@@ -123,7 +123,7 @@ test('hover help covers every compiler word in the library files', { skip: noLib
 
 test('every operator of the compiler library has a definition to jump to', { skip: noLibrary }, () => {
   const dir = library;
-  const files = lib.libraryFiles(dir).map(f => [f, fs.readFileSync(f, 'utf8')]);
+  const files = filesOf(dir).map(f => [f, fs.readFileSync(f, 'utf8')]);
   const indexes = indexFiles(files);
   for (const op of ['+', '-', '*', '/', '=', '>=', '>', '<=', '<']) {
     const line = `x is a ${op} b`;
@@ -134,7 +134,7 @@ test('every operator of the compiler library has a definition to jump to', { ski
 
 test('the words a library declares are found from where they are written', { skip: noLibrary }, () => {
   const dir = library;
-  const files = lib.libraryFiles(dir).map(f => [f, fs.readFileSync(f, 'utf8')]);
+  const files = filesOf(dir).map(f => [f, fs.readFileSync(f, 'utf8')]);
   const indexes = indexFiles(files);
   const at = (text, needle) => lib.entryWordAt(text, text.indexOf(needle) + 1, indexes);
   assert.equal(at('machine A0 - A1', 'machine').entry.name, 'machine');
@@ -142,7 +142,7 @@ test('the words a library declares are found from where they are written', { ski
   assert.equal(at('shared c', 'shared c').entry.kind, 'statement');
   assert.equal(at('    for each OP in > <', 'for').entry.kind, 'flag');
   assert.equal(at('say A0', 'say'), null);
-  assert.match(lib.entryDescription(indexes.find(i => i.file.endsWith(path.join('grammar', 'statements.def'))), at('shared c', 'shared c').entry.line), /every word of the library shares/);
+  assert.match(lib.entryDescription(indexes.find(i => i.file.endsWith(path.join('grammar', 'statements', 'statements.def'))), at('shared c', 'shared c').entry.line), /every word of the library shares/);
 });
 
 test('the C of an entry hook is not read as def-phrase, and a named hook is', () => {
@@ -159,8 +159,7 @@ test('the C of an entry hook is not read as def-phrase, and a named hook is', ()
 
 test('the hooks of the library with a NAME are def-phrase', { skip: noLibrary }, () => {
   let checked = 0;
-  const folders = ['grammar'].map(name => path.join(library, name));
-  for (const file of lib.libraryFiles(library).filter(f => folders.includes(path.dirname(f)))) {
+  for (const file of lib.filesIn(path.join(library, 'grammar'), true)) {
     const text = fs.readFileSync(file, 'utf8');
     const index = lib.indexText(file, text, lib.languageNames([text]));
     let named = false; // under `hook line LINE`: def-phrase; under `hook line`: C
@@ -212,6 +211,19 @@ test('a resource finds the chapters and packages an app lists', () => {
   assert.ok(lib.packagesFor(at('app/app.def')).find(p => p.address === 'example.test/book/deck').names.includes('cards'));
   assert.equal(lib.packageTarget(at('app/package.txt'), lib.packageWordAt('    deck  v0.2.0', 5, { name: 'book', address: 'example.test/book' })), path.dirname(at(deck)));
   if (before === undefined) delete process.env.DEF_PHRASE_PKG; else process.env.DEF_PHRASE_PKG = before;
+  fs.rmSync(top, { recursive: true });
+});
+
+test('a chapter brings its parts, the folders in it with a file of their name, and a part finds another by its name', () => {
+  const top = fs.mkdtempSync(path.join(require('os').tmpdir(), 'parts-'));
+  for (const file of ['app.def', 'house/walls/walls.def', 'house/roof/roof.def', 'house/roof/tiles/tiles.def', 'house/yard/fence.def', 'package.txt']) {
+    fs.mkdirSync(path.dirname(path.join(top, file)), { recursive: true });
+    fs.writeFileSync(path.join(top, file), file === 'package.txt' ? 'start app.def\n' : '');
+  }
+  const names = (name, from) => lib.resolveImports(name, path.join(top, from)).map(f => path.relative(top, f).split(path.sep).join('/'));
+  assert.deepEqual(names('house', 'app.def'), ['house/roof/roof.def', 'house/roof/tiles/tiles.def', 'house/walls/walls.def']);
+  assert.deepEqual(names('walls', 'house/roof/tiles/tiles.def'), ['house/walls/walls.def']);
+  assert.deepEqual(names('house/walls', 'app.def'), ['house/walls/walls.def']);
   fs.rmSync(top, { recursive: true });
 });
 

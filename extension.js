@@ -1229,7 +1229,7 @@ function registerPackageFiles(context) {
     if (!target || !fsNode.existsSync(target)) return null;
     if (!fsNode.statSync(target).isDirectory()) return target;
     for (const candidate of ['package.txt']) if (fsNode.existsSync(pathNode.join(target, candidate))) return pathNode.join(target, candidate);
-    return lib.filesIn(target)[0] || null;
+    return lib.filesIn(target, true)[0] || null;
   };
   context.subscriptions.push(vscode.languages.registerHoverProvider(selector, {
     provideHover: logged('package hover', (document, position) => {

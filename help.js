@@ -240,7 +240,7 @@ function resourceLine(index, n, hit, all) {
   const at = from ? line.lastIndexOf(library) : line.indexOf(library);
   if (files.length > 1 && !from && start >= at && start < at + library.length) /* a folder: each of its files */
     return { start: at, end: at + library.length, target: { file, line: 0 },
-      markdown: `**${library}**: the folder ${path.basename(path.dirname(file))}, ${files.length} files.\n\n` +
+      markdown: `**${library}**: the folder ${library.split('/').pop()}, ${files.length} files.\n\n` +
         files.map(f => { const said = summaryOf(indexed(f)); return `- ${path.basename(f)}` + (said ? `\n    ${said}` : ''); }).join('\n') +
         `\n\n${USE_FORMS.library}` };
   if (other && start >= at && start < at + library.length) {

@@ -1634,7 +1634,7 @@ function worldOf(file) {
     };
     // a file of no app is read with those beside it: the folders below may be anything
     if (fs.existsSync(path.join(app, 'package.txt'))) walk(app, 0); else for (const one of filesIn(app)) files.add(one);
-    for (const folder of compilerLibraryFolders(file)) for (const one of libraryFiles(folder)) files.add(one);
+    for (const folder of compilerLibraryFolders(file)) for (const one of filesIn(folder, true)) files.add(one);
     return { app, files: [...files] };
   });
 }
@@ -1713,11 +1713,11 @@ function packagesOf(file) {
     return one;
   };
   const own = add('', '', '', app);
-  // the chapters of a book in a folder here: the folders with .def files in it
+  // the chapters of a book in a folder here: the folders in it with .def files, or with parts
   const chaptersIn = (book, folder) => {
     let names = [];
     try { names = fs.readdirSync(folder, { withFileTypes: true }).filter(e => e.isDirectory() && !e.name.startsWith('.')).map(e => e.name); } catch { return; }
-    for (const name of names) if (filesIn(path.join(folder, name)).length) add(book, name, '', path.join(folder, name));
+    for (const name of names) if (filesIn(path.join(folder, name), true).length) add(book, name, '', path.join(folder, name));
   };
   const replaced = new Set(m.replaces.map(one => one.book));
   for (const one of m.replaces) {
@@ -1861,39 +1861,40 @@ function compilerLibraryFolders(file) {
   return packagesFor(file).slice(1).map(p => p.folder).filter(f => fs.existsSync(f));
 }
 
-// The .def files of a folder; the file a package starts in is a program, so it is not one of them.
-function filesIn(folder) {
-  let names;
-  try { names = fs.readdirSync(folder); } catch { return []; }
+// The .def files of a folder, and with WITHIN those of its parts, the folders in it with a file of their name; the file a
+// package starts in is a program, so it is not one of them.
+function filesIn(folder, within = false) {
+  let inside;
+  try { inside = fs.readdirSync(folder, { withFileTypes: true }); } catch { return []; }
   const start = startOf(folder);
-  return names.filter(n => n.endsWith('.def') && n !== start).sort().map(n => path.join(folder, n));
+  return inside.sort((a, b) => (a.name < b.name ? -1 : 1)).flatMap(one => {
+    const at = path.join(folder, one.name);
+    if (one.name.endsWith('.def') && !one.isDirectory()) return one.name === start ? [] : [at];
+    return within && one.isDirectory() && !one.name.startsWith('.') && fs.existsSync(path.join(at, one.name + '.def')) && !fs.existsSync(path.join(at, 'package.txt')) ? filesIn(at, true) : [];
+  });
 }
 
-// Every .def file of a library folder: its own, and those of the folders in it.
-function libraryFiles(folder) {
-  const inside = fs.readdirSync(folder, { withFileTypes: true }).filter(e => e.isDirectory() && !e.name.startsWith('.'));
-  return [folder, ...inside.map(e => path.join(folder, e.name))].flatMap(filesIn);
-}
-
-// The files a resource NAME brings in, as the compiler finds them: NAME.def, or every file of the folder
-// NAME, beside the file or at the top of its package; or a package that its own package uses, by its name
-// there (`lib/lists`), for every file at its top, and NAME/FILE for one of them.
+// The files a resource NAME brings in, as the compiler finds them: NAME.def, or every file of the folder NAME and of its
+// parts, beside the file or in a folder above it, up to the top of its package; or a chapter that its own package
+// uses, by its name there (`lib/lists`), for every file of it, and NAME/FILE for one of them.
 const resolveImports = (name, fromFile) => once(`${name} from ${fromFile}`, () => importsOf(name, fromFile));
 function importsOf(name, fromFile) {
   const packages = packagesFor(fromFile);
   const owner = packageOf(fromFile, packages);
   const found = [];
-  const add = (file, folder) => {
+  const add = (file, folder, within = true) => {
     if (file && fs.existsSync(file) && file !== fromFile) found.push(file);
-    if (folder) found.push(...filesIn(folder).filter(f => f !== fromFile));
+    if (folder) found.push(...filesIn(folder, within).filter(f => f !== fromFile));
   };
-  for (const dir of new Set([path.dirname(fromFile), owner && owner.folder].filter(Boolean))) add(path.join(dir, name + '.def'), path.join(dir, name));
+  const places = [path.dirname(fromFile)];
+  while (owner && places.at(-1).startsWith(owner.folder + path.sep)) places.push(path.dirname(places.at(-1)));
+  for (const dir of new Set([...places, owner && owner.folder].filter(Boolean))) add(path.join(dir, name + '.def'), path.join(dir, name));
   for (const [i, pkg] of ((owner && owner.needs) || []).entries()) {
     if (found.length) break;
     const prefix = owner.names[i];
     const rest = name === prefix ? '' : name.startsWith(prefix + '/') ? name.slice(prefix.length + 1) : null;
     if (rest === null) continue;
-    add(rest ? path.join(pkg.folder, rest + '.def') : null, path.join(pkg.folder, rest));
+    add(rest ? path.join(pkg.folder, rest + '.def') : null, path.join(pkg.folder, rest), !!(rest || pkg.chapter));
   }
   return [...new Set(found)];
 }
@@ -2753,11 +2754,11 @@ function useNameFor(from, target) {
   }
   const base = path.basename(target, path.extname(target));
   if (!home || !where) return base;
+  const at = where.needs.indexOf(home), called = at >= 0 ? where.names[at] : home.address;
+  if (home.chapter && home !== where) return called; // a chapter's name brings all its files
   const inside = path.relative(real(home.folder), targetReal).split(path.sep);
   const name = inside.length > 1 ? inside[0] : base;
-  if (home === where) return name;
-  const at = where.needs.indexOf(home), called = at >= 0 ? where.names[at] : home.address;
-  return home.chapter && inside.length === 1 ? called : called + '/' + name; // a chapter's name brings all its files
+  return home === where ? name : called + '/' + name;
 }
 
 // The installed phrases of the app's packages as find hits, for the model fallback: each with its
@@ -3714,7 +3715,7 @@ module.exports = {
   COMPILER_HELP, compilerWordAt, ownLineAt, wordsOwn, inC, started, KIND_WORDS,
   KEY_HELP, keyAt, wrapsOnLine,
   indexText, findDefinitions, findEntry, findVariable, findLinks, sourceOf, headerOf, descriptionOf, splitDescription, readableToRegex,
-  appFolder, startOf, filesIn, packageWordAt, bookOver, packageTarget, PACKAGE_HELP, packageWords, packageFolder, programFolder, resolveImport, resolveImports, libraryFiles, packagesFor, packageOf, visibleIndexes, wordAt, phrasesIn, defOrder, orderStarts, structureAt,
+  appFolder, startOf, filesIn, packageWordAt, bookOver, packageTarget, PACKAGE_HELP, packageWords, packageFolder, programFolder, resolveImport, resolveImports, packagesFor, packageOf, visibleIndexes, wordAt, phrasesIn, defOrder, orderStarts, structureAt,
   wordsInside, seenAt, completionsAt, defSnippet, patternParts, importNames, allPhrases, parseDefinitionLine, ENTRY_LINE, MARKS, isNoSentence, bodyLanguageAt,
   variableNames, variablesIn, variableAt, namesAt, coloredOn, readingOn, defSaid, worldOf, lookingOnce, languageNames, findLanguage, isComment, MARKS, commentsOf, commentOver, toggleComment, htmlReferenceAt, resolveHtmlReference,
   referencesForPhrase, referencesForVariable, referencesForWord, referencesForHtml,
