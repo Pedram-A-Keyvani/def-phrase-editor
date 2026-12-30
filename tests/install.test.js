@@ -57,9 +57,10 @@ test('Install the packages runs `def-phrase install` for the app, then asks the 
   Module.prototype.require = original;
   extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
 
+  const until = async so => { for (let i = 0; i < 400 && !so(); i++) await new Promise(done => setTimeout(done, 25)); };
   // the file is checked a moment after it opens
   opened(document);
-  await new Promise(done => setTimeout(done, 500));
+  await until(() => shown.has(file));
   const [error] = shown.get(file);
   assert.match(error.message, /v1\.0\.0 is not installed/);
   const actions = actionProviders.flatMap(p => p.provideCodeActions(document, error.range, { diagnostics: [error] }) || []);
@@ -68,7 +69,7 @@ test('Install the packages runs `def-phrase install` for the app, then asks the 
   assert.ok(!actions.some(a => /another way/.test(a.title)), 'a missing package is not a line to write again');
 
   await commands[install.command.command](...install.command.arguments);
-  await new Promise(done => setTimeout(done, 100));
+  await until(() => !shown.has(file));
   assert.match(fs.readFileSync(asked, 'utf8'), new RegExp(`install ${app}\\n`));
   assert.equal(shown.has(file), false, 'checked again: the error is gone');
 });

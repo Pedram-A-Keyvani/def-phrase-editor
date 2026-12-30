@@ -1,5 +1,5 @@
-"""Packs browser/ into def-phrase-browser-<version>.zip, for Chrome and Edge, and .xpi, for Firefox: one script, made of these files as they are.
-With a folder, writes the first there too, to load it from: python3 build_browser.py FOLDER"""
+"""Packs browser/ into def-phrase-browser.zip, for Chrome and Edge, and .xpi, for Firefox: one script, made of these files as they are.
+The names have no version, so that a link to the newest release stays right. With a folder, writes the first there too, to load it from: python3 build_browser.py FOLDER"""
 import json
 import sys
 import zipfile
@@ -39,7 +39,7 @@ del manifest["browser_specific_settings"]
 
 parts = {"def-phrase.js": script.encode(), "icon.png": (HERE / "icon.png").read_bytes(), "LICENSE.txt": (HERE / "LICENSE").read_bytes()}
 for kind, said in {"zip": manifest, "xpi": firefox}.items():
-    out = HERE / f"def-phrase-browser-{manifest['version']}.{kind}"
+    out = HERE / f"def-phrase-browser.{kind}"
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as pack:
         for name, data in {"manifest.json": json.dumps(said, indent=2).encode(), **parts}.items():
             pack.writestr(name, data)

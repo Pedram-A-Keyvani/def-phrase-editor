@@ -3,39 +3,35 @@
 Colors the `.def` files you open on github.com, as the extension for VS Code does. There is nothing to set: open
 [a file](https://github.com/Pedram-A-Keyvani/def-phrase-sample/blob/main/black-jack/black-jack.def).
 
-It is in no store yet, so first pack it, with Python 3:
-
-```console
-git clone https://github.com/Pedram-A-Keyvani/def-phrase-editor
-cd def-phrase-editor
-python3 build_browser.py packed
-```
-
-This writes the folder `packed` and `def-phrase-browser-VERSION.zip`, for Chrome and Edge, and `def-phrase-browser-VERSION.xpi`, for Firefox.
-
 ## Install
+
+It is in no store yet, so the browser installs it from a file.
 
 ### Chrome and Edge, on a computer
 
-1. Open `chrome://extensions`, or `edge://extensions`.
-2. Turn on **Developer mode**.
-3. Choose **Load unpacked**, and the folder `packed`. Keep the folder: the browser reads it from there.
+1. Download [def-phrase-browser.zip](https://github.com/Pedram-A-Keyvani/def-phrase-editor/releases/latest/download/def-phrase-browser.zip), and unzip it into a folder that you keep: the browser reads it from there.
+2. Open `chrome://extensions`, or `edge://extensions`.
+3. Turn on **Developer mode**.
+4. Choose **Load unpacked**, and the folder.
 
 ### Firefox, on a computer
 
-1. Open `about:debugging#/runtime/this-firefox`.
-2. Choose **Load Temporary Add-on…**, and the `.xpi`. It stays until Firefox is closed.
+1. Download [def-phrase-browser.xpi](https://github.com/Pedram-A-Keyvani/def-phrase-editor/releases/latest/download/def-phrase-browser.xpi): right-click, **Save Link As…**.
+2. Open `about:debugging#/runtime/this-firefox`.
+3. Choose **Load Temporary Add-on…**, and the `.xpi`. It stays until Firefox is closed.
 
 ### Firefox, on Android
 
 It needs **Firefox Nightly**, as the file is not signed by Mozilla.
 
-1. Copy the `.xpi` to the phone.
+1. Download [def-phrase-browser.xpi](https://github.com/Pedram-A-Keyvani/def-phrase-editor/releases/latest/download/def-phrase-browser.xpi).
 2. In `about:config`, set `xpinstall.signatures.required` to `false`. This is for every extension, so install only files you trust.
 3. In **Settings → About Firefox Nightly**, tap the logo five times.
 4. In **Settings**, choose **Install extension from file**, and the `.xpi`.
 
 Chrome on Android has no extensions.
+
+For a newer version, do the same again.
 
 ## When there are no colors
 
@@ -50,4 +46,7 @@ Chrome on Android has no extensions.
 - In C, HTML, CSS and JavaScript, only texts, comments and numbers are colored.
 - There is no hover.
 
-To change it, see [WORKING.md](../WORKING.md).
+## Change it
+
+In a clone of this repository, `python3 build_browser.py packed` writes the two files, and the folder `packed` to load. See
+[WORKING.md](../WORKING.md).
