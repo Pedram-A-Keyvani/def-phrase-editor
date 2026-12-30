@@ -282,7 +282,32 @@ test('the words of a package.txt line are told apart', () => {
   assert.deepEqual(at(replace, '../shapes'), ['folder', '../shapes']);
   assert.deepEqual(at(replace, '=>'), ['keyword', '=>']);
   assert.equal(at('package github.com/a/shapes', 'github'), null);
+  assert.deepEqual([at('packages in .packages', 'packages'), at('packages in .packages', 'in '), at('packages in .packages', '.p')], [['keyword', 'packages'], ['keyword', 'in'], ['folder', '.packages']]);
   assert.deepEqual([at('needs def-phrase v1.0.0', 'needs'), at('needs def-phrase v1.0.0', 'v1')], [['keyword', 'needs'], ['version', 'v1.0.0']]);
+});
+test('an app that says `packages in FOLDER` has its packages there, and they find each other', () => {
+  const top = lib.asOpened(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'def-phrase-own-'))));
+  const write = (file, text) => { const at = path.join(top, file); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(at, text); };
+  const needs = 'lib from example.test/lib\n    math   v0.1.0\n';
+  write('app/package.txt', `start app.def\npackages in .packages\n\n${needs}`);
+  write('beside/package.txt', `start app.def\npackages in ../.shared\n\n${needs}`);
+  for (const app of ['app', 'beside']) write(`${app}/app.def`, ''), write(`${app}/package.sum`, 'example.test/lib math/v0.1.0 abc\nexample.test/lib numbers/v0.1.0 abc\n');
+  const app = path.join(top, 'app'), beside = path.join(top, 'beside');
+  assert.deepEqual(lib.missingPackages(app), ['example.test/lib/math v0.1.0', 'example.test/lib/numbers v0.1.0']);
+  for (const folder of ['app/.packages', '.shared']) {
+    write(`${folder}/example.test/lib/math@v0.1.0/package.txt`, 'more from example.test/more\n    parts v0.2.0\n');
+    write(`${folder}/example.test/lib/math@v0.1.0/math/math.def`, '');
+    write(`${folder}/example.test/lib/numbers@v0.1.0/numbers/numbers.def`, '');
+    write(`${folder}/example.test/more/parts@v0.2.0/parts/parts.def`, '');
+  }
+  assert.deepEqual([lib.missingPackages(app), lib.missingPackages(beside)], [[], []]);
+  const names = (name, from) => lib.resolveImports(name, path.join(top, from)).map(f => path.relative(top, f).split(path.sep).join('/'));
+  assert.deepEqual(names('lib/math', 'app/app.def'), ['app/.packages/example.test/lib/math@v0.1.0/math/math.def']);
+  assert.deepEqual(names('lib/math', 'beside/app.def'), ['.shared/example.test/lib/math@v0.1.0/math/math.def']);
+  assert.deepEqual(names('more/parts', 'app/.packages/example.test/lib/math@v0.1.0/math/math.def'), ['app/.packages/example.test/more/parts@v0.2.0/parts/parts.def']);
+  assert.deepEqual(names('more/parts', '.shared/example.test/lib/math@v0.1.0/math/math.def'), ['.shared/example.test/more/parts@v0.2.0/parts/parts.def']);
+  assert.ok(!lib.worldOf(path.join(app, 'app.def')).files.some(file => file.includes('numbers@v0.1.0' + path.sep + 'package')), 'a package is no chapter of the app');
+  fs.rmSync(top, { recursive: true });
 });
 test('a statement is found by its words, in brackets or at any depth', () => {
   const libText = [

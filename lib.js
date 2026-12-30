@@ -1596,7 +1596,14 @@ function typedLine(shell, words) {
 // repositories, and the version of each chapter it takes of them; package.sum lists all it is built with. A chapter
 // is kept in ~/.def-phrase/pkg/BOOK/CHAPTER@VERSION, with its whole book as it was then, or its book is `replace`d
 // by a folder. A book without chapters is one package.
-const packageCache = () => asOpened(process.env.DEF_PHRASE_PKG || path.join(os.homedir(), '.def-phrase', 'pkg'));
+// An app that says `packages in FOLDER` keeps them there, and the packages in such a folder find each other in it: its name
+// starts with a dot, and a book's address, which starts with a host, follows it.
+const packageCache = app => once('packages in ' + app, () => {
+  const m = manifestOf(app);
+  if (m && m.packages) return asOpened(path.resolve(app, m.packages));
+  const own = /^(.*[\\/]\.[^\\/]+)[\\/][^\\/]+\.[^\\/]+[\\/].*@v\d+\.\d+\.\d+$/.exec(app);
+  return own ? own[1] : asOpened(process.env.DEF_PHRASE_PKG || path.join(os.homedir(), '.def-phrase', 'pkg'));
+});
 
 // One question asks for the same files many times. What is found on disk is kept while WORK runs, and no longer.
 let onDisk = null;
@@ -1659,12 +1666,12 @@ const isVersion = word => /^v\d+\.\d+\.\d+$/.test(word || '');
 const isHere = address => /^\.\.?\//.test(address); // a book that is another app of this repository
 const addressOf = (book, chapter) => chapter ? `${book}/${chapter}` : book;
 
-// What a package.txt says: { books: [{ name, address }], needs: [{ book, chapter, version, name }], replaces: [{ book, folder }] },
+// What a package.txt says: { books: [{ name, address }], needs: [{ book, chapter, version, name }], replaces: [{ book, folder }], packages: FOLDER },
 // or null when there is none.
 function manifestOf(folder) {
   let text;
   try { text = fs.readFileSync(path.join(folder, 'package.txt'), 'utf8'); } catch { return null; }
-  const m = { books: [], needs: [], replaces: [] };
+  const m = { books: [], needs: [], replaces: [], packages: null };
   let book = null;
   for (const line of text.split('\n')) {
     const words = packageWords(line).map(w => w.text);
@@ -1678,7 +1685,8 @@ function manifestOf(folder) {
       m.books.push({ name: words[0], address: words[2] });
       if (isVersion(words[3])) m.needs.push({ book: words[2], chapter: '', version: words[3], name: words[0] });
       else book = m.books[m.books.length - 1];
-    } else if (words[0] === 'replace' && words[2] === '=>' && words[3]) m.replaces.push({ book: words[1], folder: words[3] });
+    } else if (words[0] === 'packages' && words[1] === 'in' && words[2]) m.packages = words[2];
+    else if (words[0] === 'replace' && words[2] === '=>' && words[3]) m.replaces.push({ book: words[1], folder: words[3] });
   }
   return m;
 }
@@ -1689,7 +1697,7 @@ function sumOf(folder) {
     return { book, chapter: cut < 0 ? '' : tag.slice(0, cut), version: tag.slice(cut + 1) };
   });
 }
-const keptIn = need => path.join(packageCache(), `${addressOf(need.book, need.chapter)}@${need.version}`);
+const keptIn = (app, need) => path.join(packageCache(app), `${addressOf(need.book, need.chapter)}@${need.version}`);
 
 // What the app is built with: [{ address, book, chapter, version, folder, needs: [package], names }], the app's own
 // first. What a package may use goes by the names in `names`: a chapter knows those beside it by their own.
@@ -1718,10 +1726,10 @@ function packagesOf(file) {
     if (!m.needs.some(need => need.book === one.book && !need.chapter)) chaptersIn(one.book, folder);
   }
   for (const book of m.books) if (isHere(book.address)) chaptersIn(book.address, asOpened(path.resolve(app, book.address)));
-  for (const one of sumOf(app)) if (!replaced.has(one.book)) add(one.book, one.chapter, one.version, path.join(keptIn(one), one.chapter));
+  for (const one of sumOf(app)) if (!replaced.has(one.book)) add(one.book, one.chapter, one.version, path.join(keptIn(app, one), one.chapter));
   // a package's file has no app of its own to tell the versions: the newest one kept will do
   const kept = need => {
-    const at = path.dirname(keptIn(need)), start = path.basename(addressOf(need.book, need.chapter)) + '@v';
+    const at = path.dirname(keptIn(app, need)), start = path.basename(addressOf(need.book, need.chapter)) + '@v';
     let names = [];
     try { names = fs.readdirSync(at).filter(n => n.startsWith(start)); } catch { return null; }
     const number = n => n.slice(start.length).split('.').map(Number);
@@ -1729,7 +1737,7 @@ function packagesOf(file) {
     const last = names[names.length - 1];
     return last && add(need.book, need.chapter, last.slice(last.lastIndexOf('@') + 1), path.join(at, last, need.chapter));
   };
-  const inCache = !startOf(app) && !path.relative(packageCache(), app).startsWith('..');
+  const inCache = !startOf(app) && !path.relative(packageCache(app), app).startsWith('..');
   const mayUse = (pkg, name, used) => { if (used && used !== pkg) pkg.needs.push(used), pkg.names.push(name); };
   const uses = (pkg, listed) => {
     for (const need of (listed || m).needs) mayUse(pkg, need.name, all.find((o, i) => i && o.book === need.book && o.chapter === need.chapter) || (pkg === own && inCache ? kept(need) : null));
@@ -1751,7 +1759,7 @@ function missingPackages(app) {
   const replaced = new Set(m.replaces.map(one => one.book));
   const missing = new Set();
   for (const need of [...m.needs, ...sumOf(app)])
-    if (!replaced.has(need.book) && !fs.existsSync(keptIn(need))) missing.add(`${addressOf(need.book, need.chapter)} ${need.version}`);
+    if (!replaced.has(need.book) && !fs.existsSync(keptIn(app, need))) missing.add(`${addressOf(need.book, need.chapter)} ${need.version}`);
   return [...missing];
 }
 
@@ -1759,7 +1767,7 @@ function missingPackages(app) {
 function neededCompiler(app) {
   const m = manifestOf(app) || { needs: [] }, parts = version => version.slice(1).split('.').map(Number);
   let newest = null;
-  for (const folder of [app, ...[...m.needs, ...sumOf(app)].map(keptIn)])
+  for (const folder of [app, ...[...m.needs, ...sumOf(app)].map(need => keptIn(app, need))])
     for (const [word, what, version] of readLines(path.join(folder, 'package.txt')) || []) {
       if (word !== 'needs' || what !== 'def-phrase' || !isVersion(version)) continue;
       const a = parts(version), b = newest && parts(newest);
@@ -1769,13 +1777,14 @@ function neededCompiler(app) {
 }
 
 // ---- package.txt: its lines are `start FILE`, `NAME from ADDRESS` with a `CHAPTER VERSION` line for each chapter under
-// it, `NAME from ADDRESS VERSION` for a package without chapters, `NAME from ../FOLDER`, `replace ADDRESS => FOLDER`, and
-// `needs def-phrase VERSION`
+// it, `NAME from ADDRESS VERSION` for a package without chapters, `NAME from ../FOLDER`, `replace ADDRESS => FOLDER`,
+// `packages in FOLDER`, and `needs def-phrase VERSION`
 const PACKAGE_HELP = {
   start: '**start FILE**: the file the app begins in, its story. `def-phrase run` (with no program) runs it, and it can have any name. A package without a `start` line is a library: it has words but no program.',
   from: '**NAME from ADDRESS**: a book, a git repository of chapters, and what this app calls it. Each chapter it takes is a line under it with a version of its own: `lists v0.1.0` is the resource `NAME/lists`. A package without chapters has its version on this line, and `NAME from ../FOLDER` is another app of this repository. `def-phrase add` writes these lines.',
   replace: '**replace ADDRESS => FOLDER**: an app uses the folder instead of the fetched book, to work on it. It is ignored in a package that another one uses, and the folder is written from this one.',
   needs: '**needs def-phrase VERSION**: the oldest def-phrase this is for. An older one says that it is too old, and nothing else.',
+  packages: '**packages in FOLDER**: the app keeps its packages in this folder of its own, and not in the one all apps share. Its name starts with a dot: `.packages`, or `../.packages` for the apps beside each other. It is ignored in a package that another one uses.',
   '=>': '**=>**: the folder after it stands in for the book before it.',
 };
 
@@ -1811,8 +1820,9 @@ function packageWordAt(line, character, book) {
     if (i === 2) return isHere(w.text) ? at('folder') : at('address', { address: w.text });
     return i === 3 ? at('version') : null;
   }
-  if (i === 0) return ['start', 'replace', 'needs'].includes(w.text) ? at('keyword', { help: PACKAGE_HELP[w.text] }) : null;
+  if (i === 0) return ['start', 'replace', 'packages', 'needs'].includes(w.text) ? at('keyword', { help: PACKAGE_HELP[w.text] }) : null;
   if (first === 'start' && i === 1) return at('file');
+  if (first === 'packages') return i === 1 && w.text === 'in' ? at('keyword', { help: PACKAGE_HELP.packages }) : i === 2 ? at('folder') : null;
   if (first === 'needs' && i === 2) return at('version');
   if (first === 'replace') {
     if (i === 1) return at('address', { address: w.text });

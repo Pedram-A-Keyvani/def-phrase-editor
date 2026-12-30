@@ -1272,12 +1272,13 @@ function registerPackageFiles(context) {
     provideCompletionItems: logged('package completion', (document, position) => {
       const before = document.lineAt(position.line).text.slice(0, position.character);
       if (/^\s*\w*$/.test(before)) {
-        return ['start', 'needs', 'from', 'replace'].map(word => {
+        return ['start', 'needs', 'packages', 'from', 'replace'].map(word => {
           const item = new vscode.CompletionItem(word, vscode.CompletionItemKind.Keyword);
           item.documentation = new vscode.MarkdownString(lib.PACKAGE_HELP[word]);
           return item;
         });
       }
+      if (/^packages\s+\w*$/.test(before)) return [new vscode.CompletionItem('in', vscode.CompletionItemKind.Keyword)];
       if (/^[\w-]+\s+\w*$/.test(before) && !/^(start|replace|needs)\s/.test(before)) return [new vscode.CompletionItem('from', vscode.CompletionItemKind.Keyword)];
       return undefined;
     }),

@@ -28,6 +28,20 @@
           }
         },
         {
+          "match": "^(packages)\\s+(in)\\s+((?:\\.\\./)*\\.[^\\s/]+)\\s*$",
+          "captures": {
+            "1": {
+              "name": "keyword.control.def.package"
+            },
+            "2": {
+              "name": "keyword.control.def.package"
+            },
+            "3": {
+              "name": "string.quoted.double.def.package"
+            }
+          }
+        },
+        {
           "match": "^(needs)\\s+(def-phrase)\\s+(v\\d+\\.\\d+\\.\\d+)\\s*$",
           "captures": {
             "1": {
