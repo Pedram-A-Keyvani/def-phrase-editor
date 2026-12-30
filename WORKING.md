@@ -39,7 +39,7 @@ Python 3 builds the `.vsix`; Node.js runs the tests. The extension runs the comp
 
 | File | Is |
 |---|---|
-| `browser/` | the extension for Chrome, Edge and Firefox: the colors, on GitHub's pages. It is `lib.js`, `help.js` and the grammar as they are, with files in memory; `python3 build_browser.py` packs it. Without the compiler, a few words are colored another way, and C, HTML and CSS have only their texts, comments and numbers |
+| `browser/` | the extension for Chrome, Edge and Firefox: the colors, on GitHub's pages. It is `lib.js`, `help.js` and the grammar as they are, with files in memory; `python3 build_browser.py` packs it, and [its page](browser/README.md) says how to install it |
 | `extension.js` | connects everything to VS Code: commands, hover, Ctrl+click, Find All References, colors, IntelliSense, errors |
 | `lib.js` | reads `.def` files: definitions, phrases, variables, libraries, references (no VS Code in it) |
 | `help.js` | the hover help for library files: keys, facts and the names in C bodies |

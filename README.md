@@ -136,6 +136,13 @@ file's libraries.
 The colors work with light and dark themes. Your own
 `editor.tokenColorCustomizations` replace them.
 
+## On GitHub
+
+An extension for Chrome, Edge and Firefox gives the `.def` files on github.com these colors too:
+[how to install it](https://github.com/Pedram-A-Keyvani/def-phrase-editor/blob/main/browser/README.md).
+
+## Change it
+
 To build the extension, or change it, see [WORKING.md](https://github.com/Pedram-A-Keyvani/def-phrase-editor/blob/main/WORKING.md); an AI agent
 starts at [AGENTS.md](https://github.com/Pedram-A-Keyvani/def-phrase-editor/blob/main/AGENTS.md).
 
