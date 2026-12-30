@@ -2,7 +2,7 @@
   "name": "def-phrase",
   "displayName": "def-phrase",
   "description": "Code like a story: write programs in plain English with def-phrase. Colors, completion, hovers, problems, plans, and running them.",
-  "version": "0.99.77",
+  "version": "0.99.78",
   "publisher": "def-phrase",
   "license": "MIT",
   "icon": "icon.png",
