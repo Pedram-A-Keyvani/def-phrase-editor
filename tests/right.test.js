@@ -24,6 +24,7 @@ function told(file) {
   for (const row of said.split('\n').map(one => one.split('\t'))) {
     if (row.length < 4) continue;
     if (row[1] !== '=') { words.push(row); continue; }
+    if (!row[4]) { words = []; continue; } // a line that a statement made: it stands nowhere in the file
     const pieces = row[4].split(',').map(one => one.split(':').map(Number));
     pieces.forEach(([from, line, at], i) => {
       const text = row[2].slice(from, i + 1 < pieces.length ? pieces[i + 1][0] : undefined).trimEnd(), whole = lines[line - 1];
