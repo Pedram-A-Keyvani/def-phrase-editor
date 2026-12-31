@@ -200,7 +200,7 @@
     },
     "html-def": {
       "name": "meta.def.html.def",
-      "begin": "^()(html)\\s+(\\S.*)$",
+      "begin": "^()(html|Html(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -241,7 +241,7 @@
     },
     "css-def": {
       "name": "meta.def.css.def",
-      "begin": "^()(css)\\s+(\\S.*)$",
+      "begin": "^()(css|Css(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -282,7 +282,7 @@
     },
     "javascript-def": {
       "name": "meta.def.javascript.def",
-      "begin": "^()(javascript)\\s+(\\S.*)$",
+      "begin": "^()(javascript|Javascript(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -323,7 +323,7 @@
     },
     "rust-def": {
       "name": "meta.def.rust.def",
-      "begin": "^()(rust)\\s+(\\S.*)$",
+      "begin": "^()(rust|Rust(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -364,7 +364,7 @@
     },
     "js-def": {
       "name": "meta.def.js.def",
-      "begin": "^()(js)\\s+(\\S.*)$",
+      "begin": "^()(js|Js(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -405,7 +405,7 @@
     },
     "sql-def": {
       "name": "meta.def.sql.def",
-      "begin": "^()(sql)\\s+(\\S.*)$",
+      "begin": "^()(sql|Sql(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -446,7 +446,7 @@
     },
     "markdown-def": {
       "name": "meta.def.markdown.def",
-      "begin": "^()(markdown)\\s+(\\S.*)$",
+      "begin": "^()(markdown|Markdown(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -487,7 +487,7 @@
     },
     "json-def": {
       "name": "meta.def.json.def",
-      "begin": "^()(json)\\s+(\\S.*)$",
+      "begin": "^()(json|Json(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -528,7 +528,7 @@
     },
     "shell-def": {
       "name": "meta.def.shell.def",
-      "begin": "^()(shell)\\s+(\\S.*)$",
+      "begin": "^()(shell|Shell(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -569,7 +569,7 @@
     },
     "bash-def": {
       "name": "meta.def.bash.def",
-      "begin": "^()(bash)\\s+(\\S.*)$",
+      "begin": "^()(bash|Bash(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -610,7 +610,7 @@
     },
     "yaml-def": {
       "name": "meta.def.yaml.def",
-      "begin": "^()(yaml)\\s+(\\S.*)$",
+      "begin": "^()(yaml|Yaml(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -651,7 +651,7 @@
     },
     "toml-def": {
       "name": "meta.def.toml.def",
-      "begin": "^()(toml)\\s+(\\S.*)$",
+      "begin": "^()(toml|Toml(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -692,7 +692,7 @@
     },
     "machine-def": {
       "name": "meta.machine.def",
-      "begin": "^((?:(?:[a-z]\\w*)\\s+)*)(machine)\\s+(.*)$",
+      "begin": "^((?:(?:[a-z]\\w*)\\s+)*)(machine|Machine(?=\\s.*[^\\s.?:;]\\s*$))\\s+(.*)$",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.def"
@@ -759,7 +759,7 @@
     },
     "html-inside": {
       "name": "meta.def.html.inside.def",
-      "begin": "^([ \\t]+)(html)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "begin": "^([ \\t]+)(html|Html(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*[^\\s.?:;])\\s*$",
       "beginCaptures": {
         "2": {
           "name": "storage.type.def.def"
@@ -782,7 +782,7 @@
     },
     "css-inside": {
       "name": "meta.def.css.inside.def",
-      "begin": "^([ \\t]+)(css)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "begin": "^([ \\t]+)(css|Css(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*[^\\s.?:;])\\s*$",
       "beginCaptures": {
         "2": {
           "name": "storage.type.def.def"
@@ -805,7 +805,7 @@
     },
     "javascript-inside": {
       "name": "meta.def.javascript.inside.def",
-      "begin": "^([ \\t]+)(javascript)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "begin": "^([ \\t]+)(javascript|Javascript(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*[^\\s.?:;])\\s*$",
       "beginCaptures": {
         "2": {
           "name": "storage.type.def.def"
@@ -828,7 +828,7 @@
     },
     "rust-inside": {
       "name": "meta.def.rust.inside.def",
-      "begin": "^([ \\t]+)(rust)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "begin": "^([ \\t]+)(rust|Rust(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*[^\\s.?:;])\\s*$",
       "beginCaptures": {
         "2": {
           "name": "storage.type.def.def"
@@ -851,7 +851,7 @@
     },
     "js-inside": {
       "name": "meta.def.js.inside.def",
-      "begin": "^([ \\t]+)(js)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "begin": "^([ \\t]+)(js|Js(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*[^\\s.?:;])\\s*$",
       "beginCaptures": {
         "2": {
           "name": "storage.type.def.def"
@@ -874,7 +874,7 @@
     },
     "sql-inside": {
       "name": "meta.def.sql.inside.def",
-      "begin": "^([ \\t]+)(sql)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "begin": "^([ \\t]+)(sql|Sql(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*[^\\s.?:;])\\s*$",
       "beginCaptures": {
         "2": {
           "name": "storage.type.def.def"
@@ -897,7 +897,7 @@
     },
     "markdown-inside": {
       "name": "meta.def.markdown.inside.def",
-      "begin": "^([ \\t]+)(markdown)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "begin": "^([ \\t]+)(markdown|Markdown(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*[^\\s.?:;])\\s*$",
       "beginCaptures": {
         "2": {
           "name": "storage.type.def.def"
@@ -920,7 +920,7 @@
     },
     "json-inside": {
       "name": "meta.def.json.inside.def",
-      "begin": "^([ \\t]+)(json)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "begin": "^([ \\t]+)(json|Json(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*[^\\s.?:;])\\s*$",
       "beginCaptures": {
         "2": {
           "name": "storage.type.def.def"
@@ -943,7 +943,7 @@
     },
     "shell-inside": {
       "name": "meta.def.shell.inside.def",
-      "begin": "^([ \\t]+)(shell)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "begin": "^([ \\t]+)(shell|Shell(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*[^\\s.?:;])\\s*$",
       "beginCaptures": {
         "2": {
           "name": "storage.type.def.def"
@@ -966,7 +966,7 @@
     },
     "bash-inside": {
       "name": "meta.def.bash.inside.def",
-      "begin": "^([ \\t]+)(bash)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "begin": "^([ \\t]+)(bash|Bash(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*[^\\s.?:;])\\s*$",
       "beginCaptures": {
         "2": {
           "name": "storage.type.def.def"
@@ -989,7 +989,7 @@
     },
     "yaml-inside": {
       "name": "meta.def.yaml.inside.def",
-      "begin": "^([ \\t]+)(yaml)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "begin": "^([ \\t]+)(yaml|Yaml(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*[^\\s.?:;])\\s*$",
       "beginCaptures": {
         "2": {
           "name": "storage.type.def.def"
@@ -1012,7 +1012,7 @@
     },
     "toml-inside": {
       "name": "meta.def.toml.inside.def",
-      "begin": "^([ \\t]+)(toml)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "begin": "^([ \\t]+)(toml|Toml(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*[^\\s.?:;])\\s*$",
       "beginCaptures": {
         "2": {
           "name": "storage.type.def.def"
@@ -1035,7 +1035,7 @@
     },
     "machine-inside": {
       "name": "meta.machine.inside.def",
-      "begin": "^([ \\t]+)(machine)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "begin": "^([ \\t]+)(machine|Machine(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*[^\\s.?:;])\\s*$",
       "beginCaptures": {
         "2": {
           "name": "storage.type.def.def"
@@ -1092,7 +1092,7 @@
       ]
     },
     "def-inside": {
-      "match": "^([ \\t]+)(def)\\s+(\\S.*[^\\s.?:;])\\s*$",
+      "match": "^([ \\t]+)(def|Def(?=\\s.*[^\\s.?:;]\\s*$))\\s+(\\S.*[^\\s.?:;])\\s*$",
       "captures": {
         "2": {
           "name": "storage.type.def.def"
@@ -1129,7 +1129,7 @@
       ]
     },
     "def": {
-      "match": "^((?:(?:[a-z]\\w*)\\s+)*)(def)\\s+(.*)$",
+      "match": "^((?:(?:[a-z]\\w*)\\s+)*)(def|Def(?=\\s.*[^\\s.?:;]\\s*$))\\s+(.*)$",
       "captures": {
         "1": {
           "name": "storage.modifier.def"
@@ -1188,7 +1188,7 @@
     "statement": {
       "patterns": [
         {
-          "begin": "^(resources)\\s*$",
+          "begin": "^([Rr]esources)\\s*$",
           "beginCaptures": {
             "1": {
               "name": "keyword.control.import.def"

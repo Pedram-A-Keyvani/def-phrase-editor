@@ -36,3 +36,14 @@ test('a sentence that the compiler read another way is found by its pieces', () 
   assert.deepEqual(parts(moved, found.solid), ['the', 'size', 'of']);
   assert.equal(lib.readingAt(reading, 0, moved.replace('box', 'bag'), moved.indexOf('size')), null);
 });
+
+test('the start of a word may have a capital, and a sentence that begins as one stays a sentence', () => {
+  const lines = 'Def the size of THING\nDef THING in all\n    Def half\n        THING.\n    Half.\n\nDef is 3.\n\nResources\n    lib/lists\n'.split('\n');
+  const index = lib.indexText('/app/capital.def', lines.join('\n'));
+  assert.deepEqual(index.defs.map(def => def.readable).sort(), ['THING in all', 'half', 'the size of THING']);
+  assert.deepEqual([...index.definitionLines].sort(), [0, 1, 2]);
+  assert.deepEqual(index.resources.names.map(one => one.name), ['lib/lists']);
+  const { repository } = require('../syntaxes/def.tmLanguage.json');
+  const def = new RegExp(repository.def.match), inside = new RegExp(repository['def-inside'].match);
+  assert.ok(def.test(lines[0]) && inside.test(lines[2]) && !def.test('Def is 3.') && def.test('def twice N'));
+});

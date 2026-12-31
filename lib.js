@@ -374,7 +374,7 @@ function resourcesIn(lines, comments = commentsOf(lines)) {
   let open = false;
   lines.forEach((line, n) => {
     if (!line.trim() || comments.has(n)) return;
-    if (!/^\s/.test(line)) open = line.trim() === 'resources';
+    if (!/^\s/.test(line)) open = /^resources$/i.test(line.trim());
     else if (open) names.push({ name: line.trim(), line: n, indent: /^\s*/.exec(line)[0] });
     if (open) own.add(n);
   });
@@ -390,7 +390,7 @@ function headerOver(lines, n) {
 function underResources(lines, n) {
   if (!/^\s/.test(lines[n] || '') || commentsOf(lines).has(n)) return false;
   while (n > 0 && (/^\s/.test(lines[n]) || !lines[n].trim())) n--;
-  return lines[n].trim() === 'resources' && !/^\s/.test(lines[n]);
+  return /^resources$/i.test(lines[n].trim()) && !/^\s/.test(lines[n]);
 }
 // LINES without their section `resources`: { uses: its names, rest }
 function apartFromResources(lines) {
@@ -503,9 +503,21 @@ function insideOf(index, n) {
   return known.get(key);
 }
 
+// LINES with the start of each word in small letters, `Def area of SIZE` as `def area of SIZE`: the same columns, as the compiler reads them.
+// It is one when no sign ends it and lines are under it, or under the next one, that shares them.
+function startsSmall(lines) {
+  const out = [...lines];
+  for (let n = lines.length - 1; n >= 0; n--) {
+    const at = lines[n].length - lines[n].trimStart().length, small = lines[n].slice(0, at) + lines[n].charAt(at).toLowerCase() + lines[n].slice(at + 1);
+    if (small === lines[n] || /[.?:;]\s*$/.test(small) || !started.typed.test(small)) continue;
+    const next = lines[n + 1] || '', deeper = next.length - next.trimStart().length;
+    if (next.trim() && (deeper > at || deeper === at && started.typed.test(out[n + 1]))) out[n] = small;
+  }
+  return out;
+}
 function indexText(file, text, languages = languageNames([text])) {
-  const lines = text.split(/\r?\n/), inside = wordsInside(lines, commentsOf(lines), languages);
-  if (!inside.length) return indexLines(file, text, languages);
+  const lines = startsSmall(text.split(/\r?\n/)), inside = wordsInside(lines, commentsOf(lines), languages);
+  if (!inside.length) return indexLines(file, lines.join('\n'), languages);
   // each word inside another is read as one at the margin is, and the word around it without them
   const rest = [...lines];
   for (const { from, end } of inside) rest.fill('', from, end);
@@ -2437,7 +2449,7 @@ const wordsOwn = (line, own) => [...line.matchAll(/[A-Za-z_][A-Za-z_0-9]*/g)].ma
 // The word of the compiler or of a language's own line under the cursor, or null: { word, start, end, help }
 function compilerWordAt(index, n, character) {
   const text = index.lines[n] || '';
-  if (/^resources\s*$/.test(text)) return character <= 9 ? { word: 'resources', start: 0, end: 9, help: COMPILER_HELP.resources } : null;
+  if (/^resources\s*$/i.test(text)) return character <= 9 ? { word: 'resources', start: 0, end: 9, help: COMPILER_HELP.resources } : null;
   const at = ownLineAt(index, n), hit = at && wordsOwn(text, at.own).find(one => one.start <= character && character <= one.end);
   if (!hit) return null;
   const help = hit.kind ? COMPILER_HELP[hit.word] : at.own.help.get(hit.word);

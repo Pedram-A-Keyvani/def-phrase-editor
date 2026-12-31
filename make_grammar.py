@@ -49,11 +49,16 @@ RAISED = r"[\p{No}\p{Lm}]"  # small, above the line: `x²`, `xⁿ`
 # library itself says (semantic colors), so none is listed here.
 
 
+def either(name):
+    """NAME as the start of a word, with a capital too when no sign ends the line: `Html is "a".` is a sentence"""
+    return rf"{name}|{name.capitalize()}(?=\s.*[^\s.?:;]\s*$)"
+
+
 def body_rule(name, scope):
     """NAME PATTERN: the indented body below is written in that language, under what is said of the word, further in."""
     return {
         "name": f"meta.def.{name}.def",
-        "begin": rf"^()({name})\s+(\S.*)$",  # nothing in front: `render html page` is a call
+        "begin": rf"^()({either(name)})\s+(\S.*)$",  # nothing in front: `render html page` is a call
         "beginCaptures": {
             "1": {"name": "storage.modifier.def"},
             "2": {"name": "storage.type.def.def"},
@@ -73,7 +78,7 @@ INSIDE = r"^(?=\1[ \t]|\s*$)"
 def inside_rule(name, scope):
     return {
         "name": f"meta.def.{name}.inside.def",
-        "begin": rf"^([ \t]+)({name})\s+(\S.*[^\s.?:;])\s*$",
+        "begin": rf"^([ \t]+)({either(name)})\s+(\S.*[^\s.?:;])\s*$",
         "beginCaptures": {"2": {"name": "storage.type.def.def"}, "3": {"patterns": [{"include": "#pattern"}]}},
         "while": INSIDE,
         "contentName": f"meta.embedded.block.{name}",
@@ -102,7 +107,7 @@ def c_rule(name, words):
     any_word = capital_too(words)
     return {
         "name": f"meta.{name}.def",
-        "begin": rf"^((?:{MODIFIER}\s+)*)({name})\s+(.*)$",
+        "begin": rf"^((?:{MODIFIER}\s+)*)({either(name)})\s+(.*)$",
         "beginCaptures": {
             "1": {"name": "storage.modifier.def"},
             "2": {"name": "storage.type.def.def"},
@@ -126,7 +131,7 @@ def c_inside_rule(name, words):
     any_word = capital_too(words)
     return {
         "name": f"meta.{name}.inside.def",
-        "begin": rf"^([ \t]+)({name})\s+(\S.*[^\s.?:;])\s*$",
+        "begin": rf"^([ \t]+)({either(name)})\s+(\S.*[^\s.?:;])\s*$",
         "beginCaptures": {"2": {"name": "storage.type.def.def"}, "3": {"patterns": [{"include": "#pattern"}]}},
         "while": INSIDE,
         "patterns": [
@@ -221,7 +226,7 @@ grammar = {
         **{f"{name}-inside": inside_rule(name, scope) for name, (scope, _) in LANGUAGES.items()},
         **{f"{name}-inside": c_inside_rule(name, words) for name, words in IN_C.items()},
         "def-inside": {
-            "match": r"^([ \t]+)(def)\s+(\S.*[^\s.?:;])\s*$",
+            "match": rf"^([ \t]+)({either('def')})\s+(\S.*[^\s.?:;])\s*$",
             "captures": {"2": {"name": "storage.type.def.def"}, "3": {"patterns": [{"include": "#pattern"}]}},
         },
         # C that the words of a library share
@@ -235,7 +240,7 @@ grammar = {
         },
         # def ... : the indented body below is def-phrase (handled by the top-level patterns)
         "def": {
-            "match": rf"^((?:{MODIFIER}\s+)*)(def)\s+(.*)$",
+            "match": rf"^((?:{MODIFIER}\s+)*)({either('def')})\s+(.*)$",
             "captures": {
                 "1": {"name": "storage.modifier.def"},
                 "2": {"name": "storage.type.def.def"},
@@ -265,7 +270,7 @@ grammar = {
         "statement": {
             "patterns": [
                 {
-                    "begin": r"^(resources)\s*$",
+                    "begin": r"^([Rr]esources)\s*$",
                     "beginCaptures": {"1": {"name": "keyword.control.import.def"}},
                     "end": r"^(?=\S)",
                     "patterns": [
