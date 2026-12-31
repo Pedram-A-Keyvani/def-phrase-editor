@@ -663,7 +663,16 @@ function sentencesIn(line) {
   cut(line.length, 0);
   return found;
 }
-const sentenceAt = (line, column) => sentencesIn(line).find(s => s.from <= column && column < s.from + s.text.length) || null;
+// The values that the texts of LINE hold, `chips` in `"You have {chips} chips."`: [{ from, text, end }], as sentences are; `{{` is a sign
+function valuesIn(line) {
+  const found = [];
+  for (const m of line.includes('{') ? line.matchAll(/"[^"]*"/g) : []) for (const one of m[0].matchAll(/\{\{|\{([^{}]+)\}/g))
+    if (one[1]) found.push({ from: m.index + one.index + 1, text: one[1], end: one[1].length });
+  return found;
+}
+const heldIn = line => [...sentencesIn(line), ...valuesIn(line)];
+const holds = column => said => said.from <= column && column < said.from + said.text.length;
+const sentenceAt = (line, column) => valuesIn(line).find(holds(column)) || sentencesIn(line).find(holds(column)) || null;
 // The words of a sentence, without the sign that ends it: `total is 1`
 const wordsOf = sentence => sentence.text.slice(0, sentence.end).trim();
 // LINE with its words alone, each at its column: no sign that ends a sentence, and no capital that starts one
@@ -788,7 +797,7 @@ function syntaxOn(line, indexes) {
 
 // Like phrasesIn, with syntax words too, and the def of each phrase: { start, end, def }.
 function allPhrases(line, indexes) {
-  return sentencesIn(line).flatMap(({ from, text, end }) => phrasesOf(text, indexes)
+  return heldIn(line).flatMap(({ from, text, end }) => phrasesOf(text, indexes)
     .map(p => ({ ...p, start: p.start + from, end: Math.min(p.end, Math.max(end, p.start + 1)) + from }))); // the sign that ends it is no word of it
 }
 function phrasesOf(line, indexes) {
@@ -1008,9 +1017,25 @@ function statementOn(line, entries) {
   }
   return null;
 }
+// The names said after a sentence, by a statement such as `SENTENCE, where NAME is VALUE`: [{ entry, name, spans }], SPANS its words there. More
+// of them come after a comma and one word, `, and NAME is VALUE`.
+function namedAfter(said, entries) {
+  for (const entry of said.includes(',') ? entries : []) {
+    const [, lead, after] = entry.kind === 'statement' && /^[A-Z]+,\s+(.+)\s+NAME\s+(.+)\s+[A-Z]+$/.exec(entry.words || entry.name) || [];
+    if (!lead) continue;
+    const words = text => text.split(/\s+/).map(escapeRegex).join('\\s+'), masked = maskStrings(said), found = [];
+    const first = new RegExp(`,\\s+(${words(lead)})\\s+([^\\s",]+)\\s+(${words(after)})(?=\\s)`, 'dg'), more = new RegExp(`,\\s+(\\p{L}+)\\s+([^\\s",]+)\\s+(${words(after)})(?=\\s)`, 'dgu');
+    for (let m = first.exec(masked); m; m = more.exec(masked)) {
+      found.push({ entry, name: m[2], spans: [m.indices[1], m.indices[3]] });
+      more.lastIndex = m.index + m[0].length;
+    }
+    if (found.length) return found;
+  }
+  return [];
+}
 // The names a line of a program sets, by the phrases PATTERNS (namingLines) and the statements ENTRIES
 function namesSetOn(line, patterns, entries) {
-  const names = sentencesIn(line).flatMap(sentence => patterns.map(pattern => pattern.exec(wordsOf(sentence))?.[1]));
+  const names = sentencesIn(line).flatMap(sentence => [...patterns.map(pattern => pattern.exec(wordsOf(sentence))?.[1]), ...namedAfter(wordsOf(sentence), entries).map(one => one.name)]);
   return [...statementsOn(line, entries).map(said => said.name), ...names].filter(Boolean);
 }
 const entriesIn = indexes => indexes.flatMap(index => index.entries || []);
@@ -1115,7 +1140,8 @@ function saidOnce(line, name, indexes) {
 }
 // The words of a line, each with its column, as names are written: `player` in `(the hand of player).`
 function* namesWritten(line) {
-  for (const m of withoutRaised(maskStrings(plainLine(line))).matchAll(/[^\s"()[\]{},|√\u0001]+/gu)) yield { text: m[0], start: m.index, end: m.index + m[0].length };
+  for (const { from, text } of [{ from: 0, text: plainLine(line) }, ...valuesIn(line)])
+    for (const m of withoutRaised(maskStrings(text)).matchAll(/[^\s"()[\]{},|√\u0001]+/gu)) yield { text: m[0], start: from + m.index, end: from + m.index + m[0].length };
 }
 // Where the names NAMES are used on a line, as [start, end]: outside text and outside phrases.
 function variablesIn(line, names, phrases) {
@@ -1222,7 +1248,7 @@ function referencesForPhrase(def, indexes) {
       if (def.within && (index.file !== def.file || n < def.within.around || n >= def.within.last)) return;
       if (!phraseCache.has(key)) phraseCache.set(key, allPhrases(line, seenAt(index.file, n, indexes)));
       const phrases = phraseCache.get(key);
-      for (const { from, text, end: last } of sentencesIn(line)) for (const m of matches(maskStrings(text), def)) {
+      for (const { from, text, end: last } of heldIn(line)) for (const m of matches(maskStrings(text), def)) {
         if (!m[0]) break;
         let start = m.index;
         let end = start + m[0].length;
@@ -1462,12 +1488,19 @@ function withUses(text, uses) {
 // The sentences of a line as the compiler reads them: [{ from, to, grouped, words: [{ phrase, solid, dotted }] }], the
 // spans as columns of the line. A sentence is found by its words, so what is known of it holds while the file is
 // changed around it; one that is new, or changed, is not there. Of two that say the same, the nearest to line N.
+// One that the compiler read written another way (`"{a} b"`, `..., where a is 1`) is found by the pieces of it that stand on the line.
 const partsOf = new WeakMap(); // a reading -> the text of each part of a sentence on a line -> where it is
 const askedAs = text => text.replace(/\s*[?.]?\s*$/, '').trim().toLowerCase(); // a sentence without its sign
 function readingOn(reading, n, line) {
   if (!reading) return [];
   if (!partsOf.has(reading)) {
-    const parts = new Map();
+    const parts = new Map(), apart = new Map();
+    for (const sentence of reading) if (sentence.words.length) for (const group of piecesApart(sentence)) {
+      const first = /[^\s"()[\],]+/.exec(group.pieces.find(piece => WORDLY.test(piece.text)).text)[0].toLowerCase();
+      if (!apart.has(first)) apart.set(first, []);
+      apart.get(first).push(group);
+    }
+    parts.apart = apart;
     for (const sentence of reading) for (const [i, piece] of sentence.pieces.entries()) {
       const to = i + 1 < sentence.pieces.length ? sentence.pieces[i + 1].from : sentence.text.length;
       const text = askedAs(sentence.text.slice(piece.from, to));
@@ -1481,12 +1514,48 @@ function readingOn(reading, n, line) {
   for (const { from, text, end } of sentencesIn(line)) {
     const said = text.slice(0, end).trim(), at = from + text.length - text.trimStart().length;
     const known = partsOf.get(reading).get(askedAs(said));
-    if (!known) continue;
+    if (!known) {
+      const one = readApart(partsOf.get(reading).apart, n, line, at, at + said.length);
+      if (one) out.push(one);
+      continue;
+    }
     const { sentence, from: start, to } = known.reduce((best, one) => (Math.abs(one.line - n) < Math.abs(best.line - n) ? one : best));
     const here = spans => spans.filter(([a, b]) => a < to && b > start).map(([a, b]) => [Math.max(a, start) - start + at, Math.min(b, to) - start + at]);
     out.push({ from: at, to: at + said.length, grouped: sentence.grouped, words: sentence.words.map(word => ({ phrase: word.phrase, solid: here(word.own), dotted: here(word.parts) })) });
   }
   return out;
+}
+const WORDLY = /[\p{L}\p{Nd}]/u;
+// The pieces of SENTENCE with others on the same line, a group for each line: [{ sentence, line, pieces: [{ from, at, text }] }]
+function piecesApart(sentence) {
+  const groups = new Map();
+  sentence.pieces.forEach(({ from, line, at }, i) => {
+    const text = sentence.text.slice(from, sentence.pieces[i + 1]?.from).trimEnd();
+    if (!groups.has(line)) groups.set(line, { sentence, line, pieces: [] });
+    groups.get(line).pieces.push({ from, at, text });
+  });
+  return [...groups.values()].filter(({ pieces }) => pieces.length > 1 && pieces.some(piece => WORDLY.test(piece.text)));
+}
+// What is known of the sentence from START to END of LINE by its pieces, as readingOn says it, or null
+function readApart(apart, n, line, start, end) {
+  if (!apart.size) return null;
+  const small = line.toLowerCase();
+  let best = null;
+  for (const m of small.slice(start, end).matchAll(/[^\s"()[\],{}]+/g)) for (const { sentence, line: read, pieces } of apart.get(m[0]) || []) {
+    const lead = pieces.find(piece => WORDLY.test(piece.text)), by = start + m.index - lead.at - lead.text.toLowerCase().indexOf(m[0]);
+    const here = ({ at, text }) => at + by >= start && at + by + text.length <= end && small.startsWith(text.toLowerCase(), at + by);
+    if (!pieces.every(piece => !WORDLY.test(piece.text) || here(piece))) continue;
+    if (!best || Math.abs(read - n) < Math.abs(best.read - n)) best = { sentence, read, by, pieces: pieces.filter(here) };
+  }
+  if (!best) return null;
+  const { sentence, by, pieces } = best;
+  const moves = spans => spans.flatMap(([a, b]) => pieces.map(({ from, at, text }) => [Math.max(a, from) - from + at + by, Math.min(b, from + text.length) - from + at + by]).filter(([from, to]) => from < to));
+  const leaf = column => { // whether it is one word there, in the sentence as it was read
+    const piece = pieces.find(({ at, text }) => at + by <= column && column < at + by + text.length);
+    if (!piece) return false;
+    return leafAt({ from: 0, to: sentence.text.length, words: sentence.words.map(word => ({ dotted: word.parts })) }, sentence.text, column - by - piece.at + piece.from);
+  };
+  return { from: start, to: end, grouped: sentence.grouped, leaf, words: sentence.words.map(word => ({ phrase: word.phrase, solid: moves(word.own), dotted: moves(word.parts) })) };
 }
 // What is at COLUMN of a line, as the compiler reads it: { grouped, phrase, solid, dotted }, with no phrase where a value is;
 // or null when it does not say: a part of several words that it reads later is only a part to it.
@@ -1499,6 +1568,7 @@ function readingAt(reading, n, line, column) {
 }
 // Whether the smallest part of the sentence SAID at COLUMN is one word, a name or a value; `a, b, c` of a list too
 function leafAt(said, line, column) {
+  if (said.leaf) return said.leaf(column);
   const parts = said.words.flatMap(one => one.dotted).filter(([a, b]) => a <= column && column < b).sort(([a, b], [c, d]) => b - a - (d - c));
   const [start, end] = parts[0] || [said.from, said.to];
   return !/[^\s,]\s+[^\s,]/.test(line.slice(start, end).replace(/"[^"]*"/g, '""').replace(/,\s+/g, ','));
@@ -2428,7 +2498,7 @@ function statementWordsOf(text, entries, files) {
   const file = '[\\p{L}\\p{Nd}\\p{Nl}\\u2080-\\u2089_.-]+(?:/[\\p{L}\\p{Nd}\\p{Nl}\\u2080-\\u2089_.-]+)*';
   const fileList = `(${file}(?:\\s*(?:,|\\band\\b)\\s*${file})*)`;
   const plain = text.replace(/"[^"]*"/g, quoted => '"' + ' '.repeat(quoted.length - 2) + '"');
-  const found = [];
+  const found = namedAfter(text, entries).flatMap(({ entry, spans }) => spans.map(([start, end]) => ({ entry, start, end })));
   for (const entry of entries) {
     if (entry.kind !== 'statement') continue;
     const parts = (entry.words || entry.name).split(/\s+/); // its name is how it is written, unless `words` says
@@ -3308,7 +3378,7 @@ function lineCompletions(found, typed) {
 function writePrompt({ request, file, text, line, index, found, tried = [], before = null, answer = '' }) {
   const out = [
     'You write def-phrase, a language whose words are phrases of plain English. It is not in your training data: use only the phrases listed below, written exactly as listed (a place in CAPITALS takes a value), and nothing from other languages.',
-    'Rules: a file ends with a line `resources` and under it, indented four spaces, the name of each library it uses, and a phrase needs the resource it is listed under. Text is in double quotes. A program is told in sentences, which may start with a capital: a sentence ends with a `.`, and several may share a line. What belongs to a sentence comes after its `:`, or after the `?` of a question: one sentence beside it, or several indented four spaces under it. Between rules `;` means `or else`, and the last is `otherwise`. Parenthesize a phrase inside another when unsure how it groups: a phrase that starts with a word takes all that follows. A comment is plain lines with a line of --- marks under them (=== under what the file is), never at the end of a line; there is no //.',
+    'Rules: a file ends with a line `resources` and under it, indented four spaces, the name of each library it uses, and a phrase needs the resource it is listed under. Text is in double quotes. A program is told in sentences, which may start with a capital: a sentence ends with a `.`, and several may share a line. What belongs to a sentence comes after its `:`, or after the `?` of a question: one sentence beside it, or several indented four spaces under it. Between rules `;` means `or else`, and the last is `otherwise`. Brackets are for formulas only: elsewhere a part of a sentence is closed with a comma or said after it by a name, `..., where part is ...`, as a phrase that starts with a word takes all that follows. A text holds values: `"You have {chips} chips."`. A comment is plain lines with a line of --- marks under them (=== under what the file is), never at the end of a line; there is no //.',
     answer || 'Answer with only the lines to write at the place marked in the file, in one ```def block, and after them, when they need any, a line `resources` with the names they need under it. No explanation.',
     ...(index.trim() ? ['', '# Phrases', index.trim()] : [' The language and its phrases are on the page before this one.']), '',
     `# The file (${file}); the lines go where it says <<< HERE >>>`,
@@ -3711,7 +3781,7 @@ module.exports = {
   missingPackages, neededCompiler, parseFind, parseFindJson, phraseDefinition, findSnippet, findCandidates, useNameFor, phrasePickPrompt, phrasesFromReply, usableFindLines, phrasePlacement, lineWithPhrase, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, phraseOfCall, partBodyPrompt, wordLineProblem, withPart, wordFromReply, withWord, defPlace,
   parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription, headerFlags,
-  asOpened, typedLine, COMPILER, INSTALL, installedCompiler, compilerLibraryFolders, parseWords, keepSeen, rememberMade, withMade, statementsOn, sentencesIn, plainLine, writtenAt, inLine, entriesIn, syntaxOn, factsOf, familyOf, namesIn, sayingFor, compilerFor, parseReading, parseProofs, readingAt, parseProblems, withRewrites, useInsertion, withUses, withResources, resourcesIn, resourceNames, underResources, apartFromResources,
+  asOpened, typedLine, COMPILER, INSTALL, installedCompiler, compilerLibraryFolders, parseWords, keepSeen, rememberMade, withMade, statementsOn, sentencesIn, valuesIn, plainLine, writtenAt, inLine, entriesIn, syntaxOn, factsOf, familyOf, namesIn, sayingFor, compilerFor, parseReading, parseProofs, readingAt, parseProblems, withRewrites, useInsertion, withUses, withResources, resourcesIn, resourceNames, underResources, apartFromResources,
   COMPILER_HELP, compilerWordAt, ownLineAt, wordsOwn, inC, started, KIND_WORDS,
   KEY_HELP, keyAt, wrapsOnLine,
   indexText, findDefinitions, findEntry, findVariable, findLinks, sourceOf, headerOf, descriptionOf, splitDescription, readableToRegex,

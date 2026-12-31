@@ -72,6 +72,8 @@ the new-word skill rather than inventing a phrase or a word.
   it is given and gives: take the phrase whose kinds fit. A thing of several parts is one table.
 - Tell it as a story: a sentence that is done again has `until it ...` after it, never the same one written
   twice; no counter, flag or empty list to fill where a phrase says it (`count goes up by 1`, `each ... in`).
+- Brackets are for formulas only, `2 * (a + b)`. Elsewhere name a part, `..., where part is ...`, or close it with a comma. A text
+  holds values: `"You have {chips} chips."`.
 - A step no phrase says is a new word: use the new-word skill. One meaning has one phrase:
   a word is not said a second way beside the first.
 - A comment is plain lines with a line of `---` under them, and an empty line over it; there is no

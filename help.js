@@ -437,7 +437,7 @@ function wordsAt(index, n, column, all, headers) {
   const c = cAt(index, n);
   const comment = line.search(/\/\/|\/\*/);
   // (a quote in a C character, '"', opens nothing)
-  const quoted = (line.slice(0, column).replace(/'(\\.|[^'\\])'/g, '').match(/(?<!\\)"/g) || []).length % 2 === 1;
+  const quoted = (line.slice(0, column).replace(/'(\\.|[^'\\])'/g, '').match(/(?<!\\)"/g) || []).length % 2 === 1 && !lib.valuesIn(line).some(({ from, end }) => from <= column && column < from + end); // `{chips}` in a text is a value
   const answer = (found, from = hit, dotted = false) => {
     if (!found) return null;
     const start = found.start !== undefined ? found.start : from.start;

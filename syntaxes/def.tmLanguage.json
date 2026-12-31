@@ -1235,7 +1235,33 @@
             "0": {
               "name": "punctuation.definition.string.end.def"
             }
-          }
+          },
+          "patterns": [
+            {
+              "name": "constant.character.escape.def",
+              "match": "\\{\\{|\\}\\}"
+            },
+            {
+              "name": "meta.embedded.def",
+              "begin": "\\{(?=[^{}\"]+\\})",
+              "end": "\\}",
+              "beginCaptures": {
+                "0": {
+                  "name": "punctuation.section.embedded.begin.def"
+                }
+              },
+              "endCaptures": {
+                "0": {
+                  "name": "punctuation.section.embedded.end.def"
+                }
+              },
+              "patterns": [
+                {
+                  "include": "#expression"
+                }
+              ]
+            }
+          ]
         },
         {
           "name": "variable.parameter.def",

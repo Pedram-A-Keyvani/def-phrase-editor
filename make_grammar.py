@@ -289,6 +289,17 @@ grammar = {
                     "end": '"',
                     "beginCaptures": {"0": {"name": "punctuation.definition.string.begin.def"}},
                     "endCaptures": {"0": {"name": "punctuation.definition.string.end.def"}},
+                    "patterns": [  # `"You have {chips} chips."`; `{{` is the sign itself
+                        {"name": "constant.character.escape.def", "match": r"\{\{|\}\}"},
+                        {
+                            "name": "meta.embedded.def",
+                            "begin": r'\{(?=[^{}"]+\})',
+                            "end": r"\}",
+                            "beginCaptures": {"0": {"name": "punctuation.section.embedded.begin.def"}},
+                            "endCaptures": {"0": {"name": "punctuation.section.embedded.end.def"}},
+                            "patterns": [{"include": "#expression"}],
+                        },
+                    ],
                 },
                 {"name": "variable.parameter.def", "match": r"\b[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])"},
                 {"name": "keyword.control.question.def", "match": r"\?"},
