@@ -124,7 +124,7 @@ function headerOf(line, flags) {
   return { phrase, names, items, literal: fixed, stableCName, from: line.lastIndexOf(phrase),
     arguments: (phrase.match(NAME) || []).filter(w => ARGUMENT.test(w) && !fixed.has(w) && !names.includes(w)) };
 }
-const valuesOf = (header, name) => header.items.map(item => item[header.names.indexOf(name)]).filter(Boolean);
+const valuesOf = (header, name) => [...new Set(header.items.map(item => item[header.names.indexOf(name)]).filter(Boolean))];
 const family = (header, name) => `**${name}** stands for ${valuesOf(header, name).map(v => '`' + v + '`').join(', ')}, one word for each, in the phrase and the body.`;
 
 // How a definition is shown where it is used: the phrase as it is written there.

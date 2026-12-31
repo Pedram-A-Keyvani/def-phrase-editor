@@ -184,10 +184,11 @@ const wordsBelow = (phrase, facts) => {
   return first < 0 ? [] : words.slice(first).filter(word => !CAPITALS.test(word));
 };
 
-// `[for each SIGN in [>=, >]]`: one phrase for each item; null without it
+// `[for each SIGN in [>=, >]]`: one phrase for each item, and for each pair of items when it is said twice; null without it
 function familyOf(facts) {
-  const made = /^(.+?)\s+in\s+\[(.*)\]$/.exec((facts.get('one for each') || [''])[0]);
-  return made && { names: made[1].split(/\s+/), items: made[2].split(',').map(item => item.trim().split(/\s+/)) };
+  const made = (facts.get('one for each') || []).map(said => /^(.+?)\s+in\s+\[(.*)\]$/.exec(said)).filter(Boolean)
+    .map(([, names, items]) => ({ names: names.split(/\s+/), items: items.split(',').map(item => item.trim().split(/\s+/)) }));
+  return made.length ? made.reduce((one, other) => ({ names: [...one.names, ...other.names], items: one.items.flatMap(a => other.items.map(b => [...a, ...b])) })) : null;
 }
 
 // the places a line may leave out: `REST` of `[REST is 0 when left out]`
@@ -444,17 +445,20 @@ function titledIn(lines, comments, languages) {
     const under = [];
     while (n + 1 < lines.length && !/^\S/.test(lines[n + 1])) if (lines[++n].trim()) under.push(n);
     const least = Math.min(4, ...under.map(at => depth(lines[at]))); // the body's indent, also before it is written
-    let part = null, over = true;
-    for (const at of under) {
-      const text = lines[at].trim();
+    let part = null, over = true, goesOn = null; // a list that is not closed goes on in the next line
+    const open = text => (text.match(/\[/g) || []).length > (text.match(/\]/g) || []).length;
+    for (const [place, at] of under.entries()) {
+      let text = lines[at].trim();
+      if (goesOn === at) { titled.set(at, { ...titled.get(under[place - 1]), title: false }); goesOn = open(lines.slice(titled.get(at).from, at + 1).join(' ')) ? under[place + 1] : null; continue; }
       if (over && depth(lines[at]) === least) over = false;
       if (comments.has(at)) continue;
-      const title = !over && titles.has(text);
+      const title = !over && titles.has(text), first = at;
+      for (let next = place + 1; over && open(text) && next < under.length; next++) text += ' ' + lines[under[next]].trim(), goesOn = under[place + 1];
       if (title) part = titles.get(text);
       if (over && saysFlag(text, languages.flags || [])) {
-        titled.set(at, { part: 'flags', title, header });
+        titled.set(at, { part: 'flags', title, header, ...(goesOn && { from: first }) });
         flags.set(header, [...(flags.get(header) || []), ...saidOn(text)]);
-      } else if (over || part) titled.set(at, { part: over ? 'needs' : part, title, header });
+      } else if (over || part) titled.set(at, { part: over ? 'needs' : part, title, header, ...(goesOn && { from: first }) });
     }
   }
   return { titled, flags };

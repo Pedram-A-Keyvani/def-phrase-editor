@@ -47,3 +47,16 @@ test('the start of a word may have a capital, and a sentence that begins as one 
   const def = new RegExp(repository.def.match), inside = new RegExp(repository['def-inside'].match);
   assert.ok(def.test(lines[0]) && inside.test(lines[2]) && !def.test('Def is 3.') && def.test('def twice N'));
 });
+
+test('a word with two `for each` is one for each pair', () => {
+  const facts = new Map([['one for each', ['UNIT SIZE in [cm 1, m 100]', 'OTHER in [mm, km]']]]);
+  assert.deepEqual(lib.familyOf(facts), { names: ['UNIT', 'SIZE', 'OTHER'], items: [['cm', '1', 'mm'], ['cm', '1', 'km'], ['m', '100', 'mm'], ['m', '100', 'km']] });
+  assert.equal(lib.familyOf(new Map()), null);
+});
+
+test('what is said of a word may go on in the next line, when its list is not closed', () => {
+  const flags = "statement for each NAMES in ITEMS\n    hook define WORD\n        WORD[\"one for each\"] is \"NAMES in ITEMS\".\n", languages = lib.languageNames([flags]);
+  const index = lib.indexText('/app/pets.def', 'def a KIND here\n        For each KIND in [cat,\n        dog].\n    KIND.\n', languages);
+  assert.deepEqual(index.defs.map(def => def.readable), ['a cat here', 'a dog here']);
+  assert.deepEqual([...index.titled.keys()], [1, 2]);
+});
