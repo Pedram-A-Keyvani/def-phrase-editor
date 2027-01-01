@@ -49,8 +49,8 @@ loops. A formula may be written as in mathematics, as the page says (`√((X₂ 
 
 ## What it needs and proves
 
-- A value it does not work for is a need, over the body, eight spaces in: `PEOPLE is at least 1`. Or a rule gives up:
-  `give up because "somebody has to pay" when PEOPLE < 1`.
+- A value it does not work for is a need, over the body, eight spaces in: `PEOPLE is at least 1`. Or a question gives up:
+  `No PEOPLE? Give up because "somebody has to pay".`
 - What always holds of what it gives goes last, under `Proofs:`, a question each: `The result is at least 0.`
   `def-phrase proofs FILE` says whether it is shown. Take out one that is not, and tell the person.
 
