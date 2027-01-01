@@ -3131,15 +3131,7 @@ function planDraft(steps, { comments = false } = {}) {
     put(indent + '-'.repeat(Math.max(3, ...said.map(text => [...text].length))), owner);
     if (apart) put('', owner);
   };
-  steps.forEach((step, i) => { // the new words first: a def whose body says what to describe there
-    if (!step.use || !step.define || !step.describe || (step.text || '').trim()) return;
-    put(`def ${step.define}`, i);
-    for (const line of step.overBody || []) put('        ' + line, i);
-    put(`    ${step.describe}`, i);
-    put('    ' + '-'.repeat(Math.max(3, [...step.describe].length)), i);
-    put('', i);
-  });
-  steps.forEach((step, i) => {
+  const tell = (step, i) => {
     if (!step.use) return;
     const indent = ' '.repeat(4 * step.depth);
     const written = (step.text || '').split('\n').filter((l, n, all) => l.trim() || (n > 0 && all[n - 1].trim())); // an empty line between parts stays: a comment goes back to one
@@ -3164,14 +3156,24 @@ function planDraft(steps, { comments = false } = {}) {
     for (const line of written) put(indent + line, i);
     if (step.apart) put('', i);
     for (const use of step.uses) if (!uses.includes(use)) uses.push(use);
+  };
+  steps.forEach((step, i) => { if (!step.word) tell(step, i); });
+  steps.forEach((step, i) => { if (step.word) tell(step, i); }); // the words come under what happens
+  steps.forEach((step, i) => { // a new word still to describe: a def whose body says what to describe there
+    if (!step.use || !step.define || !step.describe || (step.text || '').trim()) return;
+    if (lines.length && lines[lines.length - 1].trim()) put('', i);
+    put(`def ${step.define}`, i);
+    for (const line of step.overBody || []) put('        ' + line, i);
+    put(`    ${step.describe}`, i);
+    put('    ' + '-'.repeat(Math.max(3, [...step.describe].length)), i);
   });
   while (lines.length && !lines[lines.length - 1].trim()) lines.pop(), owners.pop();
   return { lines, owners, uses };
 }
 
 // A new word a plan proposed, at line LINE (from 0) of LINES: the `    def PHRASE` line of the comment of a
-// step no phrase says, with the line that uses it under it. The file with the def written over the
-// program's first line, its body the step as a plan to say how (Ctrl+Space there writes its lines), and
+// step no phrase says, with the line that uses it under it. The file with the def written under the
+// program, its body the step as a plan to say how (Ctrl+Space there writes its lines), and
 // the line in place of the comment: { text, phrase }, or null when LINE is no such line.
 function defineNewWord(lines, line) {
   const comments = commentsOf(lines);
@@ -3186,22 +3188,43 @@ function defineNewWord(lines, line) {
   const phrase = said[2].trim(), step = lines[from].trim();
   const places = phrase.split(/\s+/).filter(w => /^[A-Z][A-Z0-9_]*$/.test(w));
   const plan = places.length && !/ from /.test(step) ? `${step} from ${places.join(' and ')}` : step;
-  const def = [`def ${phrase}`, `    ${plan}`, '    ' + '-'.repeat(Math.max(3, [...plan].length)), ''];
-  const out = [...lines.slice(0, from), indent + call, ...lines.slice(marks + 1)];
-  const at = defPlace(out, from);
-  if (at > 0 && out[at - 1].trim()) def.unshift('');
-  out.splice(at, 0, ...def);
+  const def = [`def ${phrase}`, `    ${plan}`, '    ' + '-'.repeat(Math.max(3, [...plan].length))];
+  const out = withWordsUnder([...lines.slice(0, from), indent + call, ...lines.slice(marks + 1)], def);
   return { text: out.join('\n'), phrase };
 }
 
-// Where a new def goes in LINES: over the program's first line, and over the comment on it; else at line ELSE.
-function defPlace(lines, otherwise) {
-  const comments = commentsOf(lines);
-  const { own } = resourcesIn(lines, comments);
-  let at = lines.findIndex((l, n) => l.trim() && !/^\s/.test(l) && !comments.has(n) && !own.has(n));
-  if (at < 0) at = otherwise;
-  while (at > 0 && comments.has(at - 1) && !/^=/.test(lines[comments.get(at - 1)].trim())) at--;
+// Where new words go in LINES: under all the file tells, and over its `resources`
+function defPlace(lines) {
+  const comments = commentsOf(lines), { own } = resourcesIn(lines, comments);
+  let at = own.size ? Math.min(...own) : lines.length;
+  while (at > 0 && comments.has(at - 1)) at--;
+  while (at > 0 && !lines[at - 1].trim()) at--;
   return at;
+}
+// LINES with the words WORDS there, an empty line on each side of them
+function withWordsUnder(lines, words) {
+  if (!words.length) return lines;
+  const at = defPlace(lines), before = lines.slice(0, at), after = lines.slice(at);
+  while (after.length && !after[0].trim()) after.shift();
+  return [...before, ...(before.length ? [''] : []), ...words, '', ...after];
+}
+// LINES in two parts: { story, words }, what happens, and each word at no indentation with its body and the comment over it
+function wordsApart(lines) {
+  const comments = commentsOf(lines), story = [], words = [];
+  for (let n = 0; n < lines.length;) {
+    let header = n;
+    while (header < lines.length && comments.has(header)) header++;
+    let end = header + 1;
+    if (!DEF_LINE.test(lines[header] || '')) { story.push(...lines.slice(n, end)); n = end; continue; }
+    while (end < lines.length && (!lines[end].trim() || /^\s/.test(lines[end]) || DEF_LINE.test(lines[end - 1]))) end++;
+    const word = lines.slice(n, end);
+    while (!word[word.length - 1].trim()) word.pop();
+    if (words.length) words.push('');
+    words.push(...word);
+    n = end;
+  }
+  while (story.length && !story[story.length - 1].trim()) story.pop();
+  return { story, words };
 }
 
 // What a model is asked for a new word that does what WRITTEN, the lines at line LINE of the file's TEXT,
@@ -3210,7 +3233,7 @@ function wordPrompt({ written, problem, file, text, line, index, tried = [] }) {
   const request = [
     'A new word for what this says, and the sentences written with it:', '```def', ...written.split('\n'), '```',
     problem ? `The compiler said of them: ${problem}` : '',
-    'Answer in one ```def block with: a comment of one sentence saying what the word gives or does, with a line of --- as long as it under it; the word as `def PHRASE`, a short phrase of plain words, its places in CAPITALS for the values it is given (one phrase only, starting with `the` or `a` when it names a value; other words a person may ask for it with go in the comment, where `find` reads them); then its body in sentences, indented four spaces under it, its last sentence the value it gives; an empty line; then the sentences to write at <<< HERE >>>, which use the new word with the names of the file.',
+    'Answer in one ```def block with: a comment of one sentence saying what the word gives or does, with a line of --- as long as it under it; the word as `def PHRASE`, a short phrase of plain words, its places in CAPITALS for the values it is given (one phrase only, starting with `the` or `a` when it names a value; other words a person may ask for it with go in the comment, where `find` reads them); then its body in sentences, indented four spaces under it, its last sentence the value it gives; an empty line; then the sentences to write at <<< HERE >>>, which use the new word with the names of the file. They are put in their places: a word goes under the program.',
     'Keep what it means, and the names as the file spells them.',
   ].filter(Boolean).join('\n');
   return writePrompt({ request, file, text, line, index, found: [], tried, answer: 'Answer as said under # Write, in one ```def block. No explanation.' });
@@ -3309,14 +3332,10 @@ function wordFromReply(reply, known = []) {
 }
 
 // The file TEXT with lines from..to (from 0, `to` not included) replaced by WORD's lines under INDENT,
-// its resources among the file's, and its def with the comment over the program. { text, phrase }
+// its resources among the file's, and its def with the comment under the program. { text, phrase }
 function withWord(text, from, to, word, indent = '') {
   const made = withLines(text, from, to, word.lines, indent, word.uses);
-  const rows = made.text.split('\n');
-  const at = defPlace(rows, made.first);
-  const block = [...word.comment, ...word.def, ''];
-  if (at > 0 && rows[at - 1].trim()) block.unshift('');
-  rows.splice(at, 0, ...block);
+  const rows = withWordsUnder(made.text.split('\n'), [...word.comment, ...word.def]);
   return { text: rows.join('\n'), phrase: word.def[0].replace(/^def\s+/, '').trim() };
 }
 
@@ -3345,6 +3364,30 @@ function defAround(lines, line) {
 
 // The step a problem is in, when the draft starts on line FIRST of the file: its index, else -1 (the
 // problem is in the file's own lines).
+function stepAt(made, line) { // of what withSteps made: the words are the last of the draft
+  const { first, count, owners, words } = made;
+  if (words && line >= words.first && line < words.first + words.count) return owners[owners.length - words.count + line - words.first];
+  return stepOfProblem(owners.slice(0, count), first, line);
+}
+// TEXT without the WORDS that withLines put under the program, to write them again; they are the last of it, but for its resources
+function withoutWords(text, words) {
+  if (!words) return text;
+  const rows = text.split('\n');
+  rows.splice(words.first, words.count + (rows[words.first + words.count] === '' ? 1 : 0));
+  return rows.join('\n');
+}
+// What withSteps MADE, as one text: what happens, then the words; and the line of it that line N of the file is, -1 when it is none
+function writtenOf(made) {
+  const rows = made.text.split('\n'), story = rows.slice(made.first, made.first + made.count), { words } = made;
+  return [...story, ...(words ? ['', ...rows.slice(words.first, words.first + words.count)] : [])].join('\n');
+}
+function writtenLine(made, n) {
+  const { first, count, words } = made;
+  if (n >= first && n < first + count) return n - first;
+  return words && n >= words.first && n < words.first + words.count ? count + 1 + n - words.first : -1;
+}
+// Whether line N is of the file as it was, under all that was MADE
+const isBelow = (made, n) => n >= made.first + made.count && !(made.words && n < made.words.first + made.words.count && n >= made.words.first);
 function stepOfProblem(owners, first, line) {
   const at = line - first;
   return at >= 0 && at < owners.length ? owners[at] : -1;
@@ -3358,15 +3401,19 @@ function linesFromReply(reply) {
   return lines.map(l => l.replace(/\s+$/, ''));
 }
 
-// The file with lines from..to (from 0, `to` not included) replaced by LINES, each under INDENT, and
-// their resources (and USES) among the file's own. { text, first: the line the new ones start on, count }
+// The file with lines from..to (from 0, `to` not included) replaced by LINES, each under INDENT, the words in them
+// under the program, and their resources (and USES) among the file's own. { text, first: the line the new ones start on, count,
+// words: { first, count } of the words, or null }
 function withLines(text, from, to, lines, indent = '', uses = []) {
-  const { uses: more, rest: body } = apartFromResources(lines);
-  const rows = text.split('\n');
-  rows.splice(from, to - from, ...body.map(l => (l.trim() ? indent + l : l)));
+  const { uses: more, rest } = apartFromResources(lines);
+  const old = text.split('\n'), { story, words } = indent ? { story: rest, words: [] } : wordsApart(rest);
+  const inChapter = words.length && !story.length, body = inChapter ? rest : story; // words alone are written where they are asked for
+  const put = [...old.slice(0, from), ...body.map(l => (l.trim() ? indent + l : l)), ...old.slice(to)];
+  const rows = inChapter ? put : withWordsUnder(put, words);
   const written = rows.join('\n'), made = withUses(written, [...uses, ...more]);
   const above = made !== written && useInsertion(written, uses).line <= from ? made.split('\n').length - rows.length : 0; // a section over the lines
-  return { text: made, first: from + above, count: body.length };
+  const under = inChapter || !words.length ? null : { first: defPlace(put) + 1 + above, count: words.length };
+  return { text: made, first: from + above, count: body.length, words: under };
 }
 
 // What the finder wrote for a line being typed, as completions: { label, lines, uses }, all the steps
@@ -3506,7 +3553,7 @@ function exampleProgram(text, header, line, saying) {
   return sayingProgram(text, [...rows.slice(header, end), ''], line, saying);
 }
 const sayingProgram = (text, defs, line, saying) =>
-  [...withResources([...defs, saidBy(saying, line)], [...new Set([...resourceNames(text), ...saying.uses])]), ''].join('\n');
+  [...withResources([saidBy(saying, line), '', ...defs], [...new Set([...resourceNames(text), ...saying.uses])]), ''].join('\n');
 
 // A program that says what LINE gives with every def of TEXT
 function wordsProgram(text, line, saying) {
@@ -3795,7 +3842,7 @@ module.exports = {
   skillsIn, addSkills, joinedSpans, tidyComment,
   headerArguments, headerLine, titledIn, argumentAt, hexColor, colorOfCode, colorEntries, colorNamed, colorsIn, COLOR_NAMES,
   missingPackages, neededCompiler, parseFind, parseFindJson, phraseDefinition, findSnippet, findCandidates, useNameFor, phrasePickPrompt, phrasesFromReply, usableFindLines, phrasePlacement, lineWithPhrase, lineCompletions, linesFromReply, withLines, writePrompt, bodyPrompt, defFromReply, withDefinition, exampleOf, exampleProgram, sameValue, remarksOf, unsaidSteps, requestPrompt, requestFromReply, wordToDescribe, requestSteps, asChecked, withSteps, wordsProgram, modelsInOrder, requestsOf, withoutProblem, asComment, changesOf, usesSetAside, partsSaid, madeBy, wordPrompt, phraseOfCall, partBodyPrompt, wordLineProblem, withPart, wordFromReply, withWord, defPlace,
-  parsePlan, withPhrase, planDraft, stepOfProblem, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
+  parsePlan, withPhrase, planDraft, stepOfProblem, stepAt, isBelow, writtenOf, writtenLine, withoutWords, planBlockAt, planLines, planLenses, describeTargetAt, describedLines, defineNewWord, defAround, planOfBody,
   entryWordAt, statementWordsIn, filesNamed, entryDescription, headerFlags,
   asOpened, typedLine, COMPILER, INSTALL, installedCompiler, compilerLibraryFolders, parseWords, keepSeen, rememberMade, withMade, statementsOn, sentencesIn, valuesIn, plainLine, writtenAt, inLine, entriesIn, syntaxOn, factsOf, familyOf, namesIn, sayingFor, compilerFor, parseReading, parseProofs, readingAt, parseProblems, withRewrites, useInsertion, withUses, withResources, resourcesIn, resourceNames, underResources, apartFromResources,
   COMPILER_HELP, compilerWordAt, ownLineAt, wordsOwn, inC, started, KIND_WORDS,

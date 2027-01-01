@@ -1475,7 +1475,7 @@ async function tryLines(compiler, document, from, to, lines, indent, uses) {
     const problem = lib.parseProblems(output);
     if (!problem) return { made, error: 'the compiler could not check it', fixes: [] };
     // an error after the new lines is not theirs: they read
-    if (problem.line >= made.first + made.count) return { made, error: null, fixes: [] };
+    if (lib.isBelow(made, problem.line)) return { made, error: null, fixes: [] };
     return { made, error: problem.message, fixes: problem.fixes || [] };
   } finally {
     try { fsNode.unlinkSync(trial); } catch { /* gone already */ }
@@ -1498,7 +1498,7 @@ async function readingLines(compiler, document, from, to, lines, indent, uses, t
       if (!error) return { made, error: null, uses: [...uses], fixes: [] };
       const problem = lib.parseProblems(output);
       if (!problem) return { made, error: 'the compiler could not check it', uses: [...uses], fixes: [] };
-      if (problem.line >= made.first + made.count) return { made, error: null, uses: [...uses], fixes: [] };
+      if (lib.isBelow(made, problem.line)) return { made, error: null, uses: [...uses], fixes: [] };
       if (problem.line < made.first) {
         // the line right over them, which may only be no line to be under: they are read as far in as it is
         const over = /^\s*/.exec(rows[problem.line])[0].length, further = indent.length - over;
@@ -1714,7 +1714,7 @@ async function checkPlan(compiler, target, steps, comments) {
     const made = lib.withSteps(textOf(document), target.from, target.to, work, target.indent, comments);
     const problem = await problemWith(compiler, target.uri.fsPath, made.text);
     if (!problem) break;
-    const step = lib.stepOfProblem(made.owners, made.first, problem.line);
+    const step = lib.stepAt(made, problem.line);
     if (step < 0 || work[step].commented) {
       if (problem.line >= 0 && problem.line < made.first) note = `the file has a problem above: ${problem.message}`;
       else if (problem.line < 0) note = problem.message;
@@ -1780,13 +1780,13 @@ async function planCompletions(document, position, token) {
 }
 
 // Ctrl+Space on a new word a plan proposed, the `def PHRASE` line in the comment of a step no phrase says:
-// the def written over the program, the step its body to say how, and the line that uses it in place of the comment.
+// the def written under the program, the step its body to say how, and the line that uses it in place of the comment.
 function defineCompletions(document, position) {
   const made = lib.defineNewWord(textOf(document).split('\n'), position.line);
   if (!made) return [];
   const item = new vscode.CompletionItem(`Define ${made.phrase}`, vscode.CompletionItemKind.Snippet);
   Object.assign(item, keptAsTyped(document, position)), item.sortText = '\u0000', item.preselect = true;
-  item.detail = 'def-phrase: the def over the program, and its line in place of this comment';
+  item.detail = 'def-phrase: the def under the program, and its line in place of this comment';
   item.documentation = new vscode.MarkdownString('With Copilot signed in, it writes the body too, and the compiler checks it. Else, write in its body how it is worked out, in words (`the weight divided by the height squared`), and **Ctrl+Space** there writes its lines.');
   item.command = { command: 'def-phrase.defineWord', title: 'Define it', arguments: [{ uri: document.uri.toString(), text: made.text, phrase: made.phrase }] };
   return [item];
@@ -1799,14 +1799,14 @@ function wordCompletions(document, position) {
   if (!problem || !document.lineAt(position.line).text.trim()) return [];
   const item = new vscode.CompletionItem('Make a new word for this line with Copilot', vscode.CompletionItemKind.Snippet);
   Object.assign(item, keptAsTyped(document, position)), item.sortText = '\u0000', item.preselect = true;
-  item.detail = 'def-phrase: a def for what the line says, over the program, and the line written with it';
+  item.detail = 'def-phrase: a def for what the line says, under the program, and the line written with it';
   item.documentation = new vscode.MarkdownString(`The compiler says: ${problem.message}\n\nCopilot is told every phrase, the file and this; the compiler checks what it makes, and it is shown before it is written.`);
   item.command = { command: 'def-phrase.makeWord', title: 'Make a new word', arguments: [{ uri: document.uri.toString(), line: position.line, problem: problem.message }] };
   return [item];
 }
 
 // ARGS: { uri, line, problem } from a quick fix on a line that does not read: the language model of VS Code
-// (GitHub Copilot's) makes a word for what it says, with its comment, over the program, and writes the line
+// (GitHub Copilot's) makes a word for what it says, with its comment, under the program, and writes the line
 // with it. The compiler checks them, up to three tries with what it said; they are shown before they are written.
 async function makeWord(args) {
   if (!args || !args.uri) { // from the menu: the part selected, on one line
@@ -1905,7 +1905,7 @@ async function makeWord(args) {
     : `def-phrase: ${name} wrote \`${phrase}\` for the line, and the compiler reads it. Check that it does what you mean (Ctrl+Z takes it back).`);
 }
 
-// A new word written over the program (ARGS: { uri, text, phrase }), then, by the language model of VS Code
+// A new word written under the program (ARGS: { uri, text, phrase }), then, by the language model of VS Code
 // (GitHub Copilot's, when it is signed in), its comment with an example and its body in place of the plan in it.
 // The plan's remarks on the values go with it. The compiler reads it, and the example is run, up to three tries.
 async function defineWord(args) {
@@ -2053,8 +2053,8 @@ async function copilotPlan(target, plan) {
     const whole = lib.withSteps(textOf(document), target.from, target.to, lib.asChecked(steps), target.indent);
     const problem = await problemWith(target.compiler, file, whole.text);
     if (!problem) break;
-    const ours = problem.line >= whole.first && problem.line < whole.first + whole.count;
-    if (!ours) { // another word is still to describe, or the rest of the file: the compiler stops there
+    const at = lib.writtenLine(whole, problem.line);
+    if (at < 0) { // another word is still to describe, or the rest of the file: the compiler stops there
       note = `checked as far as the compiler goes: ${problem.message}`;
       break;
     }
@@ -2064,14 +2064,14 @@ async function copilotPlan(target, plan) {
       steps = lib.requestSteps(answer, label, !!inDef);
       continue;
     }
-    const region = whole.text.split('\n').slice(whole.first, whole.first + whole.count).join('\n'); // the answer as checked
-    const rewritten = lib.withRewrites(region, problem.rewrites.map(r => ({ ...r, line: r.line - whole.first })), 0, whole.count);
+    const region = lib.writtenOf(whole); // the answer as checked
+    const rewritten = lib.withRewrites(region, problem.rewrites.map(r => ({ ...r, line: lib.writtenLine(whole, r.line) })).filter(r => r.line >= 0), 0, region.split('\n').length);
     if (rewritten) { // the lines as the compiler writes them, its places in capitals, rather than the part left out
       answer = lib.requestFromReply('```def\n' + lib.withResources(rewritten.split('\n'), answer.uses).join('\n') + '\n```');
       steps = lib.requestSteps(answer, label, !!inDef);
       continue;
     }
-    const commented = lib.asComment(region, problem.line - whole.first);
+    const commented = lib.asComment(region, at);
     if (commented.text === region) break;
     left.push({ part: commented.removed, said: problem.message });
     answer = lib.requestFromReply('```def\n' + lib.withResources(commented.text.split('\n'), answer.uses).join('\n') + '\n```');
@@ -2283,7 +2283,7 @@ async function writePlanHere(args) {
   await vscode.workspace.applyEdit(edit);
   const models = await copilotModels();
   await writeUnsaid(document, models);
-  // the new words it proposes, defined at once when Copilot is signed in: written over the program, by it
+  // the new words it proposes, defined at once when Copilot is signed in: written under the program, by it
   if (!models.length) return;
   const done = new Set();
   for (let more = true; more;) {
@@ -2355,14 +2355,14 @@ async function writeFromPlan(args) {
     if (message.check) return post(await checkPlan(target.compiler, target, message.check, message.comments));
     if (message.insert) {
       const document = await vscode.workspace.openTextDocument(target.uri);
-      const made = lib.withSteps(textOf(document), Math.min(target.from, document.lineCount), Math.min(target.to, document.lineCount), message.insert, target.indent, message.comments);
+      const made = lib.withSteps(lib.withoutWords(textOf(document), target.words), Math.min(target.from, document.lineCount), Math.min(target.to, document.lineCount), message.insert, target.indent, message.comments);
       const edit = editTo(document, made.text);
       await vscode.workspace.applyEdit(edit);
       const shown = await vscode.window.showTextDocument(document, vscode.ViewColumn.One);
       const start = new vscode.Position(made.first, 0), end = new vscode.Position(made.first + made.count, 0);
       shown.selection = new vscode.Selection(start, end);
       shown.revealRange(new vscode.Range(start, end));
-      planTarget = { ...target, from: made.first, to: made.first + made.count }; // writing again replaces them
+      planTarget = { ...target, from: made.first, to: made.first + made.count, words: made.words }; // writing again replaces them
     }
   }));
   planPanel.webview.html = page(plain);

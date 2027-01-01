@@ -60,7 +60,8 @@ the new-word skill rather than inventing a phrase or a word.
 - Sentences that belong together share a line or a paragraph; an empty line comes between paragraphs.
 - An app is a story and its chapters. The file it starts in has no `def`, only what happens, in order. Each new
   word goes in the chapter of its subject, a folder with a file of its name (`cards/cards.def`), and the story names it
-  under `resources` (`cards`). Only a file on its own, with no `package.txt` that starts it, has its words over its story.
+  under `resources` (`cards`). Only a file on its own, with no `package.txt` that starts it, has words of its own,
+  and they come under what happens: a program starts at the top of its file.
 - `resources` is at the end of each file, with what that file
   uses indented under it, one name a line: `lib/grammar` first. When the
   compiler says a chapter is not listed in `package.txt`, run the `def-phrase add` line it gives.

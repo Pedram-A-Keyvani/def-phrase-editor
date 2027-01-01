@@ -406,7 +406,7 @@ for (const [ends, name] of [['\n', 'LF'], ['\r\n', 'CRLF, as on Windows']]) test
   assert.deepEqual(lenses.flatMap(provider => provider.provideCodeLenses(document) || []), [], 'written: no plan left');
 });
 
-test('a new word a plan proposes is a def over the program, its body what to describe, and its line in the step\'s place', () => {
+test('a new word a plan proposes is a def under the program, its body what to describe, and its line in the step\'s place', () => {
   const output = JSON.stringify({
     plan: 'ask for the height and the weight, and calculate the BMI', draft: '', uses: [],
     steps: [
@@ -417,8 +417,8 @@ test('a new word a plan proposes is a def over the program, its body what to des
   });
   const planned = lib.planLines(output);
   assert.deepEqual(planned.lines, [
-    'def BMI of HEIGHT and WEIGHT', '        BMI is a word', '    describe how you want to calculate BMI', '    --------------------------------------', '',
-    'ask for height', 'ask for weight', 'bmi is BMI of height and weight', 'say "The BMI is: " bmi',
+    'ask for height', 'ask for weight', 'bmi is BMI of height and weight', 'say "The BMI is: " bmi', '',
+    'def BMI of HEIGHT and WEIGHT', '        BMI is a word', '    describe how you want to calculate BMI', '    --------------------------------------',
     '', 'resources', '    lib/grammar', '    lib/joined',
   ]);
   assert.equal(planned.unsaid, 0, 'the new word is written: its body is described in the def');

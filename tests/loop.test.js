@@ -162,9 +162,9 @@ test('Write this plan with Copilot: one answer, after the language page; the com
   await receive({ insert: taken, comments: false });
   const text = written();
   assert.equal(text, [
+    'Ask for x1.', 'Ask for y1.', 'Ask for x2.', 'Ask for y2.', 'Distance is distance from x1 y1 to x2 y2.', 'Say "The distance is: " distance.', '',
     ...steps[0].whole.split('\n'), '',
     'def distance from X1 Y1 to X2 Y2', '    describe how you want to work out the distance from X1 Y1 to X2 Y2', '    ------------------------------------------------------------------', '',
-    'Ask for x1.', 'Ask for y1.', 'Ask for x2.', 'Ask for y2.', 'Distance is distance from x1 y1 to x2 y2.', 'Say "The distance is: " distance.', '',
     'resources', '    lib/grammar', '    lib/console', '    lib/math', '    lib/forms', '    lib/joined', ''].join('\n'));
   fs.writeFileSync(file, text);
   assert.throws(() => execFileSync(compiler, ['problems', file], { stdio: 'pipe' }), error => /has only a comment under it/.test(`${error.stdout}${error.stderr}`), 'until its body is described, the compiler says so');
@@ -192,7 +192,7 @@ test('a new word whose places are in small letters is written with them in capit
   assert.equal(note, '', 'it all reads');
   const text = program(steps);
   assert.match(text, /\ndef distance from X1 Y1 to X2 Y2\n    the square root of \(difference squared of X1 and X2 \+ difference squared of Y1 and Y2\)\.\n/);
-  assert.match(text, /\nAsk for x1\.\n[\s\S]*\nDistance is distance from x1 y1 to x2 y2\.\n/, 'the program\'s own names stay as they are');
+  assert.match(text, /^Ask for x1\.\n[\s\S]*\nDistance is distance from x1 y1 to x2 y2\.\n/, 'the program\'s own names stay as they are');
   fs.writeFileSync(file, text);
   assert.equal(execFileSync(compiler, ['run', file], { input: '0\n0\n3\n4\n' }).toString().trim(), 'x1?    y1?    x2?    y2? The distance is: 5');
 });
@@ -274,8 +274,8 @@ test('Make a new word for this line: what Copilot writes goes into the file at o
   const start = 'Say the area of 3 by 4.\n\nresources\n    lib/grammar\n    lib/console\n';
   const good = '```def\nThe area of W by H.\nExample: area of 3 by 4\n         → 12\n-----------------------\ndef area of W by H\n    W * H.\n\nSay area of 3 by 4.\n```';
   const made = await wordMade(start, 0, good);
-  assert.match(made.text, /def area of W by H\n    W \* H\.\n/, 'the word, over the program');
-  assert.match(made.text, /\nSay area of 3 by 4\.\n/, 'the line in place of the one that did not read');
+  assert.match(made.text, /def area of W by H\n    W \* H\.\n/, 'the word, under the program');
+  assert.match(made.text, /^Say area of 3 by 4\.\n/, 'the line in place of the one that did not read');
   assert.match(made.said[0], /wrote `def area of W by H` for the line, and the compiler reads it/);
   const changed = made.edits[0].changes;
   assert.ok(!changed.some(c => /resources/.test(c.text)), 'only what changed is edited: not the whole file');
@@ -291,7 +291,7 @@ test('Make a new word for this line: what Copilot writes goes into the file at o
 
   const wrong = '```def\nThe area of W by H.\n-------------------\ndef area of W by H\n    W blended with H.\n\nSay area of 3 by 4.\n```';
   const left = await wordMade(start, 0, wrong);
-  assert.match(left.text, /^The area of W by H\.\ndef area of W by H\n    W blended with H\.\n-+\n/, 'the def that does not read, a comment of its own words');
+  assert.match(left.text, /\n\nThe area of W by H\.\ndef area of W by H\n    W blended with H\.\n-+\n/, 'the def that does not read, a comment of its own words');
   assert.match(left.said[0], /left as a comment of its own words/);
   assert.doesNotMatch(left.said.join('\n'), /does not read$/, 'no dialog to dismiss');
 });
@@ -322,7 +322,7 @@ test('Make a word for the selection: you say how the part is written and the wor
   assert.match(request, /one phrase only/, 'Copilot is asked for one way to say it');
   assert.doesNotMatch(request, /square root|distance|ask for x1/, 'not the line, nor the file');
   assert.match(made.text, /\n    lib\/tables\n/, 'its resource');
-  assert.match(made.text, /^The x of the point POINT1\.\n-+\ndef x of POINT1\n    POINT1\["x"\]\.\n/, 'the word, with its comment');
+  assert.match(made.text, /\n\nThe x of the point POINT1\.\n-+\ndef x of POINT1\n    POINT1\["x"\]\.\n/, 'the word, with its comment');
   assert.ok(made.text.includes('\n    the square root of ((x of POINT1 - POINT2 x) squared + (POINT1 y - POINT2 y) squared).\n'), 'only the part is written, as you said; the rest of the line, a comment, stays');
   assert.match(made.said[0], /wrote `def x of POINT1` for `POINT1 x`, and the compiler reads the word/);
   fs.writeFileSync(made.file, made.text);
@@ -333,7 +333,7 @@ test('Make a word for the selection: you say how the part is written and the wor
   // a model that writes a word line of its own, and its comment in the body: the line is yours, its body taken
   const crazy = '```def\ndef POINT1_X distance from POINT1 to POINT2\n    POINT1["x"].\n```';
   const kept = await wordMade(start, 1, crazy, { ...part, typed: ['x of POINT1'] });
-  assert.match(kept.text, /^def x of POINT1\n    POINT1\["x"\]\.\n/, 'the line you said, with the body it wrote');
+  assert.match(kept.text, /\n\ndef x of POINT1\n    POINT1\["x"\]\.\n/, 'the line you said, with the body it wrote');
   assert.doesNotMatch(kept.text, /POINT1_X/);
 
   // the whole file again, with the word in it: the same

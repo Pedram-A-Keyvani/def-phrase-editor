@@ -19,19 +19,19 @@ test('a plan of a request: inputs asked for, a new word for what no phrase says,
     'the numbers are in SI', 'this says how the values are: it stays a comment', '-'.repeat(48), '', 'resources', '    lib/console']);
 });
 
-test('Ctrl+Space on the new word defines it over the program, and writes its line in place of the comment', () => {
+test('Ctrl+Space on the new word defines it under the program, and writes its line in place of the comment', () => {
   const file = [...lib.planLines(request).lines, ''];
   const at = file.indexOf('    def the bmi of HEIGHT and WEIGHT');
   const made = lib.defineNewWord(file, at);
   assert.equal(made.phrase, 'the bmi of HEIGHT and WEIGHT');
   assert.deepEqual(made.text.split('\n'), [
-    'def the bmi of HEIGHT and WEIGHT', '    calculate the BMI from HEIGHT and WEIGHT', '    ' + '-'.repeat(40), '',
     'ask for height', 'ask for weight', '', 'bmi is the bmi of height and weight', '',
-    'the numbers are in SI', 'this says how the values are: it stays a comment', '-'.repeat(48), '', 'resources', '    lib/console', '']);
+    'the numbers are in SI', 'this says how the values are: it stays a comment', '-'.repeat(48), '',
+    'def the bmi of HEIGHT and WEIGHT', '    calculate the BMI from HEIGHT and WEIGHT', '    ' + '-'.repeat(40), '', 'resources', '    lib/console', '']);
   assert.equal(lib.defineNewWord(file, at + 1), null, 'on the line it writes');
   assert.equal(lib.defineNewWord(['def twice N', '    N * 2'], 0), null, 'a def of the file');
   const body = made.text.split('\n');
-  assert.deepEqual(lib.planBlockAt(body, 1).plan, 'calculate the BMI from HEIGHT and WEIGHT', 'its body is a plan');
+  assert.deepEqual(lib.planBlockAt(body, body.indexOf(`def ${made.phrase}`) + 1).plan, 'calculate the BMI from HEIGHT and WEIGHT', 'its body is a plan');
 });
 
 test('a plan in the body of a def is given with the def, and comes back without it', () => {
@@ -69,7 +69,7 @@ test('the def is written with its comment over it, and its example is a program 
     'def the bmi of HEIGHT and WEIGHT', '    WEIGHT / HEIGHT squared', '', 'ask for height', '', 'resources', '    lib/console', '    lib/math', '']);
   assert.equal(made.header, 4);
   assert.equal(lib.exampleProgram(made.text, made.header, 'the bmi of 2 and 80', { line: 'say "Hello"', uses: ['lib/console'] }),
-    'def the bmi of HEIGHT and WEIGHT\n    WEIGHT / HEIGHT squared\n\nsay the bmi of 2 and 80\n\nresources\n    lib/console\n    lib/math\n');
+    'say the bmi of 2 and 80\n\ndef the bmi of HEIGHT and WEIGHT\n    WEIGHT / HEIGHT squared\n\nresources\n    lib/console\n    lib/math\n');
   assert.ok(lib.sameValue('21.604938271604937', '21.6'));
   assert.ok(!lib.sameValue('21.7', '21.6'));
   assert.ok(lib.sameValue('healthy', '"healthy"'));
