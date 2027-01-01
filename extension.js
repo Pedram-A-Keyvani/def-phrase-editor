@@ -1315,7 +1315,11 @@ function registerCommands(context) {
     if (!parent || !parent.length) return;
     const name = await vscode.window.showInputBox({ prompt: 'The name of the app', placeHolder: 'my-app', validateInput: v => /^[A-Za-z0-9][\w.-]*$/.test(v) ? null : 'letters, digits, - _ and .' });
     if (!name) return;
-    terminal('def-phrase new', parent[0].fsPath, null, ['new', name]);
+    // the last one given is offered again: most people write with one library
+    const library = await vscode.window.showInputBox({ prompt: 'The address of the library it is written with: the one in the Start part of the def-phrase README, or another', value: context.globalState.get('def-phrase.library', ''), placeHolder: 'github.com/someone/words', validateInput: v => /^[\w.-]+(\/[\w.-]+)+$/.test(v) ? null : 'the address of a git repository, like github.com/someone/words' });
+    if (!library) return;
+    await context.globalState.update('def-phrase.library', library);
+    terminal('def-phrase new', parent[0].fsPath, null, ['new', name, 'from', library]);
   })));
   context.subscriptions.push(vscode.commands.registerCommand('def-phrase.addPackage', command('add package', async () => {
     const app = appOfFile();

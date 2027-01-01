@@ -20,7 +20,7 @@ const anything = () => {
   });
   return thing;
 };
-const seen = { commands: {}, terminals: [], said: [], answers: [], opened: [], ran: [], setting: '' };
+const seen = { commands: {}, terminals: [], said: [], answers: [], asked: [], typed: [], kept: {}, opened: [], ran: [], setting: '' };
 const say = async (message, ...rest) => { seen.said.push({ message, rest }); return seen.answers.shift(); };
 const over = own => new Proxy(own, { get: (target, key) => key in target ? target[key] : anything() });
 const vscode = over({
@@ -32,6 +32,8 @@ const vscode = over({
       return made;
     },
     showErrorMessage: say, showInformationMessage: say, showWarningMessage: say, activeTextEditor: undefined,
+    showOpenDialog: async () => [{ fsPath: home }],
+    showInputBox: async options => { seen.asked.push(options); return seen.typed.shift(); },
   }),
   Uri: over({ parse: text => text, file: file => ({ fsPath: file }) }),
   env: { shell: '/bin/bash', openExternal: address => seen.opened.push(address) },
@@ -42,7 +44,7 @@ const original = Module.prototype.require;
 Module.prototype.require = function (name) { return name === 'vscode' ? vscode : original.apply(this, arguments); };
 const extension = require('../extension');
 Module.prototype.require = original;
-extension.activate({ subscriptions: [], globalState: { get: () => undefined, update: async () => {} }, extension: { packageJSON: { version: '0' } } });
+extension.activate({ subscriptions: [], globalState: { get: (key, other) => seen.kept[key] ?? other, update: async (key, value) => { seen.kept[key] = value; } }, extension: { packageJSON: { version: '0' } } });
 const lib = require('../lib');
 const install = () => seen.commands['def-phrase.installCompiler']();
 const windows = process.platform === 'win32';
@@ -90,6 +92,21 @@ test('it runs in a terminal, and is used as soon as it is there, with no other s
   assert.equal(seen.said.at(-1).message, 'def-phrase v9.0.0 is installed, and the extension uses it.');
   assert.deepEqual(seen.ran, ['def-phrase.newApp']);
   assert.equal(lib.compilerFor(path.join(home, 'a.def'), ''), lib.installedCompiler());
+});
+
+test('a new app says which library it is written with, and the last one is offered again', { skip: windows }, async () => {
+  const library = 'example.test/words';
+  for (const offered of ['', library]) {
+    seen.typed = ['my-app', library];
+    await seen.commands['def-phrase.newApp']();
+    assert.equal(seen.asked.at(-1).value, offered);
+    assert.match(seen.terminals.at(-1).sent.join(' '), /new.*my-app.*from.*example\.test\/words/);
+  }
+  assert.ok(seen.asked.at(-1).validateInput('words') && !seen.asked.at(-1).validateInput(library));
+  const count = seen.terminals.length;
+  seen.typed = ['my-app', undefined];
+  await seen.commands['def-phrase.newApp']();
+  assert.equal(seen.terminals.length, count, 'with no library, nothing is made');
 });
 
 test('a newer one over it is told apart; another one the setting names is said', { skip: windows }, async () => {
