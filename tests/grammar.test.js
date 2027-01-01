@@ -44,10 +44,7 @@ test('a def-phrase line opens no body in another language', () => {
 // every definition in another language in the libraries next to this folder
 const { library: LIBRARIES, noLibrary, filesOf } = require('./beside');
 test('every such line in the libraries is recognized', { skip: noLibrary }, () => {
-  const walk = folder => fs.readdirSync(folder, { withFileTypes: true }).flatMap(entry =>
-    entry.name.startsWith('.') ? [] : entry.isDirectory() ? walk(path.join(folder, entry.name))
-      : entry.name.endsWith('.def') ? [path.join(folder, entry.name)] : []);
-  const files = walk(LIBRARIES).map(file => [file, fs.readFileSync(file, 'utf8')]);
+  const files = filesOf(LIBRARIES).map(file => [file, fs.readFileSync(file, 'utf8')]);
   const languages = lib.languageNames(files.map(f => f[1]));
   let found = 0;
   for (const [file, text] of files) {

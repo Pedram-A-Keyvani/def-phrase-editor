@@ -17,5 +17,5 @@ exports.written = written;
 exports.library = process.env.DEF_PHRASE_LIB || written.find(folder => inside(folder).flatMap(inside).some(part => fs.existsSync(path.join(part, 'def.def')))) || '';
 exports.noLibrary = !exports.library && 'no library beside this folder';
 exports.notReady = !(fs.existsSync(exports.compiler) && exports.library) && 'no def-phrase, or no library, beside this folder';
-// every .def file of the chapters of a library
-exports.filesOf = folder => inside(folder).flatMap(chapter => require('../lib').filesIn(chapter, true));
+// every .def file of the chapters of a library; its tests are no chapter, and are written wrong on purpose too
+exports.filesOf = folder => inside(folder).filter(chapter => path.basename(chapter) !== 'tests').flatMap(chapter => require('../lib').filesIn(chapter, true));
